@@ -13,6 +13,9 @@ or in about a minute in the [sped-up version](https://wayneparrott.github.io/gen
 Once or twice an hour, when there is a pile to play in, an aardvark made of vines wanders in, digs, rolls around in the leaves and ambles off. 
 You can [see it right away](https://wayneparrott.github.io/genarts-groot-clock/?aardvark).
 
+A few times an hour a red bird woven from vines flies in and perches on top of the clock. It hops, preens, watches the second hand go by, 
+and leaves when it feels like it, or when a gust or the aardvark startles it. You can [see it right away](https://wayneparrott.github.io/genarts-groot-clock/?bird) too.
+
 Key technologies used include: TypeScript, the [three.js](https://threejs.org) 
 library for graphics, the [Greensock](https://greensock.com/) tween 
 library for animation and the [CodeMix](https://www.genuitec.com/products/codemix/) 
