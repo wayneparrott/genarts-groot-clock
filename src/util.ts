@@ -1,8 +1,8 @@
 import {
     Color, Vector2, Texture, Vector3, SplineCurve,
     BufferGeometry, LineBasicMaterial, Line, LineLoop, CatmullRomCurve3,
-    LineDashedMaterial, BufferAttribute, VertexColors, Spherical
-} from "three-component-ts";
+    LineDashedMaterial, BufferAttribute, Spherical
+} from "./three-component";
 
 
 export class MathUtils {
@@ -304,7 +304,7 @@ export class ThreeUtils {
         if (Array.isArray(styles.color)) {
             const vertCnt = geometry.getAttribute('position').count;
             const colors = ThreeUtils.createColorGradientBufferAttribute(styles.color[0], styles.color[1], vertCnt);
-            geometry.addAttribute('color', colors);
+            geometry.setAttribute('color', colors);
         }
 
         const mat = styles.material ?
@@ -314,7 +314,7 @@ export class ThreeUtils {
         if (!Array.isArray(styles.color)) {
             mat.color = styles.color;
         } else {
-            mat.vertexColors = VertexColors;
+            mat.vertexColors = true;
         }
 
         // create line and return it
@@ -408,7 +408,7 @@ export class ThreeUtils {
         if (Array.isArray(styles.color)) {
             const vertCnt = geometry.getAttribute('position').count;
             const colors = ThreeUtils.createColorGradientBufferAttribute(styles.color[0], styles.color[1], vertCnt, true);
-            geometry.addAttribute('color', colors);
+            geometry.setAttribute('color', colors);
         }
 
         const mat = styles.material ? styles.material : new LineBasicMaterial({ linewidth: styles.width });
@@ -416,7 +416,7 @@ export class ThreeUtils {
         if (!Array.isArray(styles.color)) {
             mat.color = styles.color;
         } else {
-            mat.vertexColors = VertexColors;
+            mat.vertexColors = true;
         }
 
         // create circle Line and return it
