@@ -4,6 +4,7 @@ import {
     TextureLoader, SpriteMaterial, Sprite, Color, REVISION
 } from "./three-component";
 import { MathUtils, ThreeUtils } from "./util";
+import { LeafFall, GROUND_HALF_DEPTH, GROUND_HALF_WIDTH } from "./leaf-fall";
 import { gsap } from "gsap";
 
 
@@ -24,6 +25,7 @@ const INSET = 1.5;
 
 const INCLUDE_LEAFS = true;
 const LEAFS = 1250;
+const LEAF_MAX_RADIUS = FACE_RADIUS + 1.1;
 const HOUR_HAND_LEAFS = 5;
 const MINUTE_HAND_LEAFS = 10;
 const SECOND_HAND_LEAFS = 10;
@@ -37,6 +39,13 @@ const NUMBER_LEAFS = 2;                   // leafs at the tip of each stroke
 const NUMBER_INSET = INSET + 0.7;         // a little behind the hands
 const NUMBER_START_SECS = 7;
 const NUMBER_STAGGER_SECS = 1;
+
+const GROUND_Y = -20;                     // leaves a gap for leafs to fall, even above a full pile
+const GROUND_LINES = 14;
+const LEAF_FALL_START_SECS = 26;          // once the clock has grown
+
+// Add ?leaf-pace=60 to the page address to see an hour of falling leafs in a minute.
+const LEAF_PACE = Math.min(200, Math.max(1, Number(new URLSearchParams(location.search).get('leaf-pace')) || 1));
 
 const RAD_PER_DEG = Math.PI / 180.0;
 const DEG_PER_SEC = 6.0;
@@ -77,6 +86,8 @@ export class GrootClock extends ThreeComponent {
     private secondHand = new Object3D();
 
     private timeline = gsap.timeline();
+    private leafFall: LeafFall;
+    private prevFrameTime = 0;
 
     private loader = new TextureLoader();
     private leafMaterial = new SpriteMaterial(
@@ -214,10 +225,15 @@ export class GrootClock extends ThreeComponent {
 
 
         if (INCLUDE_LEAFS) {
+            this.leafFall = new LeafFall(this.leafMaterial.map, GROUND_Y, LEAF_MAX_RADIUS, this.camera, LEAF_PACE);
+            this.scene.add(this.leafFall.mesh);
+            this.timeline.call(() => this.leafFall.start(), null, LEAF_FALL_START_SECS);
+            this.createGround(material);
+
             // create leafs
             for (let i = 0; i < LEAFS; i++) {
                 const angle = MathUtils.random(0, TWO_PI);
-                const radius = MathUtils.random(FACE_RADIUS - 0.5, FACE_RADIUS + 1.1);
+                const radius = MathUtils.random(FACE_RADIUS - 0.5, LEAF_MAX_RADIUS);
                 const rotation =
                     (radius < FACE_RADIUS ? angle + Math.PI : angle) +
                     MathUtils.random(-Math.PI / 3, Math.PI / 3);
@@ -232,10 +248,12 @@ export class GrootClock extends ThreeComponent {
                 leaf.position.z = MathUtils.random(-2.5,2.5);
                 leaf.material.opacity = 0;
 
+                const opacity = MathUtils.random(0.1, 0.9);
                 this.face.add(leaf);
+                this.leafFall.addVineLeaf(leaf, opacity);
                 this.timeline.to(
                     leaf.material,
-                    { duration: MathUtils.random(2, 6), opacity: MathUtils.random(0.1, 0.9) },
+                    { duration: MathUtils.random(2, 6), opacity },
                     MathUtils.random(6.5, 20));
             }
 
@@ -299,6 +317,31 @@ export class GrootClock extends ThreeComponent {
         // draw numbers, they sprout from the ring one after the other
         NUMBERS.forEach((hour, i) =>
             this.scene.add(this.createNumber(hour, material, NUMBER_START_SECS + i * NUMBER_STAGGER_SECS)));
+    }
+
+    /** Draw the strip of ground that fallen leafs land on. From the front it looks like a line. */
+    private createGround(material: LineDashedMaterial): void {
+        for (let i = 0; i < GROUND_LINES; i++) {
+            // the lines wander over each other, or they would look like stripes
+            const point = (x: number) => new Vector3(
+                x * MathUtils.random(0.75, 1.1), GROUND_Y,
+                MathUtils.random(-0.5, 0.5) * GROUND_HALF_DEPTH);
+            const path = [-1, -0.6, -0.2, 0.2, 0.6, 1].map(share => point(share * GROUND_HALF_WIDTH));
+            if (MathUtils.flipCoin()) path.reverse();
+            const line = ThreeUtils.createPathLine(path, {
+                width: LINE_WIDTH,
+                color: [new Color('saddlebrown'), new Color('yellowgreen')],
+                perturbance: MathUtils.random(0.03, 0.15),
+                segmentCount: 20,
+                material: material.clone()
+            });
+            this.scene.add(line);
+            const distances = line.geometry.getAttribute('lineDistance');
+            this.timeline.to(
+                line.material,
+                { duration: MathUtils.random(3, 6), dashSize: distances.getX(distances.count - 1) },
+                MathUtils.random(12, 17));
+        }
     }
 
     /**
@@ -416,6 +459,10 @@ export class GrootClock extends ThreeComponent {
         }
 
         this.controls.update();
+
+        const now = performance.now() / 1000;
+        if (this.leafFall) this.leafFall.update(now - (this.prevFrameTime || now));
+        this.prevFrameTime = now;
     }
 
     updateHandPositions() {
