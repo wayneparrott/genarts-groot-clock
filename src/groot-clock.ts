@@ -21,6 +21,7 @@ const MIN_HAND_LINES = 15;
 const SEC_HAND_LINES = 2;
 const CENTER_PT_LINES = 12;
 const LINE_WIDTH = 1;
+const RING_START_SECS = [3, 15];          // when the vines of the ring, and of the ground, start to grow
 const INSET = 1.5;
 
 const INCLUDE_LEAFS = true;
@@ -75,6 +76,13 @@ const DIGIT_GAP = 0.24;
 const LEAF_IMG_BASE64 = 'data:image/png;base64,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';
 
 
+
+/** Part of a digit's stroke, which grows from the first point of its path. */
+type Arm = {
+    path: Vector3[],
+    start: number,      // length of vine between the root of the digit and this arm
+    length: number
+};
 
 export class GrootClock extends ThreeComponent {
 
@@ -144,7 +152,7 @@ export class GrootClock extends ThreeComponent {
             circle.rotateX(MathUtils.random(-0.2,0.2));
             circle.rotateY(MathUtils.random(-0.2,0.2));
             this.face.add(circle);
-            this.timeline.to(circle.material, { duration: MathUtils.random(2, 6), dashSize: CIRCUMFERENCE }, MathUtils.random(3, 15));
+            this.timeline.to(circle.material, { duration: MathUtils.random(2, 6), dashSize: CIRCUMFERENCE }, MathUtils.random(RING_START_SECS[0], RING_START_SECS[1]));
         }
         this.scene.add(this.face);
 
@@ -346,11 +354,13 @@ export class GrootClock extends ThreeComponent {
             });
             this.scene.add(line);
             const distances = line.geometry.getAttribute('lineDistance');
-            // slow at first, as most of the length is out of view
+            // start along with the ring, one vine after the other. Each is slow at first, as most
+            // of its length is out of view
+            const [first, last] = RING_START_SECS;
             this.timeline.to(
                 line.material,
-                { duration: MathUtils.random(6, 9), ease: 'power3.in', dashSize: distances.getX(distances.count - 1) },
-                MathUtils.random(12, 15));
+                { duration: MathUtils.random(4, 6), ease: 'power2.in', dashSize: distances.getX(distances.count - 1) },
+                first + (last - first) * i / GROUND_LINES);
         }
     }
 
@@ -367,7 +377,8 @@ export class GrootClock extends ThreeComponent {
         const angle = Math.PI / 2 - hour * DEG_PER_HOUR * RAD_PER_DEG;
         num.position.set(NUMBER_RADIUS * Math.cos(angle), NUMBER_RADIUS * Math.sin(angle), -NUMBER_INSET);
 
-        const grow = (path: Vector3[], color: [Color, Color], perturbance: number, segmentCount: number, start: number, duration: number) => {
+        const grow = (path: Vector3[], color: [Color, Color], perturbance: number, segmentCount: number,
+            start: number, duration: number) => {
             const line = ThreeUtils.createPathLine(path, {
                 width: LINE_WIDTH,
                 color,
@@ -379,35 +390,43 @@ export class GrootClock extends ThreeComponent {
             const distances = line.geometry.getAttribute('lineDistance');
             this.timeline.to(
                 line.material,
-                { duration, dashSize: distances.getX(distances.count - 1) },
+                { duration, ease: 'none', dashSize: distances.getX(distances.count - 1) },
                 start);
         };
 
         const digits = String(hour).split('').map(digit => DIGITS[Number(digit)]);
         const width = digits.reduce((sum, digit) => sum + digit.width, DIGIT_GAP * (digits.length - 1));
         const strokes: Vector3[][] = [];
+        const roots: Vector3[] = [];
+        const arms: Arm[] = [];
+
+        // Each digit hangs on a pale tendril from the ring, and grows from where that meets it.
+        const ring = new Vector3(Math.cos(angle), Math.sin(angle), 0)
+            .multiplyScalar(FACE_RADIUS - NUMBER_RADIUS);
         let left = -width / 2;
         for (const digit of digits) {
-            for (const stroke of digit.strokes) {
-                strokes.push(stroke.map(([x, y]) =>
-                    new Vector3((left + x) * NUMBER_HEIGHT, y * NUMBER_HEIGHT, 0)));
-            }
+            const digitStrokes = digit.strokes.map(stroke => stroke.map(([x, y]) =>
+                new Vector3((left + x) * NUMBER_HEIGHT, y * NUMBER_HEIGHT, 0)));
+            const root = this.nearestPoint(digitStrokes.reduce((a, b) => a.concat(b)), ring);
+            roots.push(root);
+            arms.push(...this.createArms(digitStrokes, root));
+            strokes.push(...digitStrokes);
             left += digit.width + DIGIT_GAP;
         }
 
-        for (const stroke of strokes) {
-            for (let i = 0; i < NUMBER_LINES; i++) {
-                grow(stroke, [this.randomNumberColor(), this.randomNumberColor()], MathUtils.random(0.04, 0.13), stroke.length * 2,
-                    startTime + growTime * MathUtils.random(0.15, 0.3), growTime * MathUtils.random(0.45, 0.7));
-            }
+        const tendrilTime = growTime * 0.25;
+        for (const root of roots) {
+            grow([ring, root], [new Color('darkseagreen'), new Color('yellowgreen')], 0.12, 5, startTime, tendrilTime);
         }
 
-        // a pale tendril ties the number to the ring. It ends at the nearest stroke point.
-        const root = new Vector3(Math.cos(angle), Math.sin(angle), 0)
-            .multiplyScalar(FACE_RADIUS - NUMBER_RADIUS);
-        const tip = new Array<Vector3>().concat(...strokes).reduce((a, b) =>
-            a.distanceTo(root) < b.distanceTo(root) ? a : b);
-        grow([root, tip], [new Color('darkseagreen'), new Color('yellowgreen')], 0.12, 5, startTime, growTime * 0.2);
+        const secsPerLength = growTime * 0.6 / Math.max(...arms.map(arm => arm.start + arm.length));
+        for (const arm of arms) {
+            for (let i = 0; i < NUMBER_LINES; i++) {
+                grow(arm.path, [this.randomNumberColor(), this.randomNumberColor()], MathUtils.random(0.04, 0.13), arm.path.length * 2,
+                    startTime + tendrilTime + arm.start * secsPerLength,
+                    arm.length * secsPerLength * MathUtils.random(1, 1.25));
+            }
+        }
 
         if (INCLUDE_LEAFS) {
             for (const stroke of strokes) {
@@ -433,6 +452,44 @@ export class GrootClock extends ThreeComponent {
         }
 
         return num;
+    }
+
+    /**
+     * Split the strokes of a digit into arms that grow away from its root.
+     *
+     * @param strokes - the first stroke that holds the root grows from there. Any other stroke
+     *                  grows from the point nearest to that one, once the vines have come that far
+     * @param root - one of the points of the strokes
+     */
+    private createArms(strokes: Vector3[][], root: Vector3): Arm[] {
+        const arms: Arm[] = [];
+        const split = (stroke: Vector3[], from: Vector3, start: number) => {
+            const index = stroke.indexOf(from);
+            for (const path of [stroke.slice(0, index + 1).reverse(), stroke.slice(index)]) {
+                if (path.length > 1) arms.push({ path, start, length: this.pathLength(path) });
+            }
+        };
+
+        const trunk = strokes.find(stroke => stroke.indexOf(root) >= 0);
+        split(trunk, root, 0);
+        for (const stroke of strokes) {
+            if (stroke === trunk) continue;
+            const from = stroke.reduce((a, b) =>
+                a.distanceTo(this.nearestPoint(trunk, a)) <= b.distanceTo(this.nearestPoint(trunk, b)) ? a : b);
+            const joint = trunk.indexOf(this.nearestPoint(trunk, from));
+            const rootIndex = trunk.indexOf(root);
+            split(stroke, from, this.pathLength(
+                trunk.slice(Math.min(joint, rootIndex), Math.max(joint, rootIndex) + 1)));
+        }
+        return arms;
+    }
+
+    private nearestPoint(points: Vector3[], to: Vector3): Vector3 {
+        return points.reduce((a, b) => a.distanceTo(to) <= b.distanceTo(to) ? a : b);
+    }
+
+    private pathLength(path: Vector3[]): number {
+        return path.slice(1).reduce((sum, point, i) => sum + point.distanceTo(path[i]), 0);
     }
 
     // The ring and hands use any color. Numbers keep to the deep greens, blues and violets
