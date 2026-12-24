@@ -3,6 +3,9 @@
 This web project experiment implements a fun analog clock constructed 
 from a growth of branches and leaves. The project is named Groot Clock after the tree-like superhero [Groot](https://en.wikipedia.org/wiki/Groot). 
 
+**[See the live demo](https://wayneparrott.github.io/genarts-groot-clock/)**. The clock takes about 25 seconds to grow in, 
+then keeps your local time. Drag to orbit and scroll to zoom.
+
 Key technologies used include: TypeScript, the [three.js](https://threejs.org) 
 library for graphics, the [Greensock](https://greensock.com/) tween 
 library for animation and the [CodeMix](https://www.genuitec.com/products/codemix/) 
@@ -12,3 +15,19 @@ Learn more about this project on [blog](http://www.wayneparrott.com/groot-clock-
 
 
 ![](screenshot-animated.gif)
+
+## Run it locally
+
+You need [Node.js](https://nodejs.org) 22.15 or later.
+
+```
+npm install
+npm start
+```
+
+Then open http://localhost:8080. To make a production build in `dist/`, run `npm run build`.
+
+## Demo deployment
+
+Every push to `master` builds the project and publishes it to GitHub Pages, using 
+[this workflow](.github/workflows/pages.yml). It needs **Settings > Pages > Source** set to **GitHub Actions**.
