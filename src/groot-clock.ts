@@ -1,11 +1,10 @@
 import {
     ThreeComponent, Object3D, Vector3,
-    LineDashedMaterial, VertexColors, OrbitControls,
+    LineDashedMaterial,
     TextureLoader, SpriteMaterial, Sprite, Color, REVISION
-} from "three-component-ts";
+} from "./three-component";
 import { MathUtils, ThreeUtils } from "./util";
-import { TweenMax } from "gsap/TweenMax";
-import { Expo, TimelineMax } from "gsap";
+import { gsap } from "gsap";
 
 
 
@@ -51,7 +50,7 @@ export class GrootClock extends ThreeComponent {
     private minuteHand = new Object3D();
     private secondHand = new Object3D();
 
-    private timeline = new TimelineMax();
+    private timeline = gsap.timeline();
 
     private loader = new TextureLoader();
     private leafMaterial = new SpriteMaterial(
@@ -83,7 +82,7 @@ export class GrootClock extends ThreeComponent {
         this.camera.position.setZ(30);
 
         const material = new LineDashedMaterial({
-            vertexColors: VertexColors,
+            vertexColors: true,
             dashSize: 0,
             gapSize: 1e10,
             //side: FrontSide   //DoubleSide
@@ -107,7 +106,7 @@ export class GrootClock extends ThreeComponent {
             circle.rotateX(MathUtils.random(-0.2,0.2));
             circle.rotateY(MathUtils.random(-0.2,0.2));
             this.face.add(circle);
-            this.timeline.to(circle.material, MathUtils.random(2, 6), { dashSize: CIRCUMFERENCE }, MathUtils.random(3, 15));
+            this.timeline.to(circle.material, { duration: MathUtils.random(2, 6), dashSize: CIRCUMFERENCE }, MathUtils.random(3, 15));
         }
         this.scene.add(this.face);
 
@@ -126,7 +125,7 @@ export class GrootClock extends ThreeComponent {
                 }
             );
             this.hourHand.add(line);
-            this.timeline.to(line.material, 6, { dashSize: HOUR_HAND_LEN }, MathUtils.random(3, 15));
+            this.timeline.to(line.material, { duration: 6, dashSize: HOUR_HAND_LEN }, MathUtils.random(3, 15));
         }
         this.hourHand.position.z = -INSET;
         this.scene.add(this.hourHand);
@@ -145,7 +144,7 @@ export class GrootClock extends ThreeComponent {
                     material: material.clone()
                 });
             this.minuteHand.add(line);
-            this.timeline.to(line.material, 6, { dashSize: MINUTE_HAND_LEN }, MathUtils.random(3, 15));
+            this.timeline.to(line.material, { duration: 6, dashSize: MINUTE_HAND_LEN }, MathUtils.random(3, 15));
         }
         this.minuteHand.position.z = -INSET;
         this.scene.add(this.minuteHand);
@@ -165,7 +164,7 @@ export class GrootClock extends ThreeComponent {
                     material: material.clone()
                 });
             this.secondHand.add(line);
-            this.timeline.to(line.material, 6, { dashSize: SECOND_HAND_LEN }, MathUtils.random(3, 15));
+            this.timeline.to(line.material, { duration: 6, dashSize: SECOND_HAND_LEN }, MathUtils.random(3, 15));
         }
         this.secondHand.position.z = -INSET;
         this.scene.add(this.secondHand);
@@ -210,8 +209,7 @@ export class GrootClock extends ThreeComponent {
                 this.face.add(leaf);
                 this.timeline.to(
                     leaf.material,
-                    MathUtils.random(2, 6),
-                    { opacity: MathUtils.random(0.1, 0.9) },
+                    { duration: MathUtils.random(2, 6), opacity: MathUtils.random(0.1, 0.9) },
                     MathUtils.random(6.5, 20));
             }
 
@@ -231,8 +229,7 @@ export class GrootClock extends ThreeComponent {
                 this.secondHand.add(leaf);
                 this.timeline.to(
                     leaf.material,
-                    MathUtils.random(2, 5),
-                    { opacity: MathUtils.random(0.2, 0.9) },
+                    { duration: MathUtils.random(2, 5), opacity: MathUtils.random(0.2, 0.9) },
                     MathUtils.random(12, 20));
             }
 
@@ -250,8 +247,7 @@ export class GrootClock extends ThreeComponent {
                 this.minuteHand.add(leaf);
                 this.timeline.to(
                     leaf.material,
-                    MathUtils.random(2, 5),
-                    { opacity: MathUtils.random(0.2, 0.9) },
+                    { duration: MathUtils.random(2, 5), opacity: MathUtils.random(0.2, 0.9) },
                     MathUtils.random(12, 20));
             }
 
@@ -269,8 +265,7 @@ export class GrootClock extends ThreeComponent {
                 this.hourHand.add(leaf);
                 this.timeline.to(
                     leaf.material,
-                    MathUtils.random(2, 5),
-                    { opacity: MathUtils.random(0.2, 0.9) },
+                    { duration: MathUtils.random(2, 5), opacity: MathUtils.random(0.2, 0.9) },
                     MathUtils.random(12, 20));
             }
         }
@@ -278,13 +273,8 @@ export class GrootClock extends ThreeComponent {
 
     start() {
 
-        // controls
-        const controls = new OrbitControls(this.camera, this.renderer.domElement);
-        controls.minDistance = 10;
-        controls.maxDistance = 100;
-
         this.startRenderer();
-        TweenMax.to('#cover', 1.5, { opacity: 0, ease: Expo.easeIn });
+        gsap.to('#cover', { duration: 1.5, opacity: 0, ease: 'expo.in' });
         // start animation
         this.updateHandPositions();
         this.timeline.play();
@@ -295,7 +285,10 @@ export class GrootClock extends ThreeComponent {
         super.createControls();
         
         this.controls.minDistance = 10;
-        this.controls.maxDistance = 1500;
+        this.controls.maxDistance = 100;
+        // the clock has always turned and zoomed faster than the three.js defaults
+        this.controls.rotateSpeed = 5;
+        this.controls.zoomSpeed = 2;
     }
 
     animate() {
@@ -327,7 +320,8 @@ export class GrootClock extends ThreeComponent {
                     secAngle = -(TWO_PI - 0.0001);
                     onSecsTweenComplete = () => this.secondHand.rotation.z = 0.0000;
                 }
-                TweenMax.to(this.secondHand.rotation, 0.3, {
+                gsap.to(this.secondHand.rotation, {
+                    duration: 0.3,
                     z: secAngle,
                     onComplete: onSecsTweenComplete
                 });
@@ -342,7 +336,8 @@ export class GrootClock extends ThreeComponent {
                     minsAngle = -(TWO_PI - 0.0001);
                     onMinsTweenComplete = () => this.minuteHand.rotation.z = 0.0000;
                 }
-                TweenMax.to(this.minuteHand.rotation, 0.3, {
+                gsap.to(this.minuteHand.rotation, {
+                    duration: 0.3,
                     z: minsAngle,
                     onComplete: onMinsTweenComplete
                 });
@@ -358,7 +353,8 @@ export class GrootClock extends ThreeComponent {
                     hoursAngle = -(TWO_PI - 0.0001);
                     onHoursTweenComplete = () => this.hourHand.rotation.z = 0.0000;
                 }
-                TweenMax.to(this.hourHand.rotation, 0.3, {
+                gsap.to(this.hourHand.rotation, {
+                    duration: 0.3,
                     z: hoursAngle,
                     onComplete: onHoursTweenComplete
                 });

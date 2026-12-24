@@ -1,12 +1,12 @@
-import { ThreeComponent, Mesh, Line, CatmullRomCurve3, Vector3, Color, BufferGeometry, LineBasicMaterial, VertexColors, BufferAttribute, LineSegments, CircleGeometry } from "three-component-ts";
-import { TweenMax, Expo, TimelineMax } from "gsap";
+import { ThreeComponent, Mesh, Line, CatmullRomCurve3, Vector3, Color, BufferGeometry, LineBasicMaterial, BufferAttribute, LineSegments, CircleGeometry } from "./three-component";
+import { gsap } from "gsap";
 import { ThreeUtils } from "./util";
 
 
 
 export class Lines extends ThreeComponent {
 
-    private timeline = new TimelineMax();
+    private timeline = gsap.timeline();
 
     private line: Line;
 
@@ -20,7 +20,7 @@ export class Lines extends ThreeComponent {
     start() {
         this.startRenderer();
 
-        TweenMax.to('#cover', 0.5, { opacity: 0, ease: Expo.easeIn });
+        gsap.to('#cover', { duration: 0.5, opacity: 0, ease: 'expo.in' });
         this.timeline.play();
     }
 
@@ -58,7 +58,7 @@ export class Lines extends ThreeComponent {
             40, -10, 0,   // (40,0,0)
             60, 0, 0    // (60,10,0)
         ]);
-        geometry.addAttribute('position', new BufferAttribute(vertices, 3));
+        geometry.setAttribute('position', new BufferAttribute(vertices, 3));
 
         // create color of each end point (vertice) and to geometry
         const colors = new Float32Array([
@@ -68,11 +68,11 @@ export class Lines extends ThreeComponent {
             0.0, 0.0, 1.0,  // blue
 
         ]);
-        geometry.addAttribute('color', new BufferAttribute(colors, 3));
+        geometry.setAttribute('color', new BufferAttribute(colors, 3));
 
         // create material
         const material = new LineBasicMaterial({
-            vertexColors: VertexColors,
+            vertexColors: true,
             linewidth: 8
         });
 
@@ -137,11 +137,11 @@ export class Lines extends ThreeComponent {
             colors[j+2] = colors[i+2]
         }
 
-        geometry.addAttribute('color', new BufferAttribute(colors, 3));
+        geometry.setAttribute('color', new BufferAttribute(colors, 3));
 
         // create material
         const material = new LineBasicMaterial({
-            vertexColors: VertexColors,
+            vertexColors: true,
             linewidth: 2
         });
 

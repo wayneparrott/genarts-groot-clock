@@ -1,13 +1,13 @@
-import { ThreeComponent, Vector3, Color, LineDashedMaterial, VertexColors, LineBasicMaterial, OrbitControls, AxesHelper } from "three-component-ts";
+import { ThreeComponent, Vector3, Color, LineDashedMaterial, LineBasicMaterial, OrbitControls, AxesHelper } from "./three-component";
 import { MathUtils, ThreeUtils } from "./util";
-import { TimelineMax, TweenMax, Expo } from "gsap";
+import { gsap } from "gsap";
 
 
 // http://wayneparrott.com/groot-clock---animating-simulated-hand-drawn,-gradient-colored,-three-js-lines-(part-1)
 
 export class CrookedLinesExample extends ThreeComponent {
 
-    private timeline = new TimelineMax();
+    private timeline = gsap.timeline();
 
     constructor() {
         super();
@@ -19,7 +19,7 @@ export class CrookedLinesExample extends ThreeComponent {
     start() {
         this.startRenderer();
 
-        TweenMax.to('#cover', 0.5, { opacity: 0, ease: Expo.easeIn });
+        gsap.to('#cover', { duration: 0.5, opacity: 0, ease: 'expo.in' });
         this.timeline.play();
     }
 

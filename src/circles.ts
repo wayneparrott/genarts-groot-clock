@@ -1,12 +1,12 @@
-import { ThreeComponent, Line, Vector3, Color } from "three-component-ts";
-import { TweenMax, Expo, TimelineMax } from "gsap";
+import { ThreeComponent, Line, Vector3, Color } from "./three-component";
+import { gsap } from "gsap";
 import { ThreeUtils } from "./util";
 
 
 
 export class Circles extends ThreeComponent {
 
-    private timeline = new TimelineMax();
+    private timeline = gsap.timeline();
 
     private circle1: Line;
     private circle2: Line;
@@ -21,7 +21,7 @@ export class Circles extends ThreeComponent {
     start() {
         this.startRenderer();
 
-        TweenMax.to('#cover', 0.5, { opacity: 0, ease: Expo.easeIn });
+        gsap.to('#cover', { duration: 0.5, opacity: 0, ease: 'expo.in' });
         this.timeline.play();
     }
 

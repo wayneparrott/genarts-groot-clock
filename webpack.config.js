@@ -1,5 +1,5 @@
 const path = require('path')
-const HtmlWebpackPlugin = require('html-webpack-plugin')
+const CopyPlugin = require('copy-webpack-plugin')
 
 module.exports = {
     mode: 'development',
@@ -19,6 +19,6 @@ module.exports = {
     // three.js alone is larger than webpack's default 244 KiB size warning
     performance: { maxAssetSize: 1000000, maxEntrypointSize: 1000000 },
     plugins: [
-        new HtmlWebpackPlugin({ template: './src/index.html' })
+        new CopyPlugin({ patterns: ['src/index.html'] })
     ]
 }
