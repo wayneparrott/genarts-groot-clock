@@ -30,7 +30,7 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - In a gust the leaves on the clock swing from their stems and falling leaves drift. A new leaf on the clock needs `LeafFall.addVineLeaf()` if it can fall, or else `addWavingLeaf()`, to wave.
 - The page stops drawing while its tab is hidden. `LeafFall.catchUp()` adds the leaves that fell in the meantime.
 - The hour hand creeps half a degree each minute.
-- `NUMBERS` in `src/groot-clock.ts` lists the hours that get a number. `DIGITS` holds the strokes each digit is drawn with.
+- `NUMBERS` in `src/groot-clock.ts` lists the hours that get a number. `DIGITS` holds the strokes each digit is drawn with. A digit grows from the stroke point nearest to the ring, where its tendril ends, and the rest of its strokes branch from there.
 
 ## Deployment
 
