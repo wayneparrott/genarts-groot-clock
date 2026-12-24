@@ -313,52 +313,56 @@ export class GrootClock extends ThreeComponent {
         const time = new Date();
 
         try {
-            // avoid nop if within the same second as previous execution
-            if (time.getSeconds() == this.prevTime.getSeconds()) return;
+            // Each hand is checked on its own: when the page loads at second 0 or
+            // minute 0 the hands that did change must still be set.
 
-            // move secondHand by 6 deg per tick. Crossing he 0-pt is a special case:
+            // move secondHand by 6 deg per tick. Crossing the 0-pt is a special case:
             // to avoid a quick reversal from -2PI to 0, never tween across zero. 
             // Instead tween right up to 0 and then jump across 0 to 0.0001 and
-            // resume nomral secondHand animation. 
-            let secAngle = (time.getSeconds() * -DEG_PER_SEC) * RAD_PER_DEG;
-            let onSecsTweenComplete = null;
-            if (secAngle == 0) {
-                secAngle = -(TWO_PI - 0.0001);
-                onSecsTweenComplete = () => this.secondHand.rotation.z = 0.0000;
+            // resume normal secondHand animation. 
+            if (time.getSeconds() != this.prevTime.getSeconds()) {
+                let secAngle = (time.getSeconds() * -DEG_PER_SEC) * RAD_PER_DEG;
+                let onSecsTweenComplete = null;
+                if (secAngle == 0) {
+                    secAngle = -(TWO_PI - 0.0001);
+                    onSecsTweenComplete = () => this.secondHand.rotation.z = 0.0000;
+                }
+                TweenMax.to(this.secondHand.rotation, 0.3, {
+                    z: secAngle,
+                    onComplete: onSecsTweenComplete
+                });
             }
-            TweenMax.to(this.secondHand.rotation, 0.3, {
-                z: secAngle,
-                onComplete: onSecsTweenComplete
-            });
 
             // move minuteHand by 6 deg every minute. Crossing the 0-pt is a special case.
             // Handled similar to secondHand's 0-pt logic.
-            if (time.getMinutes() == this.prevTime.getMinutes()) return;
-            let minsAngle = (time.getMinutes() * -DEG_PER_MIN) * RAD_PER_DEG;
-            let onMinsTweenComplete = null;
-            if (minsAngle == 0) {
-                minsAngle = -(TWO_PI - 0.0001);
-                onMinsTweenComplete = () => this.minuteHand.rotation.z = 0.0000;
+            if (time.getMinutes() != this.prevTime.getMinutes()) {
+                let minsAngle = (time.getMinutes() * -DEG_PER_MIN) * RAD_PER_DEG;
+                let onMinsTweenComplete = null;
+                if (minsAngle == 0) {
+                    minsAngle = -(TWO_PI - 0.0001);
+                    onMinsTweenComplete = () => this.minuteHand.rotation.z = 0.0000;
+                }
+                TweenMax.to(this.minuteHand.rotation, 0.3, {
+                    z: minsAngle,
+                    onComplete: onMinsTweenComplete
+                });
             }
-            TweenMax.to(this.minuteHand.rotation, 0.3, {
-                z: minsAngle,
-                onComplete: onMinsTweenComplete
-            });
 
             // animate the hourHand every hour to move 30 deg. Crossing the 0-pt is a special case.
             // Used similar logic as above.
-            if (time.getHours() == this.prevTime.getHours()) return;
-            //let hoursAngle = ((time.getHours() * 60 + time.getMinutes()) * -HOUR_DEG_PER_MIN) * RAD_PER_DEG;
-            let hoursAngle = (time.getHours() * -DEG_PER_HOUR) * RAD_PER_DEG;
-            let onHoursTweenComplete = null;
-            if (hoursAngle == 0) {
-                hoursAngle = -(TWO_PI - 0.0001);
-                onHoursTweenComplete = () => this.minuteHand.rotation.z = 0.0000;
+            if (time.getHours() != this.prevTime.getHours()) {
+                //let hoursAngle = ((time.getHours() * 60 + time.getMinutes()) * -HOUR_DEG_PER_MIN) * RAD_PER_DEG;
+                let hoursAngle = ((time.getHours() % 12) * -DEG_PER_HOUR) * RAD_PER_DEG;
+                let onHoursTweenComplete = null;
+                if (hoursAngle == 0) {
+                    hoursAngle = -(TWO_PI - 0.0001);
+                    onHoursTweenComplete = () => this.hourHand.rotation.z = 0.0000;
+                }
+                TweenMax.to(this.hourHand.rotation, 0.3, {
+                    z: hoursAngle,
+                    onComplete: onHoursTweenComplete
+                });
             }
-            TweenMax.to(this.hourHand.rotation, 0.3, {
-                z: hoursAngle,
-                onComplete: onHoursTweenComplete
-            });
         } finally {
             this.prevTime = time;
         }
