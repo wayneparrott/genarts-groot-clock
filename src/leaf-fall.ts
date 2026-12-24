@@ -53,8 +53,8 @@ const AUTUMN_COLORS = [0x8b5a2b, 0xa0522d, 0x7a4420, 0xb8742a, 0xc58b2c, 0x94402
 const COLUMNS = Math.ceil(PILE_HALF_WIDTH * 1.5) * 2;
 const ROWS = PILE_HALF_DEPTH * 2;
 
-/** Half the width of the ground, which reaches a little past the pile. */
-export const GROUND_HALF_WIDTH = COLUMNS / 2;
+/** Half the width of the ground that leafs land on, a little past the pile. */
+const GROUND_HALF_WIDTH = COLUMNS / 2;
 
 /** Half the depth of the ground. */
 export const GROUND_HALF_DEPTH = PILE_HALF_DEPTH;
