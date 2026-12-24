@@ -4,7 +4,7 @@ import {
     TextureLoader, SpriteMaterial, Sprite, Color, REVISION
 } from "./three-component";
 import { MathUtils, ThreeUtils } from "./util";
-import { LeafFall, GROUND_HALF_DEPTH, GROUND_HALF_WIDTH } from "./leaf-fall";
+import { LeafFall, GROUND_HALF_DEPTH } from "./leaf-fall";
 import { Aardvark } from "./aardvark";
 import { gsap } from "gsap";
 
@@ -22,6 +22,7 @@ const MIN_HAND_LINES = 15;
 const SEC_HAND_LINES = 2;
 const CENTER_PT_LINES = 12;
 const LINE_WIDTH = 1;
+const RING_START_SECS = [3, 15];          // when the vines of the ring, and of the ground, start to grow
 const INSET = 1.5;
 
 const INCLUDE_LEAFS = true;
@@ -42,14 +43,19 @@ const NUMBER_START_SECS = 7;
 const NUMBER_GROW_SECS = [4, 13];          // all numbers start together, each grows at its own random rate
 
 const GROUND_Y = -20;                     // leaves a gap for leafs to fall, even above a full pile
-const GROUND_LINES = 14;
+const GROUND_LINES = 28;
+const GROUND_LINE_LEN = 300;              // to each side, enough to cross a wide view zoomed all the way out
 const LEAF_FALL_START_SECS = 26;          // once the clock has grown
 
 // Add ?leaf-pace=60 to the page address to see an hour of falling leafs in a minute.
 const LEAF_PACE = Math.min(200, Math.max(1, Number(new URLSearchParams(location.search).get('leaf-pace')) || 1));
 
+const VISIT_WAIT_SECS = [30 * 60, 60 * 60]; // from one visit of the aardvark to the next
+const VISIT_PILE_HEIGHT = 2.5;            // it only comes to play in a pile this tall
+const VISIT_RETRY_SECS = 60;              // when there is no such pile yet, or it is windy
+
 // Add ?aardvark to the page address to grow the clock and pile quickly and see the aardvark visit
-// again and again. It does not visit without it yet.
+// again and again.
 const AARDVARK_PREVIEW = new URLSearchParams(location.search).has('aardvark');
 const PREVIEW_GROW_SPEED = 6;
 const PREVIEW_PILE_SECS = 30 * 60;        // start with the leafs of this much time
@@ -83,6 +89,13 @@ const LEAF_IMG_BASE64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACAC
 
 
 
+/** Part of a digit's stroke, which grows from the first point of its path. */
+type Arm = {
+    path: Vector3[],
+    start: number,      // length of vine between the root of the digit and this arm
+    length: number
+};
+
 export class GrootClock extends ThreeComponent {
 
     private prevTime: Date;
@@ -96,6 +109,7 @@ export class GrootClock extends ThreeComponent {
     private timeline = gsap.timeline();
     private leafFall: LeafFall;
     private aardvark: Aardvark;
+    private untilVisit = this.nextVisitSecs();
     private prevFrameTime = 0;
 
     private loader = new TextureLoader();
@@ -152,7 +166,7 @@ export class GrootClock extends ThreeComponent {
             circle.rotateX(MathUtils.random(-0.2,0.2));
             circle.rotateY(MathUtils.random(-0.2,0.2));
             this.face.add(circle);
-            this.timeline.to(circle.material, { duration: MathUtils.random(2, 6), dashSize: CIRCUMFERENCE }, MathUtils.random(3, 15));
+            this.timeline.to(circle.material, { duration: MathUtils.random(2, 6), dashSize: CIRCUMFERENCE }, MathUtils.random(RING_START_SECS[0], RING_START_SECS[1]));
         }
         this.scene.add(this.face);
 
@@ -238,14 +252,11 @@ export class GrootClock extends ThreeComponent {
             this.scene.add(this.leafFall.mesh);
             this.timeline.call(() => this.leafFall.start(), null, LEAF_FALL_START_SECS);
             this.createGround(material);
+            this.aardvark = new Aardvark(this.leafMaterial.map, GROUND_Y, this.leafFall, this.camera);
+            this.scene.add(this.aardvark);
             if (AARDVARK_PREVIEW) {
-                this.aardvark = new Aardvark(this.leafMaterial.map, GROUND_Y, this.leafFall, this.camera);
-                this.scene.add(this.aardvark);
                 this.timeline.timeScale(PREVIEW_GROW_SPEED);
-                this.timeline.call(() => {
-                    this.leafFall.update(PREVIEW_PILE_SECS);
-                    this.previewVisits();
-                }, null, LEAF_FALL_START_SECS + 0.1);
+                this.timeline.call(() => this.leafFall.update(PREVIEW_PILE_SECS), null, LEAF_FALL_START_SECS + 0.1);
             }
 
             // create leafs
@@ -289,6 +300,7 @@ export class GrootClock extends ThreeComponent {
                 leaf.material.opacity = 0;
 
                 this.secondHand.add(leaf);
+                this.leafFall.addWavingLeaf(leaf);
                 this.timeline.to(
                     leaf.material,
                     { duration: MathUtils.random(2, 5), opacity: MathUtils.random(0.2, 0.9) },
@@ -307,6 +319,7 @@ export class GrootClock extends ThreeComponent {
                 leaf.material.opacity = 0;
 
                 this.minuteHand.add(leaf);
+                this.leafFall.addWavingLeaf(leaf);
                 this.timeline.to(
                     leaf.material,
                     { duration: MathUtils.random(2, 5), opacity: MathUtils.random(0.2, 0.9) },
@@ -325,6 +338,7 @@ export class GrootClock extends ThreeComponent {
                 leaf.material.opacity = 0;
 
                 this.hourHand.add(leaf);
+                this.leafFall.addWavingLeaf(leaf);
                 this.timeline.to(
                     leaf.material,
                     { duration: MathUtils.random(2, 5), opacity: MathUtils.random(0.2, 0.9) },
@@ -339,32 +353,52 @@ export class GrootClock extends ThreeComponent {
         }
     }
 
-    private previewVisits(): void {
-        this.aardvark.visit(() => gsap.delayedCall(PREVIEW_WAIT_SECS, () => this.previewVisits()));
+    /** Send the aardvark now and then, if there is a pile to play in and no wind. */
+    private updateAardvark(seconds: number): void {
+        this.aardvark.update(seconds);
+        // after a break, as when the page was hidden, there is time to notice the clock first
+        this.untilVisit = seconds > 2 ? Math.max(10, this.untilVisit - seconds) : this.untilVisit - seconds;
+        if (this.untilVisit > 0) return;
+        if (this.leafFall.pileHeight() < VISIT_PILE_HEIGHT || this.leafFall.isWindy()) {
+            this.untilVisit = VISIT_RETRY_SECS;
+            return;
+        }
+        this.untilVisit = Infinity;
+        this.aardvark.visit(() => this.untilVisit = this.nextVisitSecs());
     }
 
-    /** Draw the strip of ground that fallen leafs land on. From the front it looks like a line. */
+    private nextVisitSecs(): number {
+        return AARDVARK_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(VISIT_WAIT_SECS[0], VISIT_WAIT_SECS[1]);
+    }
+
+    /** Draw the ground that fallen leafs land on. From the front it looks like a line across the view. */
     private createGround(material: LineDashedMaterial): void {
+        const randomColor = () => new Color('saddlebrown').lerp(new Color('yellowgreen'), Math.random());
         for (let i = 0; i < GROUND_LINES; i++) {
-            // the lines wander over each other, or they would look like stripes
-            const point = (x: number) => new Vector3(
-                x * MathUtils.random(0.75, 1.1), GROUND_Y,
-                MathUtils.random(-0.5, 0.5) * GROUND_HALF_DEPTH);
-            const path = [-1, -0.6, -0.2, 0.2, 0.6, 1].map(share => point(share * GROUND_HALF_WIDTH));
-            if (MathUtils.flipCoin()) path.reverse();
+            // half of the vines grow to each side. They start a little past the middle, so they overlap
+            const direction = i % 2 ? 1 : -1;
+            const path = new Array<Vector3>();
+            for (let reach = MathUtils.random(-10, 0); reach < GROUND_LINE_LEN; reach += MathUtils.random(4, 8)) {
+                // the vines wander over each other, or they would look like stripes
+                path.push(new Vector3(
+                    direction * reach, GROUND_Y, MathUtils.random(-0.5, 0.5) * GROUND_HALF_DEPTH));
+            }
             const line = ThreeUtils.createPathLine(path, {
                 width: LINE_WIDTH,
-                color: [new Color('saddlebrown'), new Color('yellowgreen')],
+                color: [randomColor(), randomColor()],
                 perturbance: MathUtils.random(0.03, 0.15),
-                segmentCount: 20,
+                segmentCount: path.length * 3,
                 material: material.clone()
             });
             this.scene.add(line);
             const distances = line.geometry.getAttribute('lineDistance');
+            // start along with the ring, one vine after the other. Each is slow at first, as most
+            // of its length is out of view
+            const [first, last] = RING_START_SECS;
             this.timeline.to(
                 line.material,
-                { duration: MathUtils.random(3, 6), dashSize: distances.getX(distances.count - 1) },
-                MathUtils.random(12, 17));
+                { duration: MathUtils.random(4, 6), ease: 'power2.in', dashSize: distances.getX(distances.count - 1) },
+                first + (last - first) * i / GROUND_LINES);
         }
     }
 
@@ -381,7 +415,8 @@ export class GrootClock extends ThreeComponent {
         const angle = Math.PI / 2 - hour * DEG_PER_HOUR * RAD_PER_DEG;
         num.position.set(NUMBER_RADIUS * Math.cos(angle), NUMBER_RADIUS * Math.sin(angle), -NUMBER_INSET);
 
-        const grow = (path: Vector3[], color: [Color, Color], perturbance: number, segmentCount: number, start: number, duration: number) => {
+        const grow = (path: Vector3[], color: [Color, Color], perturbance: number, segmentCount: number,
+            start: number, duration: number) => {
             const line = ThreeUtils.createPathLine(path, {
                 width: LINE_WIDTH,
                 color,
@@ -393,35 +428,43 @@ export class GrootClock extends ThreeComponent {
             const distances = line.geometry.getAttribute('lineDistance');
             this.timeline.to(
                 line.material,
-                { duration, dashSize: distances.getX(distances.count - 1) },
+                { duration, ease: 'none', dashSize: distances.getX(distances.count - 1) },
                 start);
         };
 
         const digits = String(hour).split('').map(digit => DIGITS[Number(digit)]);
         const width = digits.reduce((sum, digit) => sum + digit.width, DIGIT_GAP * (digits.length - 1));
         const strokes: Vector3[][] = [];
+        const roots: Vector3[] = [];
+        const arms: Arm[] = [];
+
+        // Each digit hangs on a pale tendril from the ring, and grows from where that meets it.
+        const ring = new Vector3(Math.cos(angle), Math.sin(angle), 0)
+            .multiplyScalar(FACE_RADIUS - NUMBER_RADIUS);
         let left = -width / 2;
         for (const digit of digits) {
-            for (const stroke of digit.strokes) {
-                strokes.push(stroke.map(([x, y]) =>
-                    new Vector3((left + x) * NUMBER_HEIGHT, y * NUMBER_HEIGHT, 0)));
-            }
+            const digitStrokes = digit.strokes.map(stroke => stroke.map(([x, y]) =>
+                new Vector3((left + x) * NUMBER_HEIGHT, y * NUMBER_HEIGHT, 0)));
+            const root = this.nearestPoint(digitStrokes.reduce((a, b) => a.concat(b)), ring);
+            roots.push(root);
+            arms.push(...this.createArms(digitStrokes, root));
+            strokes.push(...digitStrokes);
             left += digit.width + DIGIT_GAP;
         }
 
-        for (const stroke of strokes) {
-            for (let i = 0; i < NUMBER_LINES; i++) {
-                grow(stroke, [this.randomNumberColor(), this.randomNumberColor()], MathUtils.random(0.04, 0.13), stroke.length * 2,
-                    startTime + growTime * MathUtils.random(0.15, 0.3), growTime * MathUtils.random(0.45, 0.7));
-            }
+        const tendrilTime = growTime * 0.25;
+        for (const root of roots) {
+            grow([ring, root], [new Color('darkseagreen'), new Color('yellowgreen')], 0.12, 5, startTime, tendrilTime);
         }
 
-        // a pale tendril ties the number to the ring. It ends at the nearest stroke point.
-        const root = new Vector3(Math.cos(angle), Math.sin(angle), 0)
-            .multiplyScalar(FACE_RADIUS - NUMBER_RADIUS);
-        const tip = new Array<Vector3>().concat(...strokes).reduce((a, b) =>
-            a.distanceTo(root) < b.distanceTo(root) ? a : b);
-        grow([root, tip], [new Color('darkseagreen'), new Color('yellowgreen')], 0.12, 5, startTime, growTime * 0.2);
+        const secsPerLength = growTime * 0.6 / Math.max(...arms.map(arm => arm.start + arm.length));
+        for (const arm of arms) {
+            for (let i = 0; i < NUMBER_LINES; i++) {
+                grow(arm.path, [this.randomNumberColor(), this.randomNumberColor()], MathUtils.random(0.04, 0.13), arm.path.length * 2,
+                    startTime + tendrilTime + arm.start * secsPerLength,
+                    arm.length * secsPerLength * MathUtils.random(1, 1.25));
+            }
+        }
 
         if (INCLUDE_LEAFS) {
             for (const stroke of strokes) {
@@ -437,6 +480,7 @@ export class GrootClock extends ThreeComponent {
                     leaf.material.opacity = 0;
 
                     num.add(leaf);
+                    this.leafFall.addWavingLeaf(leaf);
                     this.timeline.to(
                         leaf.material,
                         { duration: 2, opacity: MathUtils.random(0.5, 0.9) },
@@ -446,6 +490,44 @@ export class GrootClock extends ThreeComponent {
         }
 
         return num;
+    }
+
+    /**
+     * Split the strokes of a digit into arms that grow away from its root.
+     *
+     * @param strokes - the first stroke that holds the root grows from there. Any other stroke
+     *                  grows from the point nearest to that one, once the vines have come that far
+     * @param root - one of the points of the strokes
+     */
+    private createArms(strokes: Vector3[][], root: Vector3): Arm[] {
+        const arms: Arm[] = [];
+        const split = (stroke: Vector3[], from: Vector3, start: number) => {
+            const index = stroke.indexOf(from);
+            for (const path of [stroke.slice(0, index + 1).reverse(), stroke.slice(index)]) {
+                if (path.length > 1) arms.push({ path, start, length: this.pathLength(path) });
+            }
+        };
+
+        const trunk = strokes.find(stroke => stroke.indexOf(root) >= 0);
+        split(trunk, root, 0);
+        for (const stroke of strokes) {
+            if (stroke === trunk) continue;
+            const from = stroke.reduce((a, b) =>
+                a.distanceTo(this.nearestPoint(trunk, a)) <= b.distanceTo(this.nearestPoint(trunk, b)) ? a : b);
+            const joint = trunk.indexOf(this.nearestPoint(trunk, from));
+            const rootIndex = trunk.indexOf(root);
+            split(stroke, from, this.pathLength(
+                trunk.slice(Math.min(joint, rootIndex), Math.max(joint, rootIndex) + 1)));
+        }
+        return arms;
+    }
+
+    private nearestPoint(points: Vector3[], to: Vector3): Vector3 {
+        return points.reduce((a, b) => a.distanceTo(to) <= b.distanceTo(to) ? a : b);
+    }
+
+    private pathLength(path: Vector3[]): number {
+        return path.slice(1).reduce((sum, point, i) => sum + point.distanceTo(path[i]), 0);
     }
 
     // The ring and hands use any color. Numbers keep to the deep greens, blues and violets
@@ -488,7 +570,7 @@ export class GrootClock extends ThreeComponent {
         const now = performance.now() / 1000;
         const seconds = now - (this.prevFrameTime || now);
         if (this.leafFall) this.leafFall.update(seconds);
-        if (this.aardvark) this.aardvark.update(seconds);
+        if (this.aardvark) this.updateAardvark(seconds);
         this.prevFrameTime = now;
     }
 

@@ -1,9 +1,9 @@
 import {
-    Color, Group, LineDashedMaterial, Mesh, MeshBasicMaterial, PerspectiveCamera, SphereGeometry,
+    Color, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, SphereGeometry,
     Sprite, SpriteMaterial, Texture, Vector3
 } from "./three-component";
 import { GROUND_HALF_WIDTH, LeafFall } from "./leaf-fall";
-import { MathUtils, ThreeUtils } from "./util";
+import { MathUtils } from "./util";
 import { VineTube } from "./vine-tube";
 import { gsap } from "gsap";
 
@@ -22,7 +22,11 @@ const DIG_RATE = 1.9;                     // strokes per second of each paw
 const DIG_LEAFS = 6;                      // leafs each stroke flicks up
 const DIG_HEIGHT = 1.3;                   // it digs where the pile gets this tall
 
-const TRAIL_LINES = 6;                    // the vines it walks on beside the ground
+const ROLL_SECS = 3.6;                    // from flopping over until it gets up again
+const ROLL_LEAFS = 3;                     // leafs it throws up at a time while it rolls
+const BODY_HEIGHT = 2.7;                  // of the line it rolls around
+const FLOP_DROP = 1.4;                    // how far the body drops to lie down
+const FLOP_SINK = 1.3;                    // and how far back, so that leafs cover part of it
 
 // Points along the body from tail to snout, as [x, y, radius]. It faces right, y = 0 is the ground.
 const SPINE = [
@@ -50,6 +54,8 @@ const SKIN = new Color(0xe3bfae);
 const FAR_SKIN = new Color(0xc79f91);
 const EAR = new Color(0x8cc152);
 const FAR_EAR = new Color(0x6d9d3e);
+
+const GOLD = new Color(0xc9a018);       // of the leaf on its nose
 
 const hsl = (hue: number[], saturation: number[], light: number[]) => () => new Color().setHSL(
     MathUtils.random(hue[0], hue[1]) % 1, MathUtils.random(saturation[0], saturation[1]),
@@ -87,21 +93,28 @@ export class Aardvark extends Group {
         twitch: 0,
         sniff: 0,           // 1 is sniffing
         dig: 0,             // 1 is digging
-        blink: 0
+        blink: 0,
+        flop: 0,            // 1 is lying down, with the paws off the ground
+        roll: 0,            // 0.5 is on its back, 1 is all the way around
+        squirm: 0,          // 1 is wriggling on its back
+        shake: 0            // 1 is shaking its head
     };
     private direction = 1;  // 1 walks to the right
     private visiting = false;
     private age = 0;
     private strokes = 0;
     private rustledAt = 0;
+    private thrownAt = 0;
     private height = 0;     // of the ground below the body
     private pitch = 0;
 
-    private figure = new Group();
+    private figure = new Group();   // moves along the ground
+    private roller = new Group();   // rolls over in it
     private body: VineTube;
     private ears: VineTube[];
     private eyes: Group[];
     private nose: Mesh;
+    private noseLeaf: Sprite;
     private legs: Leg[];
     private sprouts = new Array<{ sprite: Sprite, share: number, angle: number }>();
 
@@ -118,14 +131,14 @@ export class Aardvark extends Group {
         this.body = new VineTube({ vines: 110, stations: 72, vineColor: skinVine, fill: SKIN });
         this.ears = [EAR, FAR_EAR].map(fill => new VineTube(
             { vines: 12, stations: 16, vineColor: earVine, fill, flatness: 0.2, wobble: 0.08 }));
-        this.figure.add(this.body, ...this.ears);
+        this.roller.add(this.body, ...this.ears);
 
         const leg = (front: boolean, near: boolean, step: number): Leg => {
             const limb = new VineTube({
                 vines: 28, stations: 18, vineColor: skinVine, fill: near ? SKIN : FAR_SKIN
             });
             const claws = new VineTube({ vines: 6, stations: 4, vineColor: clawVine, wobble: 0.3 });
-            this.figure.add(limb, claws);
+            this.roller.add(limb, claws);
             return {
                 ...(front ?
                     { x: 1.15, y: 2.2, bones: [1.1, 1.05], radii: [0.6, 0.42, 0.28, 0.2], knee: -1 } :
@@ -146,23 +159,30 @@ export class Aardvark extends Group {
             return eye;
         });
         this.nose = ball(0.17, 0x4a2a35);
-        this.figure.add(...this.eyes, this.nose);
+        this.roller.add(...this.eyes, this.nose);
 
-        for (let i = 0; i < 16; i++) {
+        const createLeaf = (scale: number, rotation: number) => {
             const sprite = new Sprite(new SpriteMaterial({
-                map: leafImage, transparent: true, alphaTest: 0.4,
-                color: new Color(1, MathUtils.random(0.6, 1), 0),
-                rotation: MathUtils.random(0, 2 * Math.PI)
+                map: leafImage, transparent: true, alphaTest: 0.4, rotation,
+                color: new Color(1, MathUtils.random(0.6, 1), 0)
             }));
-            const scale = MathUtils.random(0.5, 0.8);
             sprite.scale.set(scale, scale, 1);
+            return sprite;
+        };
+        this.noseLeaf = createLeaf(1.3, 0.5);
+        this.noseLeaf.material.color.setRGB(4, 0.9, 0.3); // golden, though the leaf image is green
+        this.noseLeaf.visible = false;
+        this.roller.add(this.noseLeaf);
+        for (let i = 0; i < 16; i++) {
+            const sprite = createLeaf(MathUtils.random(0.5, 0.8), MathUtils.random(0, 2 * Math.PI));
             // the first few make a tuft at the end of the tail
             const share = i < 4 ? MathUtils.random(0, 0.05) : MathUtils.random(0.12, 0.6);
             this.sprouts.push({ sprite, share, angle: MathUtils.random(-0.8, 0.8) });
-            this.figure.add(sprite);
+            this.roller.add(sprite);
         }
 
         this.figure.visible = false;
+        this.figure.add(this.roller);
         this.add(this.figure);
     }
 
@@ -177,19 +197,21 @@ export class Aardvark extends Group {
         const viewDistance = Math.max(30, this.camera.position.length());
         const viewHalfWidth = viewDistance * this.camera.aspect *
             Math.tan(this.camera.fov * Math.PI / 360);
-        const edge = Math.min(70, Math.max(GROUND_HALF_WIDTH, viewHalfWidth) + 6);
+        const edge = Math.max(GROUND_HALF_WIDTH, viewHalfWidth) + 6;
 
         // look from the middle outwards, past it may be leafs thrown there on an earlier visit
         let digAt = -2;
         while (digAt > -GROUND_HALF_WIDTH && this.pileHeight(digAt) > DIG_HEIGHT) digAt -= 0.25;
         const digX = digAt - 3.1;
         const sniffX = digX - 3.4;
+        const flopX = Math.min(-1.5, digX + 6);
 
         const pose = this.pose;
         Object.assign(pose, {
-            x: -edge, neck: -0.12, head: -0.1, look: 0, ears: 0, twitch: 0, sniff: 0, dig: 0, blink: 0
+            x: -edge, neck: -0.12, head: -0.1, look: 0, ears: 0, twitch: 0, sniff: 0, dig: 0, blink: 0,
+            flop: 0, roll: 0, squirm: 0, shake: 0
         });
-        this.age = this.strokes = this.height = this.pitch = 0;
+        this.age = this.strokes = this.thrownAt = this.height = this.pitch = 0;
         this.rustledAt = -edge;
 
         const timeline = gsap.timeline();
@@ -200,12 +222,7 @@ export class Aardvark extends Group {
         const twitch = (at: string) => timeline.to(
             pose, { twitch: 1, duration: 0.07, repeat: 5, yoyo: true, ease: 'sine.inOut' }, at);
 
-        const trails = [-1, 1].map(side => this.createTrail(side * this.direction, edge + 6));
-        const grow = (trail: typeof trails[0], at?: string) => trail.lines.forEach(line =>
-            timeline.to(line, { dashSize: trail.length, duration: MathUtils.random(1.2, 2) }, at));
-
         // amble in, nose to the ground
-        grow(trails[0], '0');
         timeline.call(() => { this.figure.visible = true; });
         walkTo(sniffX, -edge, WALK_SPEED);
 
@@ -232,29 +249,48 @@ export class Aardvark extends Group {
             .to(pose, { dig: 1, ears: 0.7, sniff: 0, neck: -0.12, head: -0.05, duration: 0.4 }, 'dig')
             .to(pose, { dig: 0, ears: 0, duration: 0.4 }, `dig+=${DIG_SECS}`);
 
-        // look up at whoever is watching
-        timeline.addLabel('look', `dig+=${DIG_SECS + 0.3}`)
-            .to(pose, { neck: 0.3, head: 0.12, look: 0.75, duration: 0.6, ease: 'back.out' }, 'look')
-            .to(pose, { blink: 1, duration: 0.09, repeat: 3, yoyo: true }, 'look+=1')
-            .to(pose, { look: 0, neck: 0.05, head: 0, duration: 0.6 }, 'look+=2');
-        twitch('look+=0.8');
+        // climb in, flop over and roll around on its back
+        timeline.addLabel('climb', `dig+=${DIG_SECS + 0.3}`);
+        const climb = (flopX - digX) / WADE_SPEED + RAMP_SECS;
+        timeline.to(pose, { x: flopX, duration: climb, ease: walkEase(climb) }, 'climb')
+            .to(pose, { neck: 0.05, head: 0, duration: 0.6 }, 'climb')
+            .addLabel('flop', `climb+=${climb}`)
+            .to(pose, { flop: 1, duration: 0.6, ease: 'power2.in' }, 'flop')
+            .to(pose, { roll: 0.5, duration: 0.9, ease: 'back.out(1.4)' }, 'flop+=0.25')
+            .to(pose, { neck: 0.1, head: 0.1, ears: 0.4, duration: 0.6 }, 'flop+=0.4')
+            .to(pose, { squirm: 1, duration: 0.5 }, 'flop+=0.8')
+            .to(pose, { blink: 1, duration: 0.15 }, 'flop+=1')
+            .to(pose, { squirm: 0, duration: 0.4 }, `flop+=${ROLL_SECS}`);
+
+        // pop up with a leaf on its nose
+        timeline.addLabel('up', `flop+=${ROLL_SECS + 0.2}`)
+            .to(pose, { roll: 1, duration: 0.8, ease: 'power2.inOut' }, 'up')
+            .to(pose, { flop: 0, ears: 0, duration: 0.5, ease: 'back.out(2)' }, 'up+=0.55')
+            .to(pose, { blink: 0, duration: 0.1 }, 'up+=1')
+            .set(this.noseLeaf, { visible: true }, 'up+=0.5')
+            .to(pose, { neck: 0.42, head: 0.15, look: 0.6, duration: 0.5, ease: 'back.out' }, 'up+=1')
+            .to(pose, { blink: 1, duration: 0.09, repeat: 3, yoyo: true }, 'up+=2');
+        twitch('up+=2.2');
+
+        // shake it off
+        timeline.addLabel('shake', 'up+=3')
+            .to(pose, { shake: 1, look: 0.2, duration: 0.25 }, 'shake')
+            .call(() => {
+                this.noseLeaf.visible = false;
+                this.leafFall.toss(this.noseLeaf, GOLD, new Vector3(5 * this.direction, 7, 1));
+            }, null, 'shake+=0.6')
+            .to(pose, { shake: 0, look: 0, neck: 0.05, head: 0, duration: 0.4 }, 'shake+=0.9');
 
         // wade through the pile and out
-        timeline.addLabel('leave', 'look+=2.3');
-        grow(trails[1], 'leave');
-        const leaving = (edge - digX) / WADE_SPEED + RAMP_SECS;
+        timeline.addLabel('leave', 'shake+=1.4');
+        const leaving = (edge - flopX) / WADE_SPEED + RAMP_SECS;
         timeline.to(pose, { x: edge, duration: leaving, ease: walkEase(leaving) }, 'leave')
-            .to(pose, { neck: -0.12, head: -0.1, duration: 2 }, 'leave+=5');
-
-        timeline.call(() => { this.figure.visible = false; });
-        for (const trail of trails) {
-            timeline.to(trail.lines, { dashSize: 0, duration: 2 }, `leave+=${leaving + 0.3}`);
-        }
-        timeline.call(() => {
-            trails.forEach(trail => trail.remove());
-            this.visiting = false;
-            if (onLeft) onLeft();
-        });
+            .to(pose, { neck: -0.12, head: -0.1, duration: 2 }, 'leave+=3.5')
+            .call(() => {
+                this.figure.visible = false;
+                this.visiting = false;
+                if (onLeft) onLeft();
+            }, null, `leave+=${leaving}`);
     }
 
     /** Move the aardvark. Call before each frame with the seconds since the last one. */
@@ -270,6 +306,11 @@ export class Aardvark extends Group {
                 this.kick(this.pose.x + 3.4, 1.6, DIG_LEAFS, () => this.flick(1));
             }
             this.strokes = strokes;
+        }
+        if (this.pose.squirm > 0.5 && this.age - this.thrownAt > 0.2) {
+            this.thrownAt = this.age;
+            this.kick(this.pose.x, 3, ROLL_LEAFS, () => new Vector3(
+                MathUtils.random(-4, 4), MathUtils.random(6, 11), MathUtils.random(-2, 2)));
         }
         // rustle through the leafs, and shuffle them back to the middle
         if (this.pose.x - this.rustledAt > 0.7) {
@@ -320,15 +361,17 @@ export class Aardvark extends Group {
         this.height += ((front + back) / 2 - this.height) * follow;
         this.pitch += (Math.atan2(front - back, 2.9) - this.pitch) * follow;
 
-        this.figure.position.set(pose.x * this.direction, this.groundY + 0.05, DEPTH);
+        this.figure.position.set(pose.x * this.direction, this.groundY + 0.05, DEPTH - FLOP_SINK * pose.flop);
 
         // the body sways with the steps, and crouches and shakes while it digs
         const digging = age * DIG_RATE * 2 * Math.PI;
         const bob = 0.07 * Math.sin(step * 4 * Math.PI) + 0.03 * Math.sin(age * 2);
-        const pitch = this.pitch - 0.2 * pose.dig + 0.03 * Math.sin(step * 2 * Math.PI);
+        const rolled = 2 * Math.PI * pose.roll;
+        const squirming = pose.squirm * Math.sin(age * 11);
+        const pitch = this.pitch * Math.cos(rolled) - 0.2 * pose.dig + 0.03 * Math.sin(step * 2 * Math.PI);
         const shift = new Vector3(
-            0.1 * pose.dig * Math.sin(digging * 2),
-            this.height + bob - 0.12 * pose.dig + 0.05 * pose.dig * Math.sin(digging * 2), 0);
+            0.1 * pose.dig * Math.sin(digging * 2) + 0.15 * squirming,
+            this.height - FLOP_DROP * pose.flop + bob - 0.12 * pose.dig + 0.05 * pose.dig * Math.sin(digging * 2), 0);
         const pivot = new Vector3(-0.8, 2.2, 0);
         const toBody = (point: Vector3) =>
             turn(point, pivot, pitch).add(shift);
@@ -339,6 +382,7 @@ export class Aardvark extends Group {
         // the head goes against a tilted body, so it keeps looking ahead
         const neck = pose.neck + nod - 0.5 * this.pitch;
         for (let i = NECK; i < points.length; i++) turn(points[i], new Vector3(1.5, 2.6, 0), neck);
+        const look = pose.look + 0.55 * pose.shake * Math.sin(age * 32) + 0.25 * squirming;
         const headPivot = points[HEAD].clone();
         for (let i = HEAD + 1; i < points.length; i++) {
             turn(points[i], headPivot, pose.head + 0.035 * sniffing);
@@ -346,19 +390,25 @@ export class Aardvark extends Group {
         for (let i = NECK; i < points.length; i++) {
             // turn to the viewer
             const reach = points[i].x - points[NECK - 1].x;
-            points[i].x -= reach * (1 - Math.cos(pose.look));
-            points[i].z += reach * Math.sin(pose.look);
+            points[i].x -= reach * (1 - Math.cos(look));
+            points[i].z += reach * Math.sin(look);
         }
         for (let i = 0; i < TAIL; i++) {
             const loose = (TAIL - i) / TAIL;
             points[i].y += loose * (0.15 * Math.sin(age * 2.3 - loose) + 0.7 * pose.dig);
             points[i].z += loose * (0.5 * Math.sin(step * 2 * Math.PI - loose) +
-                0.7 * pose.dig * Math.sin(digging - loose));
+                0.7 * pose.dig * Math.sin(digging - loose) - 0.8 * squirming);
         }
         points.forEach(toBody);
         this.body.bend(points, SPINE.map(([, , radius], i) =>
             // it breathes
             i >= TAIL && i < NECK ? radius * (1 + 0.012 * Math.sin(age * 2.6)) : radius));
+
+        // roll over with the belly towards the viewer, then rock from side to side
+        const middle = this.height + BODY_HEIGHT - FLOP_DROP * pose.flop;
+        const roll = -rolled + 0.45 * pose.squirm * Math.sin(age * 5.5);
+        this.roller.rotation.x = roll;
+        this.roller.position.set(0, middle * (1 - Math.cos(roll)), -middle * Math.sin(roll));
 
         this.moveHead();
         for (const leg of this.legs) this.moveLeg(leg, toBody, digging);
@@ -374,6 +424,8 @@ export class Aardvark extends Group {
             eye.scale.y = Math.max(0.1, 1 - pose.blink);
         });
         this.nose.position.copy(this.body.pointAt(1, 0, 0));
+
+        this.noseLeaf.position.copy(this.body.pointAt(1, 0, 0)).add(new Vector3(-0.1, 0.4, 0.15));
 
         const crown = this.body.pointAt(spineShare(HEAD), 0, 0);
         const ahead = this.body.pointAt(spineShare(HEAD + 1), 0, 0).sub(crown);
@@ -415,6 +467,15 @@ export class Aardvark extends Group {
             toe -= 0.6 * pose.dig;
         }
 
+        if (pose.flop > 0) {
+            // paddle in the air
+            const paddle = this.age * 9 + leg.step * 2 * Math.PI;
+            const tucked = toBody(new Vector3(
+                leg.x + 0.25 + 0.55 * Math.cos(paddle) * pose.squirm,
+                leg.y - 1.75 + 0.3 * Math.sin(paddle) * pose.squirm, leg.z));
+            ankle.lerp(tucked, pose.flop);
+        }
+
         // find the knee, with the foot within reach
         const [upper, lower] = leg.bones;
         const line = ankle.clone().sub(top).setZ(0);
@@ -431,33 +492,6 @@ export class Aardvark extends Group {
         const toes = ankle.clone().addScaledVector(foot, 0.42);
         leg.limb.bend([top, knee, ankle, toes], leg.radii);
         leg.claws.bend([toes, toes.clone().addScaledVector(foot, leg.front ? 0.42 : 0.28)], [0.16, 0.2]);
-    }
-
-    /** Vines beside the ground that grow out to the edge of the view, for it to walk on. */
-    private createTrail(side: number, end: number) {
-        const start = GROUND_HALF_WIDTH * 0.8;
-        const lines = Array.from({ length: TRAIL_LINES }, () => {
-            const z = () => MathUtils.random(-0.8, 1.1);
-            const path = [0, 0.33, 0.66, 1].map(share =>
-                new Vector3(side * (start + (end - start) * share), this.groundY, z()));
-            const line = ThreeUtils.createPathLine(path, {
-                color: [new Color('saddlebrown'), new Color('yellowgreen')],
-                perturbance: 0.12,
-                segmentCount: 20,
-                material: new LineDashedMaterial({ vertexColors: true, dashSize: 0, gapSize: 1e10 })
-            });
-            this.add(line);
-            return line;
-        });
-        return {
-            lines: lines.map(line => line.material as LineDashedMaterial),
-            length: (end - start) * 1.3,
-            remove: () => lines.forEach(line => {
-                this.remove(line);
-                line.geometry.dispose();
-                (line.material as LineDashedMaterial).dispose();
-            })
-        };
     }
 }
 

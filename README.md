@@ -10,6 +10,9 @@ Once it has grown, leaves fall from the vines and pile up on the ground, and new
 When the pile gets tall, a run of light gusts gradually blows about half of it away. The first gusts come after about 40 minutes, 
 or in about a minute in the [sped-up version](https://wayneparrott.github.io/genarts-groot-clock/?leaf-pace=60).
 
+Once or twice an hour, when there is a pile to play in, an aardvark made of vines wanders in, digs, rolls around in the leaves and ambles off. 
+You can [see it right away](https://wayneparrott.github.io/genarts-groot-clock/?aardvark).
+
 Key technologies used include: TypeScript, the [three.js](https://threejs.org) 
 library for graphics, the [Greensock](https://greensock.com/) tween 
 library for animation and the [CodeMix](https://www.genuitec.com/products/codemix/) 
