@@ -39,6 +39,10 @@ const BLOW_SECS = [3.5, 6];               // how long a blown leaf stays in view
 const HOP = [0.15, 0.9];                  // how high blown leafs hop above the pile and ground
 const MAX_SPELL_PACE = 10;                // a faster pace slows to this in a spell, or new leafs would hide its effect
 
+// leafs thrown up by the aardvark
+const GRAVITY = 17;
+const KICKED_FALL_SPEED = 5;              // they flutter down no faster than this
+
 const MAX_LEAFS = 2000;                   // falling, lying and blowing leafs together
 const MAX_CATCH_UP_SECS = 2 * 60 * 60;
 const NEVER = 1e9;
@@ -96,7 +100,7 @@ const FRAGMENT_SHADER = `
 /** A leaf that has let go of its vine. */
 type FallenLeaf = {
     slot: number,           // index in the instanced mesh
-    state: 'falling' | 'settling' | 'lying' | 'blowing',
+    state: 'falling' | 'settling' | 'lying' | 'blowing' | 'kicked',
     age: number,            // seconds in this state. Negative while a gust has not reached the leaf yet
     position: Vector3,
     rotation: Quaternion,
@@ -110,6 +114,7 @@ type FallenLeaf = {
     to: Vector3,
     toRotation: Quaternion,
 
+    velocity: Vector3,      // of a kicked leaf
     speed: number,
     hop: number,
     duration: number,
@@ -256,6 +261,7 @@ export class LeafFall {
             leaf.age += seconds;
             if (leaf.state == 'falling') this.fall(leaf, seconds);
             else if (leaf.state == 'settling') this.settle(leaf);
+            else if (leaf.state == 'kicked') this.fly(leaf, seconds);
             else this.blow(leaf, seconds);
         }
         this.mesh.instanceMatrix.needsUpdate = true;
@@ -326,7 +332,7 @@ export class LeafFall {
             slot, scale, state: 'falling', age: 0, opacity: 1, fromOpacity: 1, cell: -1,
             position: new Vector3(), from: new Vector3(), to: new Vector3(),
             rotation: new Quaternion(), fromRotation: new Quaternion(), toRotation: new Quaternion(),
-            speed: randomIn(FALL_SPEED), hop: randomIn(HOP), duration: 0, sway: randomIn(SWAY), swayRate: MathUtils.random(1.6, 2.8),
+            velocity: new Vector3(), speed: randomIn(FALL_SPEED), hop: randomIn(HOP), duration: 0, sway: randomIn(SWAY), swayRate: MathUtils.random(1.6, 2.8),
             phase: MathUtils.random(0, 2 * Math.PI), spin: MathUtils.random(-1.5, 1.5)
         };
     }
@@ -388,8 +394,11 @@ export class LeafFall {
         leaf.age = 0;
         leaf.from.copy(leaf.position);
         leaf.fromRotation.copy(leaf.rotation);
-        this.landedAt.setX(leaf.slot, this.now);
-        this.landedAt.needsUpdate = true;
+        // a kicked leaf has landed before, and stays as brown as it was
+        if (this.landedAt.getX(leaf.slot) == NEVER) {
+            this.landedAt.setX(leaf.slot, this.now);
+            this.landedAt.needsUpdate = true;
+        }
         this.draw(leaf);
 
         if (!this.gustsLeft && this.pileHeight() > this.gustHeight) this.startSpell();
@@ -511,8 +520,51 @@ export class LeafFall {
         this.draw(leaf);
     }
 
+    /**
+     * Throw leafs off the top of the pile. They land back on it, or on the ground.
+     *
+     * @param x - middle of the spot to take them from
+     * @param halfWidth - half the width of that spot
+     * @param count - how many. Fewer if there are not enough
+     * @param velocity - picks the speed and direction of each leaf
+     */
+    kick(x: number, halfWidth: number, count: number, velocity: () => Vector3): void {
+        const spot = this.stacks.filter((_, cell) =>
+            Math.abs(Math.floor(cell / ROWS) + 0.5 - COLUMNS / 2 - x) <= halfWidth);
+        for (let i = 0; i < count; i++) {
+            // mostly from the tallest stacks
+            const stack = spot.filter(stack => stack.length)
+                .sort((a, b) => b.length - a.length + MathUtils.random(-2, 2))[0];
+            if (!stack) return;
+            const leaf = stack.pop();
+            leaf.state = 'kicked';
+            leaf.age = 0;
+            leaf.velocity.copy(velocity());
+            leaf.spin = MathUtils.random(4, 9);
+            this.moving.add(leaf);
+        }
+    }
+
+    private fly(leaf: FallenLeaf, seconds: number): void {
+        const { position, velocity } = leaf;
+        velocity.y = Math.max(velocity.y - GRAVITY * seconds, -KICKED_FALL_SPEED);
+        velocity.x *= Math.exp(-0.6 * seconds);
+        position.addScaledVector(velocity, seconds);
+        position.x = clamp(position.x, -GROUND_HALF_WIDTH + 0.1, GROUND_HALF_WIDTH - 0.1);
+        position.z = clamp(position.z, -GROUND_HALF_DEPTH, GROUND_HALF_DEPTH);
+
+        const tumble = new Vector3(0.3 * leaf.sway, 0.5, 1).normalize();
+        leaf.rotation.premultiply(new Quaternion().setFromAxisAngle(tumble, leaf.spin * seconds));
+        if (velocity.y < 0 && position.y <= this.groundY + this.stackHeight(this.cellAt(position))) {
+            leaf.to.copy(position);
+            this.land(leaf);
+            return;
+        }
+        this.draw(leaf);
+    }
+
     /** Height of the top of the pile at x, or of the ground beside it. */
-    private surfaceY(x: number): number {
+    surfaceY(x: number): number {
         const heightOf = (column: number) => {
             if (column < 0 || column >= COLUMNS) return 0;
             const stacks = this.stacks.slice(column * ROWS, (column + 1) * ROWS);

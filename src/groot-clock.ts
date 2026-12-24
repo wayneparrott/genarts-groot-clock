@@ -5,6 +5,7 @@ import {
 } from "./three-component";
 import { MathUtils, ThreeUtils } from "./util";
 import { LeafFall, GROUND_HALF_DEPTH, GROUND_HALF_WIDTH } from "./leaf-fall";
+import { Aardvark } from "./aardvark";
 import { gsap } from "gsap";
 
 
@@ -47,6 +48,13 @@ const LEAF_FALL_START_SECS = 26;          // once the clock has grown
 // Add ?leaf-pace=60 to the page address to see an hour of falling leafs in a minute.
 const LEAF_PACE = Math.min(200, Math.max(1, Number(new URLSearchParams(location.search).get('leaf-pace')) || 1));
 
+// Add ?aardvark to the page address to grow the clock and pile quickly and see the aardvark visit
+// again and again. It does not visit without it yet.
+const AARDVARK_PREVIEW = new URLSearchParams(location.search).has('aardvark');
+const PREVIEW_GROW_SPEED = 6;
+const PREVIEW_PILE_SECS = 30 * 60;        // start with the leafs of this much time
+const PREVIEW_WAIT_SECS = 6;              // between visits
+
 const RAD_PER_DEG = Math.PI / 180.0;
 const DEG_PER_SEC = 6.0;
 const DEG_PER_MIN = 6.0;
@@ -87,6 +95,7 @@ export class GrootClock extends ThreeComponent {
 
     private timeline = gsap.timeline();
     private leafFall: LeafFall;
+    private aardvark: Aardvark;
     private prevFrameTime = 0;
 
     private loader = new TextureLoader();
@@ -229,6 +238,15 @@ export class GrootClock extends ThreeComponent {
             this.scene.add(this.leafFall.mesh);
             this.timeline.call(() => this.leafFall.start(), null, LEAF_FALL_START_SECS);
             this.createGround(material);
+            if (AARDVARK_PREVIEW) {
+                this.aardvark = new Aardvark(this.leafMaterial.map, GROUND_Y, this.leafFall, this.camera);
+                this.scene.add(this.aardvark);
+                this.timeline.timeScale(PREVIEW_GROW_SPEED);
+                this.timeline.call(() => {
+                    this.leafFall.update(PREVIEW_PILE_SECS);
+                    this.previewVisits();
+                }, null, LEAF_FALL_START_SECS + 0.1);
+            }
 
             // create leafs
             for (let i = 0; i < LEAFS; i++) {
@@ -319,6 +337,10 @@ export class GrootClock extends ThreeComponent {
             this.scene.add(this.createNumber(hour, material, NUMBER_START_SECS,
                 MathUtils.random(NUMBER_GROW_SECS[0], NUMBER_GROW_SECS[1])));
         }
+    }
+
+    private previewVisits(): void {
+        this.aardvark.visit(() => gsap.delayedCall(PREVIEW_WAIT_SECS, () => this.previewVisits()));
     }
 
     /** Draw the strip of ground that fallen leafs land on. From the front it looks like a line. */
@@ -464,7 +486,9 @@ export class GrootClock extends ThreeComponent {
         this.controls.update();
 
         const now = performance.now() / 1000;
-        if (this.leafFall) this.leafFall.update(now - (this.prevFrameTime || now));
+        const seconds = now - (this.prevFrameTime || now);
+        if (this.leafFall) this.leafFall.update(seconds);
+        if (this.aardvark) this.aardvark.update(seconds);
         this.prevFrameTime = now;
     }
 
