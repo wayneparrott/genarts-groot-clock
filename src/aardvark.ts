@@ -293,6 +293,11 @@ export class Aardvark extends Group {
             }, null, `leave+=${leaving}`);
     }
 
+    /** Whether it is throwing leafs around. */
+    isDigging(): boolean {
+        return this.visiting && this.pose.dig > 0.5;
+    }
+
     /** Move the aardvark. Call before each frame with the seconds since the last one. */
     update(seconds: number): void {
         if (!this.figure.visible) return;

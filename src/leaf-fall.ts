@@ -345,12 +345,22 @@ export class LeafFall {
         return -Math.log(1 - Math.random()) * FALL_INTERVAL_SECS;
     }
 
-    /** Let go of a random leaf on the vines, and grow another in its place later. */
-    private shedLeaf(): void {
+    /** Shake some leafs loose from the vines within reach of a point. */
+    shake(point: Vector3, reach: number, count: number): void {
+        const position = new Vector3();
+        for (let i = 0; i < count; i++) {
+            const near = Array.from(this.vineLeafs.keys()).filter(index =>
+                this.vineLeafs[index].waving.sprite.getWorldPosition(position).distanceTo(point) < reach);
+            if (!near.length) return;
+            this.shedLeaf(near[Math.floor(Math.random() * near.length)]);
+        }
+    }
+
+    /** Let go of a leaf on the vines, a random one by default, and grow another in its place later. */
+    private shedLeaf(index = Math.floor(Math.random() * this.vineLeafs.length)): void {
         if (!this.vineLeafs.length || !this.freeSlots.length) return;
 
         // the leaf leaves the list until its replacement has grown
-        const index = Math.floor(Math.random() * this.vineLeafs.length);
         const vineLeaf = this.vineLeafs[index];
         this.vineLeafs[index] = this.vineLeafs[this.vineLeafs.length - 1];
         this.vineLeafs.pop();
