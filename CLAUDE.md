@@ -15,6 +15,8 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/index.ts` is the entry point. It starts `GrootClock`; the demos are commented out there.
 - `src/groot-clock.ts` is the clock: tuning constants at the top, scene in `populateScene()`, hands in `updateHandPositions()`.
 - `src/leaf-fall.ts` sheds leaves, piles them up, blows part of the pile away and regrows leaves. Its tuning constants are at the top.
+- `src/aardvark.ts` is the aardvark that digs in the pile: a GSAP timeline in `visit()` moves its `pose`, and `movePose()` bends the body to match. `GrootClock.updateAardvark()` decides when it visits.
+- `src/vine-tube.ts` draws a bendable tube of vines, used for each of its body parts.
 - `src/util.ts` has the wobbly line, circle and gradient helpers.
 - `src/lines.ts`, `src/circles.ts` and `src/crooked-lines-example.ts` are standalone demos.
 - `src/three-component.ts` is the base class with the scene, camera, controls and render loop. It also re-exports three.js, so import three.js classes from it.
@@ -26,6 +28,7 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - Vines are drawn in by growing `dashSize` on a `LineDashedMaterial`, so each line needs its own material and `computeLineDistances()`.
 - Hands rotate clockwise with negative angles. They never tween across 12: they tween to just short of a full turn, then reset to 0.
 - Add `?leaf-pace=60` to the address to see an hour of falling leaves in a minute. It speeds up shedding, regrowth and browning, not the motion of each leaf. It slows down during a run of gusts, so their effect shows. Check the pile's shape after several gusts too: it should stay a triangle.
+- Add `?aardvark` to the address to grow the clock quickly and see the aardvark visit again and again.
 - Leaves on the vines are sprites. Fallen leaves are instances in one `InstancedMesh` with its own shader, so a deep pile stays cheap.
 - In a gust the leaves on the clock swing from their stems and falling leaves drift. A new leaf on the clock needs `LeafFall.addVineLeaf()` if it can fall, or else `addWavingLeaf()`, to wave.
 - The page stops drawing while its tab is hidden. `LeafFall.catchUp()` adds the leaves that fell in the meantime.

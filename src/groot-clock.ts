@@ -5,6 +5,7 @@ import {
 } from "./three-component";
 import { MathUtils, ThreeUtils } from "./util";
 import { LeafFall, GROUND_HALF_DEPTH } from "./leaf-fall";
+import { Aardvark } from "./aardvark";
 import { gsap } from "gsap";
 
 
@@ -48,6 +49,17 @@ const LEAF_FALL_START_SECS = 26;          // once the clock has grown
 
 // Add ?leaf-pace=60 to the page address to see an hour of falling leafs in a minute.
 const LEAF_PACE = Math.min(200, Math.max(1, Number(new URLSearchParams(location.search).get('leaf-pace')) || 1));
+
+const VISIT_WAIT_SECS = [30 * 60, 60 * 60]; // from one visit of the aardvark to the next
+const VISIT_PILE_HEIGHT = 2.5;            // it only comes to play in a pile this tall
+const VISIT_RETRY_SECS = 60;              // when there is no such pile yet, or it is windy
+
+// Add ?aardvark to the page address to grow the clock and pile quickly and see the aardvark visit
+// again and again.
+const AARDVARK_PREVIEW = new URLSearchParams(location.search).has('aardvark');
+const PREVIEW_GROW_SPEED = 6;
+const PREVIEW_PILE_SECS = 30 * 60;        // start with the leafs of this much time
+const PREVIEW_WAIT_SECS = 6;              // between visits
 
 const RAD_PER_DEG = Math.PI / 180.0;
 const DEG_PER_SEC = 6.0;
@@ -96,6 +108,8 @@ export class GrootClock extends ThreeComponent {
 
     private timeline = gsap.timeline();
     private leafFall: LeafFall;
+    private aardvark: Aardvark;
+    private untilVisit = this.nextVisitSecs();
     private prevFrameTime = 0;
 
     private loader = new TextureLoader();
@@ -238,6 +252,12 @@ export class GrootClock extends ThreeComponent {
             this.scene.add(this.leafFall.mesh);
             this.timeline.call(() => this.leafFall.start(), null, LEAF_FALL_START_SECS);
             this.createGround(material);
+            this.aardvark = new Aardvark(this.leafMaterial.map, GROUND_Y, this.leafFall, this.camera);
+            this.scene.add(this.aardvark);
+            if (AARDVARK_PREVIEW) {
+                this.timeline.timeScale(PREVIEW_GROW_SPEED);
+                this.timeline.call(() => this.leafFall.update(PREVIEW_PILE_SECS), null, LEAF_FALL_START_SECS + 0.1);
+            }
 
             // create leafs
             for (let i = 0; i < LEAFS; i++) {
@@ -331,6 +351,24 @@ export class GrootClock extends ThreeComponent {
             this.scene.add(this.createNumber(hour, material, NUMBER_START_SECS,
                 MathUtils.random(NUMBER_GROW_SECS[0], NUMBER_GROW_SECS[1])));
         }
+    }
+
+    /** Send the aardvark now and then, if there is a pile to play in and no wind. */
+    private updateAardvark(seconds: number): void {
+        this.aardvark.update(seconds);
+        // after a break, as when the page was hidden, there is time to notice the clock first
+        this.untilVisit = seconds > 2 ? Math.max(10, this.untilVisit - seconds) : this.untilVisit - seconds;
+        if (this.untilVisit > 0) return;
+        if (this.leafFall.pileHeight() < VISIT_PILE_HEIGHT || this.leafFall.isWindy()) {
+            this.untilVisit = VISIT_RETRY_SECS;
+            return;
+        }
+        this.untilVisit = Infinity;
+        this.aardvark.visit(() => this.untilVisit = this.nextVisitSecs());
+    }
+
+    private nextVisitSecs(): number {
+        return AARDVARK_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(VISIT_WAIT_SECS[0], VISIT_WAIT_SECS[1]);
     }
 
     /** Draw the ground that fallen leafs land on. From the front it looks like a line across the view. */
@@ -530,7 +568,9 @@ export class GrootClock extends ThreeComponent {
         this.controls.update();
 
         const now = performance.now() / 1000;
-        if (this.leafFall) this.leafFall.update(now - (this.prevFrameTime || now));
+        const seconds = now - (this.prevFrameTime || now);
+        if (this.leafFall) this.leafFall.update(seconds);
+        if (this.aardvark) this.updateAardvark(seconds);
         this.prevFrameTime = now;
     }
 
