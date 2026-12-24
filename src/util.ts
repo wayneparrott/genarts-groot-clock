@@ -327,6 +327,55 @@ export class ThreeUtils {
 
 
     /**
+     * Creates a wavy colored three.js line that follows a smooth curve through a list of points.
+     *
+     * @remarks
+     * Works like createLine3D(), but along a curve instead of a straight line: the curve is
+     * divided into segmentCount equal lengths, each vertex is offset by a random value up to
+     * perturbance, then a cubic spline is fit through the vertices.
+     *
+     * @param path - points the line passes through, 2 or more
+     * @param lineStyle - {width, color, segmentCount, material}
+     *
+     * @returns A new three.js Line instance
+     */
+    static createPathLine(path: Vector3[], lineStyle: Partial<LineStyle> = {}): Line {
+
+        const styles = Object.assign({
+            width: 1.0,
+            color: MathUtils.randomColor(),
+            perturbance: 0.0,
+            segmentCount: 10
+        }, lineStyle);
+
+        const wobble = () => MathUtils.random(-styles.perturbance, styles.perturbance);
+        const segmentPoints = new CatmullRomCurve3(path)
+            .getSpacedPoints(styles.segmentCount)
+            .map(pt => new Vector3(pt.x + wobble(), pt.y + wobble(), pt.z + wobble()));
+
+        const splinePoints = new CatmullRomCurve3(segmentPoints).getPoints(styles.segmentCount * 4);
+        const geometry = new BufferGeometry().setFromPoints(splinePoints);
+
+        const mat = styles.material ?
+            styles.material :
+            new LineBasicMaterial({ linewidth: styles.width });
+
+        if (Array.isArray(styles.color)) {
+            geometry.setAttribute('color', ThreeUtils.createColorGradientBufferAttribute(
+                styles.color[0], styles.color[1], splinePoints.length));
+            mat.vertexColors = true;
+        } else {
+            mat.color = styles.color;
+        }
+
+        const line = new Line(geometry, mat);
+        line.computeLineDistances();
+
+        return line;
+    }
+
+
+    /**
      * Creates a wavy 2D colored three.js CircleLine, i.e., wireframe circle. 
      * 
      * @remarks

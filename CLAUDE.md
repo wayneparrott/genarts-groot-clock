@@ -24,7 +24,8 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - After upgrading three.js or GSAP, compare the clock before and after in a browser, including dragging and zooming, and run `npm audit`.
 - Vines are drawn in by growing `dashSize` on a `LineDashedMaterial`, so each line needs its own material and `computeLineDistances()`.
 - Hands rotate clockwise with negative angles. They never tween across 12: they tween to just short of a full turn, then reset to 0.
-- The hour hand jumps once an hour instead of creeping. Don't change that unless asked.
+- The hour hand creeps half a degree each minute.
+- `NUMBERS` in `src/groot-clock.ts` lists the hours that get a number. `DIGITS` holds the strokes each digit is drawn with.
 
 ## Deployment
 
