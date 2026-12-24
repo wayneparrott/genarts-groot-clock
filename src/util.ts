@@ -455,11 +455,12 @@ export class ThreeUtils {
 
         if (isCircular) {
             // Gradient coloring applied on 1st half of circle. 
-            // Now mirror 1st half of onto 2nd half of circle
-            for (let i = 1, j = (segmentCount - 1) * 3; i < j; i += 3, j -= 3) {
-                colors[i] = colors[j];
-                colors[i + 1] = colors[j + 1];
-                colors[i + 2] = colors[j + 2];
+            // Now mirror 1st half onto 2nd half of circle
+            for (let i = segmentCount; i < segments; i++) {
+                const mirror = (segments - 1 - i) * 3;
+                colors[i * 3] = colors[mirror];
+                colors[i * 3 + 1] = colors[mirror + 1];
+                colors[i * 3 + 2] = colors[mirror + 2];
             }
         }
 
