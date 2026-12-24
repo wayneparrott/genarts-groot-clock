@@ -1,80 +1,24 @@
-/* Configure HTMLWebpack plugin */
+const path = require('path')
 const HtmlWebpackPlugin = require('html-webpack-plugin')
-const HTMLWebpackPluginConfig = new HtmlWebpackPlugin({
-    template: __dirname + '/src/index.html',
-    filename: 'index.html',
-    inject: 'body'
-})
 
-/* Configure BrowserSync */
-// const BrowserSyncPlugin = require('browser-sync-webpack-plugin')
-// const BrowserSyncPluginConfig = new BrowserSyncPlugin({
-//     host: 'localhost',
-//     port: 3000,
-//     proxy: 'http://localhost:8080/'
-// }, config = {
-//     reload: false
-// })
-
-/* Configure ProgressBar */
-const ProgressBarPlugin = require('progress-bar-webpack-plugin')
-const ProgressBarPluginConfig = new ProgressBarPlugin()
-
-/* Export configuration */
 module.exports = {
     mode: 'development',
     devtool: 'source-map',
-    entry: [
-        './src/index.ts'
-    ],
+    entry: './src/index.ts',
     output: {
-        path: __dirname + '/dist',
-        filename: 'index.js'
+        path: path.resolve(__dirname, 'dist'),
+        filename: 'index.js',
+        clean: true
     },
     module: {
         rules: [
-            {
-                test: /\.ts$/,
-                use: 'awesome-typescript-loader'
-            }, {
-                test: /\.css$/,
-                exclude: /[\/\\]src[\/\\]/,
-                use: [
-                    {
-                        loader: 'style-loader',
-                        options: {
-                            sourceMap: true
-                        }
-                    },
-                    { loader: 'css-loader' }
-                ]
-            }, {
-                test: /\.css$/,
-                exclude: /[\/\\](node_modules|bower_components|public)[\/\\]/,
-                use: [
-                    {
-                        loader: 'style-loader',
-                        options: {
-                            sourceMap: true
-                        }
-                    },
-                    {
-                        loader: 'css-loader',
-                        options: {
-                            modules: true,
-                            importLoaders: 1,
-                            localIdentName: '[path]___[name]__[local]___[hash:base64:5]'
-                        }
-                    }
-                ]
-            }, {
-                test: /\.(png|jpg|jpeg|gif)$/,
-                loader: 'file-loader'
-            }
+            { test: /\.ts$/, use: 'ts-loader', exclude: /node_modules/ }
         ]
     },
-    resolve: { extensions: [".web.ts", ".web.js", ".ts", ".js"] },
-    plugins: [HTMLWebpackPluginConfig,
-        //BrowserSyncPluginConfig, 
-        ProgressBarPluginConfig]
+    resolve: { extensions: ['.ts', '.js'] },
+    // three.js alone is larger than webpack's default 244 KiB size warning
+    performance: { maxAssetSize: 1000000, maxEntrypointSize: 1000000 },
+    plugins: [
+        new HtmlWebpackPlugin({ template: './src/index.html' })
+    ]
 }
