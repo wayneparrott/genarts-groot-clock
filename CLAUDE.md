@@ -18,7 +18,8 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/aardvark.ts` is the aardvark that digs in the pile: a GSAP timeline in `visit()` moves its `pose`, and `movePose()` bends the body to match.
 - `src/bird.ts` is the bird that perches on the ring. Its parts are stiff and `movePose()` turns them to match `pose`. On the perch `next()` picks one thing to do after another. Add a new one to its list there.
 - `src/visits.ts` decides when a creature visits. `GrootClock.scheduleVisits()` sets how often.
-- `src/vine-tube.ts` draws a bendable tube of vines, used for each of its body parts.
+- `src/vine-tube.ts` draws a bendable tube of thin vines, used for the parts of the aardvark and the legs of the bird.
+- `src/vine-strands.ts` draws thick, stiff vines, which the rest of the bird is woven from.
 - `src/util.ts` has the wobbly line, circle and gradient helpers.
 - `src/lines.ts`, `src/circles.ts` and `src/crooked-lines-example.ts` are standalone demos.
 - `src/three-component.ts` is the base class with the scene, camera, controls and render loop. It also re-exports three.js, so import three.js classes from it.

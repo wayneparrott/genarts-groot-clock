@@ -4,6 +4,7 @@ import {
 } from "./three-component";
 import { LeafFall } from "./leaf-fall";
 import { MathUtils } from "./util";
+import { createStrands, Strand } from "./vine-strands";
 import { VineTube } from "./vine-tube";
 import { gsap } from "gsap";
 
@@ -39,16 +40,18 @@ const ARM_LENGTH = 0.75;                  // from the shoulder to the bend of th
 const hsl = (hue: number[], saturation: number[], light: number[]) => () => new Color().setHSL(
     MathUtils.random(hue[0], hue[1]) % 1, MathUtils.random(saturation[0], saturation[1]),
     MathUtils.random(light[0], light[1]));
-const RED = new Color(0xf0644a);
-const WING_RED = new Color(0xdb4a32);
-const TAIL_RED = new Color(0xcc3f2c);
-const bodyVine = hsl([0.92, 1.09], [0.75, 0.95], [0.3, 0.56]);
-const wingVine = hsl([0.92, 1.04], [0.7, 0.9], [0.24, 0.42]);
+const STRAND = 0.05;                      // half the thickness of the vines of its body
+const CORE = 0.72;                        // size of the shadow inside the head, which shows in the gaps
+const SHADOW = new Color(0xa32a22);
+const thinVine = hsl([0.95, 1.06], [0.7, 0.9], [0.3, 0.5]);
+const redVine = hsl([0.95, 1.07], [0.75, 0.95], [0.38, 0.62]);
+const wingVine = hsl([0.95, 1.05], [0.7, 0.9], [0.38, 0.56]);
+const greenVine = hsl([0.24, 0.34], [0.5, 0.75], [0.28, 0.4]);
 const legVine = hsl([0.03, 0.08], [0.4, 0.6], [0.15, 0.3]);
 
 type Wing = { side: number, shoulder: Group, wrist: Group, feathers: Feather[] };
 
-/** A leaf-shaped feather, turned from pointing along the wing (0) to backwards (PI / 2). */
+/** A feather, turned from pointing along the wing (0) to backwards (PI / 2). */
 type Feather = { leaf: Group, spread: number, folded: number, base: number };
 
 const { sin, cos, PI } = Math;
@@ -67,7 +70,7 @@ const flyEase = (gather: number, brake: number) => (progress: number) => {
 
 
 /**
- * A red bird of vines, with leafs for feathers, that perches on top of the clock for a while.
+ * A red bird of vines, with feathers of bent vines, that perches on top of the clock for a while.
  *
  * @remarks
  * Its parts are stiff and only turn, so it takes little work to draw. GSAP timelines move the
@@ -131,30 +134,27 @@ export class Bird extends Group {
         this.scale.setScalar(SIZE);
         this.visible = false;
 
-        const tube = (spine: number[][], vines: number) => {
-            const body = new VineTube({ vines, stations: 28, vineColor: bodyVine, fill: RED, wobble: 0.1 });
-            body.bend(spine.map(([x, y]) => new Vector3(x, y, 0)), spine.map(([, , radius]) => radius));
-            return body;
-        };
-        this.torso.add(tube(SPINE, 60), this.neck, this.tail);
+        this.torso.add(createWeave(SPINE, 22, 3), this.neck, this.tail);
         this.neck.position.set(1.02, 0.42, 0);
         this.neck.add(this.head);
-        this.head.add(tube(HEAD_SPINE, 32));
+        this.head.add(createWeave(HEAD_SPINE, 13, 0, true));
         this.tail.position.set(-1.05, 0.05, 0);
 
         for (const turn of [-0.2, -0.07, 0.07, 0.2]) {
-            const leaf = createFeather(1.75, 0.2, TAIL_RED);
+            const leaf = createFeather(1.75, 0.17);
             leaf.rotation.z = turn;
             leaf.position.z = turn * 0.3;   // apart, so they do not flicker
             this.tail.add(leaf);
         }
-        // a crest of leafs
+        // a crest of vines, one of them a loose tendril
         [[0.75, -0.75], [0.62, -0.45], [0.45, -0.15]].forEach(([length, turn], i) => {
-            const leaf = createFeather(length, 0.15, i % 2 ? RED : WING_RED);
+            const leaf = createFeather(length, 0.13);
             leaf.position.set(0.12 - 0.14 * i, 0.42, 0.02 * (i - 1));
             leaf.rotation.z = turn;
             this.head.add(leaf);
         });
+        this.head.add(createTendril(new Vector3(-0.1, 0.5, 0), 2.5, 0.75));
+        this.torso.add(createTendril(new Vector3(-0.8, 0.3, 0.15), 2.6, 0.95));
 
         const ball = (radius: number, color: number) =>
             new Mesh(new SphereGeometry(radius, 16, 12), new MeshBasicMaterial({ color }));
@@ -167,7 +167,7 @@ export class Bird extends Group {
             const glint = ball(0.045, 0xffffff);
             glint.position.set(0.04, 0.05, side * 0.1);
             eye.add(ball(0.12, 0x1d1420), glint);
-            eye.position.set(0.14, 0.24, side * 0.36);
+            eye.position.set(0.14, 0.24, side * 0.43);
             return eye;
         });
         this.head.add(...this.eyes);
@@ -200,7 +200,7 @@ export class Bird extends Group {
 
         const feathers = new Array<Feather>();
         const addFeather = (parent: Group, length: number, spread: number, folded: number, base: number) => {
-            const leaf = createFeather(length, 0.23, feathers.length % 2 ? RED : WING_RED);
+            const leaf = createFeather(length, 0.2);
             // each a little under the last
             leaf.position.z = -0.025 * feathers.length * side;
             parent.add(leaf);
@@ -543,11 +543,66 @@ export class Bird extends Group {
     }
 }
 
-/** A leaf of vines that points to -x from its stem. */
-function createFeather(length: number, halfWidth: number, fill: Color): Group {
-    const leaf = new VineTube({ vines: 9, stations: 14, vineColor: wingVine, fill, flatness: 0.12, wobble: 0.06 });
-    leaf.bend(
-        [0, 0.3, 0.65, 1].map(share => new Vector3(-length * share, 0, 0)),
-        [0.05, halfWidth * 0.9, halfWidth, 0.01]);
-    return leaf;
+/** A body part woven from vines that wind around it both ways. You can see through the gaps, unless it is filled. */
+function createWeave(spine: number[][], strands: number, greens: number, filled = false): Group {
+    const weave = new Group();
+    const points = spine.map(([x, y]) => new Vector3(x, y, 0));
+    const radii = spine.map(([, , radius]) => radius);
+    const surface = new VineTube({ vines: 14, stations: 28, vineColor: thinVine, wobble: 0.15 });
+    surface.bend(points, radii);
+    if (filled) {
+        const core = new VineTube({ vines: 1, stations: 28, vineColor: () => SHADOW, fill: SHADOW });
+        core.bend(points, radii.map(radius => radius * CORE));
+        weave.add(core);
+    }
+
+    weave.add(surface, createStrands(Array.from({ length: strands }, (_, i): Strand => {
+        const angle = 2 * PI * (i + MathUtils.random(-0.3, 0.3)) / strands;
+        const twist = (i % 2 ? 1 : -1) * MathUtils.random(0.8, 2.6);
+        const phase = MathUtils.random(0, 2 * PI);
+        const color = i < greens ? greenVine : redVine;
+        return {
+            path: Array.from({ length: 14 }, (_, at) => {
+                const share = at / 13;
+                return surface.pointAt(share, angle + twist * share + 0.25 * sin(7 * share + phase),
+                    0.97 + 0.07 * sin(9 * share + phase));
+            }),
+            radius: STRAND * MathUtils.random(0.75, 1.15),
+            colors: [color(), color()]
+        };
+    })));
+    return weave;
+}
+
+/** A feather that points to -x from its stem: a vine bent into the outline of a leaf, and its rib. */
+function createFeather(length: number, halfWidth: number): Group {
+    const feather = new Group();
+    const edge = [[0, 0], [0.2, 0.6], [0.5, 1], [0.8, 0.65], [1, 0], [0.8, -0.65], [0.5, -1], [0.2, -0.6]];
+    const uneven = () => MathUtils.random(-0.02, 0.02);
+    feather.add(createStrands([
+        {
+            path: edge.map(([along, across]) =>
+                new Vector3(-length * along + uneven(), halfWidth * across + uneven(), uneven())),
+            radius: 0.032, colors: [wingVine(), wingVine()], closed: true
+        },
+        {
+            path: [0, 0.35, 0.7, 1].map(along => new Vector3(-length * along, uneven(), uneven())),
+            radius: 0.026, colors: [redVine(), wingVine()]
+        }
+    ]));
+    return feather;
+}
+
+/** A loose green vine that curls up at its end. */
+function createTendril(from: Vector3, angle: number, length: number): Mesh {
+    const at = from.clone();
+    const path = [from];
+    const steps = 16;
+    for (let i = 0; i < steps; i++) {
+        // turns ever tighter
+        const bend = angle - 9 * (i / steps) ** 2.2;
+        at.add(new Vector3(cos(bend), sin(bend), 0.15).multiplyScalar(1.7 * length / steps * (1.3 - i / steps)));
+        path.push(at.clone());
+    }
+    return createStrands([{ path, radius: 0.028, colors: [greenVine(), greenVine()] }]);
 }
