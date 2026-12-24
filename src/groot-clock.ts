@@ -30,7 +30,7 @@ const HOUR_HAND_LEAFS = 5;
 const MINUTE_HAND_LEAFS = 10;
 const SECOND_HAND_LEAFS = 10;
 
-// the hours that get a number, in the order they grow
+// the hours that get a number
 const NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const NUMBER_RADIUS = FACE_RADIUS * 0.74; // from the clock center to the middle of a number
 const NUMBER_HEIGHT = 1.9;
@@ -38,7 +38,7 @@ const NUMBER_LINES = 10;                  // vines in each stroke of a digit
 const NUMBER_LEAFS = 2;                   // leafs at the tip of each stroke
 const NUMBER_INSET = INSET + 0.7;         // a little behind the hands
 const NUMBER_START_SECS = 7;
-const NUMBER_STAGGER_SECS = 1;
+const NUMBER_GROW_SECS = [4, 13];          // all numbers start together, each grows at its own random rate
 
 const GROUND_Y = -20;                     // leaves a gap for leafs to fall, even above a full pile
 const GROUND_LINES = 14;
@@ -314,9 +314,11 @@ export class GrootClock extends ThreeComponent {
             }
         }
 
-        // draw numbers, they sprout from the ring one after the other
-        NUMBERS.forEach((hour, i) =>
-            this.scene.add(this.createNumber(hour, material, NUMBER_START_SECS + i * NUMBER_STAGGER_SECS)));
+        // draw numbers, they all sprout from the ring at once and grow at different rates
+        for (const hour of NUMBERS) {
+            this.scene.add(this.createNumber(hour, material, NUMBER_START_SECS,
+                MathUtils.random(NUMBER_GROW_SECS[0], NUMBER_GROW_SECS[1])));
+        }
     }
 
     /** Draw the strip of ground that fallen leafs land on. From the front it looks like a line. */
@@ -350,8 +352,9 @@ export class GrootClock extends ThreeComponent {
      * @param hour - 1 to 12
      * @param material - dashed line material, cloned for each vine
      * @param startTime - seconds into the timeline when the number starts to grow
+     * @param growTime - seconds the number takes to grow
      */
-    private createNumber(hour: number, material: LineDashedMaterial, startTime: number): Object3D {
+    private createNumber(hour: number, material: LineDashedMaterial, startTime: number, growTime: number): Object3D {
         const num = new Object3D();
         const angle = Math.PI / 2 - hour * DEG_PER_HOUR * RAD_PER_DEG;
         num.position.set(NUMBER_RADIUS * Math.cos(angle), NUMBER_RADIUS * Math.sin(angle), -NUMBER_INSET);
@@ -387,7 +390,7 @@ export class GrootClock extends ThreeComponent {
         for (const stroke of strokes) {
             for (let i = 0; i < NUMBER_LINES; i++) {
                 grow(stroke, [this.randomNumberColor(), this.randomNumberColor()], MathUtils.random(0.04, 0.13), stroke.length * 2,
-                    startTime + 1 + MathUtils.random(0, 1), MathUtils.random(2.5, 4));
+                    startTime + growTime * MathUtils.random(0.15, 0.3), growTime * MathUtils.random(0.45, 0.7));
             }
         }
 
@@ -396,7 +399,7 @@ export class GrootClock extends ThreeComponent {
             .multiplyScalar(FACE_RADIUS - NUMBER_RADIUS);
         const tip = new Array<Vector3>().concat(...strokes).reduce((a, b) =>
             a.distanceTo(root) < b.distanceTo(root) ? a : b);
-        grow([root, tip], [new Color('darkseagreen'), new Color('yellowgreen')], 0.12, 5, startTime, 1.5);
+        grow([root, tip], [new Color('darkseagreen'), new Color('yellowgreen')], 0.12, 5, startTime, growTime * 0.2);
 
         if (INCLUDE_LEAFS) {
             for (const stroke of strokes) {
@@ -415,7 +418,7 @@ export class GrootClock extends ThreeComponent {
                     this.timeline.to(
                         leaf.material,
                         { duration: 2, opacity: MathUtils.random(0.5, 0.9) },
-                        startTime + MathUtils.random(3.5, 4.5));
+                        startTime + growTime * MathUtils.random(0.75, 0.95));
                 }
             }
         }

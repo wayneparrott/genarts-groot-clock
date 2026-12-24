@@ -26,12 +26,18 @@ const LEAF_THICKNESS = 0.22;              // how much a leaf raises a 1 x 1 cell
 const MAX_STEP = 0.8;                     // a leaf slides down to the next cell if it is this much lower
 const AUTUMN_SECS = [20, 400];            // when a landed leaf starts to turn brown, and when it is done
 
-// gusts
-const GUST_HEIGHT = [4.4, 5.4];           // the pile height that sets off a gust, picked anew each time
-const GUST_SHARE = [0.3, 0.55];           // the share of the leafs at the middle that blow away. The sides lose more
+// gusts. A tall pile sets off a windy spell: several small gusts that wear it down bit by bit
+const GUST_HEIGHT = [4.4, 5.4];           // the pile height that sets off a spell, picked anew each time
+const GUSTS = [5, 8];                     // gusts in a spell
+const GUST_WAIT_SECS = [8, 25];           // from one gust to the next
+const MIN_GUST_WAIT_SECS = 3.5;           // at a faster pace too, so that gusts stay apart
+const GUST_SHARE = [0.06, 0.12];          // the share of the leafs at the middle a gust takes. The sides lose more
 const GUST_SECS = 3;
-const GUST_SPEED = 16;                    // how fast the front of a gust crosses the pile
-const BLOW_SECS = [3, 4.5];               // how long a blown leaf stays in view
+const GUST_FRONT_SPEED = 10;              // how fast a gust crosses the pile
+const BLOW_SPEED = [3, 7];                // how fast the leafs it takes skim away
+const BLOW_SECS = [3.5, 6];               // how long a blown leaf stays in view
+const HOP = [0.15, 0.9];                  // how high blown leafs hop above the pile and ground
+const MAX_SPELL_PACE = 10;                // a faster pace slows to this in a spell, or new leafs would hide its effect
 
 const MAX_LEAFS = 2000;                   // falling, lying and blowing leafs together
 const MAX_CATCH_UP_SECS = 2 * 60 * 60;
@@ -105,11 +111,12 @@ type FallenLeaf = {
     toRotation: Quaternion,
 
     speed: number,
+    hop: number,
+    duration: number,
     sway: number,
     swayRate: number,
     phase: number,
     spin: number,
-    velocity: Vector3,
     cell: number
 };
 
@@ -134,7 +141,7 @@ const Z_AXIS = new Vector3(0, 0, 1);
  *
  * The ground is a grid of 1 x 1 cells, each a stack of leafs. Leafs land most often under the
  * middle of the clock and slide off steep spots, which builds a triangular pile. When the pile
- * gets tall a gust takes leafs from the top of every stack, but never all of them.
+ * gets tall a run of small gusts skims leafs off its surface, until about half are left.
  */
 export class LeafFall {
 
@@ -156,6 +163,8 @@ export class LeafFall {
     private untilNextFall = 0;
     private flurry = new Array<number>();   // seconds until each leaf of a flurry falls
     private gustHeight = randomIn(GUST_HEIGHT);
+    private gustsLeft = 0;                  // in the current windy spell
+    private untilNextGust = 0;
     private gustAge = NEVER;
     private gustDirection = 1;
 
@@ -219,11 +228,17 @@ export class LeafFall {
             seconds = 0;
         }
 
-        this.now += seconds * this.pace;
+        if (this.gustsLeft > 0) {
+            this.untilNextGust -= seconds;
+            if (this.untilNextGust <= 0) this.gust();
+        }
+
+        const pace = this.gustsLeft > 0 ? Math.min(this.pace, MAX_SPELL_PACE) : this.pace;
+        this.now += seconds * pace;
         this.mesh.material.uniforms.now.value = this.now;
         this.gustAge += seconds;
 
-        this.untilNextFall -= seconds * this.pace;
+        this.untilNextFall -= seconds * pace;
         while (this.untilNextFall <= 0) {
             this.shedLeaf();
             if (Math.random() < FLURRY_CHANCE) {
@@ -309,9 +324,9 @@ export class LeafFall {
 
         return {
             slot, scale, state: 'falling', age: 0, opacity: 1, fromOpacity: 1, cell: -1,
-            position: new Vector3(), from: new Vector3(), to: new Vector3(), velocity: new Vector3(),
+            position: new Vector3(), from: new Vector3(), to: new Vector3(),
             rotation: new Quaternion(), fromRotation: new Quaternion(), toRotation: new Quaternion(),
-            speed: randomIn(FALL_SPEED), sway: randomIn(SWAY), swayRate: MathUtils.random(1.6, 2.8),
+            speed: randomIn(FALL_SPEED), hop: randomIn(HOP), duration: 0, sway: randomIn(SWAY), swayRate: MathUtils.random(1.6, 2.8),
             phase: MathUtils.random(0, 2 * Math.PI), spin: MathUtils.random(-1.5, 1.5)
         };
     }
@@ -340,7 +355,7 @@ export class LeafFall {
 
         // a gust carries the leafs in the air along, but not so far that it flattens the pile
         if (this.gustAge < GUST_SECS) {
-            const wind = Math.sin(Math.PI * this.gustAge / GUST_SECS) * this.gustDirection * 1.5 * seconds;
+            const wind = Math.sin(Math.PI * this.gustAge / GUST_SECS) * this.gustDirection * 0.8 * seconds;
             to.x = clamp(to.x + wind, -GROUND_HALF_WIDTH + 0.1, GROUND_HALF_WIDTH - 0.1);
         }
 
@@ -366,7 +381,7 @@ export class LeafFall {
         this.draw(leaf);
     }
 
-    /** Give a leaf its place on the pile, and send a gust if the pile is tall. */
+    /** Give a leaf its place on the pile, and start a windy spell if the pile is tall. */
     private land(leaf: FallenLeaf): void {
         this.place(leaf);
         leaf.state = 'settling';
@@ -377,7 +392,7 @@ export class LeafFall {
         this.landedAt.needsUpdate = true;
         this.draw(leaf);
 
-        if (this.pileHeight() > this.gustHeight) this.gust();
+        if (!this.gustsLeft && this.pileHeight() > this.gustHeight) this.startSpell();
     }
 
     /** Find where a leaf comes to rest, and add it to the stack there. */
@@ -432,54 +447,81 @@ export class LeafFall {
         this.moving.delete(leaf);
     }
 
-    /** Take leafs off the top of every stack. Returns them. */
-    private thinPile(): FallenLeaf[] {
+    /** Start a run of gusts that all blow the same way. */
+    private startSpell(): void {
         this.gustHeight = randomIn(GUST_HEIGHT);
+        this.gustsLeft = Math.round(randomIn(GUSTS));
+        this.gustDirection = MathUtils.flipCoin() ? 1 : -1;
+        this.untilNextGust = 0;
+    }
+
+    /** Take a few leafs off the top of the stacks. Returns them. */
+    private thinPile(): FallenLeaf[] {
         const share = randomIn(GUST_SHARE);
         const taken = new Array<FallenLeaf>();
         this.stacks.forEach((stack, cell) => {
             // the thin sides lose a larger share, which keeps the pile a triangle
             const side = Math.abs(Math.floor(cell / ROWS) + 0.5 - COLUMNS / 2) / (COLUMNS / 2);
-            const cellShare = clamp(share + 0.2 * side + MathUtils.random(-0.15, 0.15), 0, 1);
-            const count = Math.round(stack.length * cellShare);
-            taken.push(...stack.splice(stack.length - count, count));
+            // round at random, so that low stacks lose a leaf now and then too
+            const count = Math.floor(stack.length * (share + 0.06 * side) + Math.random());
+            taken.push(...stack.splice(Math.max(0, stack.length - count)));
         });
         return taken;
     }
 
-    /** Blow part of the pile away to one side. */
+    /** Skim a few leafs off the pile to one side. */
     private gust(): void {
+        this.gustsLeft--;
+        const pace = Math.min(this.pace, MAX_SPELL_PACE);
+        this.untilNextGust = Math.max(MIN_GUST_WAIT_SECS, randomIn(GUST_WAIT_SECS) / pace);
         this.gustAge = 0;
-        this.gustDirection = MathUtils.flipCoin() ? 1 : -1;
+
         for (const leaf of this.thinPile()) {
             // the gust reaches one side of the pile first
             const distance = GROUND_HALF_WIDTH + leaf.position.x * this.gustDirection;
             leaf.state = 'blowing';
-            leaf.age = -distance / GUST_SPEED - MathUtils.random(0, 0.8);
-            leaf.speed = randomIn(BLOW_SECS);
+            leaf.age = -distance / GUST_FRONT_SPEED - MathUtils.random(0, 1);
+            leaf.speed = randomIn(BLOW_SPEED) * this.gustDirection;
+            leaf.duration = randomIn(BLOW_SECS);
+            leaf.from.copy(leaf.position);
             leaf.fromOpacity = leaf.opacity;
-            leaf.velocity.set(0, MathUtils.random(1.5, 5), MathUtils.random(-1, 1.5));
-            leaf.spin = MathUtils.random(3, 8);
+            leaf.spin = MathUtils.random(2, 5);
             this.moving.add(leaf);
         }
     }
 
+    /** Tumble a leaf down the side of the pile and along the ground, in low hops. */
     private blow(leaf: FallenLeaf, seconds: number): void {
-        const { velocity, position, age } = leaf;
+        const { position, from, age } = leaf;
         if (age < 0) return;
-        if (age >= leaf.speed) {
+        if (age >= leaf.duration) {
             this.remove(leaf);
             return;
         }
-        velocity.x += this.gustDirection * MathUtils.random(4, 12) * seconds;
-        velocity.y += (Math.sin(age * 3 + leaf.phase) * 5 - 1) * seconds;
-        position.addScaledVector(velocity, seconds);
-        position.y = Math.max(position.y, this.groundY + 0.1);
+        const strength = smooth(Math.min(1, age / 1.2));
+        position.x += leaf.speed * strength * seconds;
+        position.z = from.z + 0.3 * strength * Math.sin(age * 2 + leaf.phase);
+        const hop = leaf.hop * Math.abs(Math.sin(age * leaf.swayRate * 1.5));
+        const skimY = this.surfaceY(position.x) + 0.15 + hop;
+        position.y = from.y + (skimY - from.y) * strength;
 
-        const tumble = new Vector3(leaf.sway, 0.5, -this.gustDirection).normalize();
-        leaf.rotation.premultiply(new Quaternion().setFromAxisAngle(tumble, leaf.spin * seconds));
-        leaf.opacity = leaf.fromOpacity * smooth(Math.min(1, 2 * (1 - age / leaf.speed)));
+        const tumble = new Vector3(0.3 * leaf.sway, 0.5, -this.gustDirection).normalize();
+        leaf.rotation.premultiply(new Quaternion().setFromAxisAngle(tumble, leaf.spin * strength * seconds));
+        leaf.opacity = leaf.fromOpacity * smooth(Math.min(1, 2 * (1 - age / leaf.duration)));
         this.draw(leaf);
+    }
+
+    /** Height of the top of the pile at x, or of the ground beside it. */
+    private surfaceY(x: number): number {
+        const heightOf = (column: number) => {
+            if (column < 0 || column >= COLUMNS) return 0;
+            const stacks = this.stacks.slice(column * ROWS, (column + 1) * ROWS);
+            return Math.max(...stacks.map(stack => stack.length)) * LEAF_THICKNESS;
+        };
+        // blend the columns on both sides of x, or leafs would jump from one to the next
+        const at = x + COLUMNS / 2 - 0.5;
+        const column = Math.floor(at);
+        return this.groundY + heightOf(column) + (heightOf(column + 1) - heightOf(column)) * (at - column);
     }
 
     private remove(leaf: FallenLeaf): void {
@@ -505,7 +547,10 @@ export class LeafFall {
             this.landedAt.setX(leaf.slot, time);
             this.draw(leaf);
             if (this.pileHeight() > this.gustHeight) {
-                this.thinPile().forEach(taken => this.remove(taken));
+                this.startSpell();
+                for (; this.gustsLeft > 0; this.gustsLeft--) {
+                    this.thinPile().forEach(taken => this.remove(taken));
+                }
             }
         }
     }
