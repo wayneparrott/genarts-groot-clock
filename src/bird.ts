@@ -79,6 +79,12 @@ const flyEase = (gather: number, brake: number) => (progress: number) => {
  */
 export class Bird extends Group {
 
+    /** Called when it starts to sing. */
+    onSing?: () => void;
+
+    /** Called when it beats its wings hard, to land or take off. */
+    onFlutter?: () => void;
+
     private pose = {
         yaw: 0,             // 0 faces right, -PI left, and -PI / 2 the viewer
         pitch: PERCH_PITCH,
@@ -238,6 +244,7 @@ export class Bird extends Group {
         const flutter = seconds - 1.2;
         this.timeline
             .to(pose, { glide: 0, rate: 8, pitch: 0.95, tail: -0.35, duration: 0.6 }, flutter)
+            .call(() => this.onFlutter?.(), null, flutter)
             .to(pose, { tuck: 0, duration: 0.4 }, seconds - 0.6)
             .call(() => this.land(), null, seconds);
     }
@@ -333,7 +340,7 @@ export class Bird extends Group {
             return;
         }
         if (!this.plans.length) {
-            this.plans = [this.lookAround, this.lookAround, this.hopAlong, this.hopAlong, this.preen, this.watchHand]
+            this.plans = [this.lookAround, this.lookAround, this.hopAlong, this.hopAlong, this.sing, this.preen, this.watchHand]
                 .map(plan => ({ plan, order: Math.random() }))
                 .sort((a, b) => a.order - b.order)
                 .map(({ plan }) => plan);
@@ -354,6 +361,19 @@ export class Bird extends Group {
         }
         this.flickTail();
         timeline.to(pose, { headYaw: 0, headPitch: 0, headTilt: 0, duration: 0.15 }, '+=0.6');
+    }
+
+    /** Lift the head and chirp twice. */
+    private sing(): void {
+        const { pose, timeline } = this;
+        const lowerBeak = this.beak[1].rotation;
+        timeline.to(pose, { headPitch: 0.35, headYaw: 0.4, duration: 0.2, ease: 'power2.out' }, 0);
+        for (const at of [0.2, 1.8]) {
+            timeline.call(() => this.onSing?.(), null, at)
+                .to(lowerBeak, { z: -0.4, duration: 0.09, repeat: 7, yoyo: true, ease: 'sine.inOut' }, at)
+                .to(pose, { tail: 0.2, duration: 0.09, repeat: 7, yoyo: true, ease: 'sine.inOut' }, at);
+        }
+        timeline.to(pose, { headPitch: 0, headYaw: 0, duration: 0.2 }, 2.9);
     }
 
     private flickTail(): void {
@@ -441,6 +461,7 @@ export class Bird extends Group {
         const { pose } = this;
         this.state = 'leaving';
         this.watching = false;
+        this.beak[1].rotation.z = 0;
         this.leafFall.shake(this.position, SHAKE_REACH, startled ? STARTLED_LEAFS : 2);
 
         const side = MathUtils.flipCoin() ? 1 : -1;
@@ -474,6 +495,7 @@ export class Bird extends Group {
             }, 0)
             .to(pose, { crouch: 0.4, pitch: 0.5, tail: 0.3, duration: ready }, 0)
             .set(pose, { rate: startled ? 9 : 7 }, ready)
+            .call(() => this.onFlutter?.(), null, ready)
             .to(pose, { spread: 1, flap: 1.1, crouch: 0, duration: 0.12 }, ready);
     }
 

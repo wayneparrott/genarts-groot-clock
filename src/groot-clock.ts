@@ -8,6 +8,7 @@ import { LeafFall, GROUND_HALF_DEPTH } from "./leaf-fall";
 import { Aardvark } from "./aardvark";
 import { Bird } from "./bird";
 import { Visits } from "./visits";
+import { ClockSound } from "./clock-sound";
 import { gsap } from "gsap";
 
 
@@ -145,8 +146,19 @@ export class GrootClock extends ThreeComponent {
 
         const canvas = document.getElementById("scene");
         this.initThree(canvas);
+        this.addSound();
 
         console.log(REVISION);
+    }
+
+    /** Let the sound follow the leafs and the bird, and a few leafs fall with the chime. */
+    private addSound(): void {
+        const sound = new ClockSound(() => this.leafFall?.startFlurry());
+        if (!this.leafFall) return;
+        this.leafFall.onGust = () => sound.gust();
+        this.leafFall.onKick = count => sound.crunch(count);
+        this.bird.onSing = () => sound.sing();
+        this.bird.onFlutter = () => sound.flutter();
     }
 
     protected populateScene(): void {

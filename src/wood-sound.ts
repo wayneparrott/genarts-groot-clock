@@ -1,0 +1,558 @@
+import { MathUtils } from "./util";
+
+
+export type BackgroundName = 'kalimba' | 'flute' | 'woods';
+export type ChimeName = 'marimba' | 'bamboo' | 'log';
+
+// One scale for everything, so that a chime always fits the notes around it.
+const NOTE = {
+    D3: 146.83, A3: 220, B3: 246.94, D4: 293.66, E4: 329.63, Fs4: 369.99, A4: 440, B4: 493.88,
+    D5: 587.33, E5: 659.26, Fs5: 739.99, A5: 880, B5: 987.77, D6: 1174.66
+};
+const FLUTE_SCALE = [NOTE.A3, NOTE.B3, NOTE.D4, NOTE.E4, NOTE.Fs4, NOTE.A4, NOTE.B4];
+const KALIMBA_SCALE = [...FLUTE_SCALE, NOTE.D5, NOTE.E5, NOTE.Fs5, NOTE.A5];
+const BAMBOO_TUBES = [NOTE.D5, NOTE.E5, NOTE.Fs5, NOTE.A5, NOTE.B5, NOTE.D6];
+
+// What a struck piece of wood or metal rings with: [times its pitch, loudness, seconds to fade]
+type Partials = [number, number, number][];
+const KALIMBA: Partials = [[1, 1, 2.6], [2.01, 0.16, 1.1], [5.4, 0.1, 0.35]];
+const MARIMBA: Partials = [[1, 1, 1.9], [3.93, 0.22, 0.5], [9.2, 0.05, 0.12]];
+const BAMBOO: Partials = [[1, 1, 0.34], [2.71, 0.45, 0.16], [5.15, 0.2, 0.07]];
+const LOG: Partials = [[1, 1, 1.5], [1.52, 0.35, 0.6], [2.47, 0.3, 0.35], [4.1, 0.12, 0.12]];
+
+const STRIKE_SECS = 1.6;                  // from one knock that counts the hours to the next
+const WIND = [0.16, 0.55];                // the breeze wanders between these. 0 is still
+const WIND_CHANGE_SECS = [2.5, 6];
+const GUST_SECS = 6;
+const FADE_IN_SECS = 2;
+const FADE_OUT_SECS = 1.2;
+
+/** Where sounds are played into, and the fader behind it. */
+type Space = { input: GainNode, fader: GainNode };
+
+/** One part of the wind: noise through a filter. A higher power has it follow stronger wind only. */
+type WindLayer = { source: AudioBufferSourceNode, sound: AudioNode, level: GainNode, loud: number, power: number };
+
+/** Something that plays again and again. It returns the seconds until its next turn. */
+type Stream = { at: number, play: (t: number) => number };
+
+type Background = { air: Space, far: Space, layers: WindLayer[], streams: Stream[] };
+
+export type Chime = { space: Space, start: number, end: number };
+
+const { random } = Math;
+const randomIn = ([min, max]: number[]) => MathUtils.random(min, max);
+const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)];
+
+
+/**
+ * Makes the sounds of a wood: a background that never repeats, chimes for the hour, gusts and
+ * crunching leafs.
+ *
+ * @remarks
+ * There are no recordings. Everything is noise and sine waves, shaped as it plays. Times are in
+ * seconds of the audio context. The background is planned ahead a little at a time, so call
+ * advance() at least once a second or so.
+ */
+export class WoodSound {
+
+    /** Set the gain of these to change how loud the background, or the chimes, are. */
+    readonly backgroundVolume: GainNode;
+    readonly chimeVolume: GainNode;
+
+    private background?: Background;
+    private chimes = new Array<Chime>();
+    private pink: AudioBuffer;
+    private leafs: AudioBuffer;
+    private echo: AudioBuffer;
+
+    constructor(private context: BaseAudioContext) {
+        const limiter = context.createDynamicsCompressor();
+        limiter.threshold.value = -8;
+        limiter.ratio.value = 12;
+        limiter.attack.value = 0.003;
+        limiter.connect(context.destination);
+        this.backgroundVolume = this.gain(1, limiter);
+        this.chimeVolume = this.gain(1, limiter);
+
+        // the two loops differ in length, so together they do not repeat
+        this.pink = this.createNoise(19, true, fillPink);
+        this.leafs = this.createNoise(13, true, fillLeafs);
+        this.echo = this.createNoise(2.6, false, fillEcho);
+    }
+
+    // ---- backgrounds
+
+    /** Start a background, in place of the one that plays. */
+    startBackground(name: BackgroundName): void {
+        this.stopBackground();
+        const t = this.context.currentTime + 0.05;
+        this.background = {
+            air: this.createSpace(this.backgroundVolume, 1, 0),
+            far: this.createSpace(this.backgroundVolume, 0.35, 0.9),
+            layers: [], streams: []
+        };
+        for (const { fader } of [this.background.air, this.background.far]) {
+            fader.gain.setValueAtTime(0, t);
+            fader.gain.linearRampToValueAtTime(1, t + FADE_IN_SECS);
+        }
+        if (name == 'kalimba') this.startKalimba(t);
+        else if (name == 'flute') this.startFlute(t);
+        else this.startWoods(t);
+    }
+
+    stopBackground(): void {
+        if (!this.background) return;
+        const { air, far, layers } = this.background;
+        this.background = undefined;
+        this.close(air, FADE_OUT_SECS);
+        this.close(far, FADE_OUT_SECS);
+        for (const { source } of layers) source.stop(this.context.currentTime + FADE_OUT_SECS + 0.1);
+    }
+
+    /** Plan the background up to some seconds from now. */
+    advance(seconds: number): void {
+        if (!this.background) return;
+        const { currentTime } = this.context;
+        for (const stream of this.background.streams) {
+            while (stream.at < currentTime + seconds) {
+                stream.at = Math.max(stream.at, currentTime + 0.02);
+                stream.at += stream.play(stream.at);
+            }
+        }
+    }
+
+    private startKalimba(t: number): void {
+        this.startBreeze(t, 0.16, 0.05, 0.3);
+        const soft = this.filter('lowpass', 1700, 0.3, this.background.far.input);
+        this.repeatPhrases(t + 2.5, KALIMBA_SCALE, [1, 4], [0.55, 1.5], [7, 18], (at, pitch, loud, seconds, last) => {
+            this.strikeKalimba(soft, at, pitch, loud * 0.07);
+            if (last && pitch < 400 && random() < 0.5) this.strikeKalimba(soft, at + 0.03, pitch * 2, loud * 0.035);
+        });
+    }
+
+    private startFlute(t: number): void {
+        this.startBreeze(t, 0.2, 0.06, 0.16);
+        const soft = this.filter('lowpass', 1500, 0.3, this.background.far.input);
+        this.repeatPhrases(t + 2.5, FLUTE_SCALE, [1, 3], [2.4, 4.6], [12, 26], (at, pitch, loud, seconds, last) =>
+            this.blowFlute(soft, at, pitch, loud * 0.032, seconds * (last ? 1.25 : 1.05)));
+        this.repeat(t + randomIn([12, 18]), at => {
+            if (!this.chimeEndAt(at)) this.strikeLog(soft, at, pick([NOTE.D3, NOTE.A3, NOTE.D4]), 0.06);
+            return randomIn([14, 34]);
+        });
+    }
+
+    private startWoods(t: number): void {
+        this.startBreeze(t, 0.17, 0.07, 0.42);
+        const far = this.background.far.input;
+        this.repeat(t + 4, at => {
+            this.singBird(far, at, randomIn([0.02, 0.04]));
+            return randomIn([14, 45]);
+        });
+        this.repeat(t + randomIn([9, 14]), at => {
+            this.creak(far, at, randomIn([0.025, 0.045]));
+            return randomIn([25, 60]);
+        });
+    }
+
+    private repeat(at: number, play: (t: number) => number): void {
+        this.background.streams.push({ at, play });
+    }
+
+    /** Play a few notes that wander over a scale, then a silence, again and again. */
+    private repeatPhrases(start: number, scale: number[], notes: number[], gapSecs: number[], silenceSecs: number[],
+        play: (t: number, pitch: number, loud: number, seconds: number, last: boolean) => void): void {
+        let step = Math.floor(scale.length / 2);
+        this.repeat(start, t => {
+            const chimeEnd = this.chimeEndAt(t);
+            if (chimeEnd) return chimeEnd - t + randomIn([1, 4]);
+
+            const count = Math.round(randomIn(notes));
+            let at = t;
+            for (let i = 0; i < count; i++) {
+                step += pick([-3, -2, -1, -1, 1, 1, 2, 3]);
+                if (step < 0) step = -step;
+                if (step >= scale.length) step = 2 * (scale.length - 1) - step;
+                const seconds = randomIn(gapSecs);
+                play(at, scale[step], randomIn([0.55, 1]) * (i ? 0.85 : 1), seconds, i == count - 1);
+                at += seconds;
+            }
+            return at - t + randomIn(silenceSecs);
+        });
+    }
+
+    /** Start the wind, with how loud its parts are: moving air, its hiss through branches, and leafs. */
+    private startBreeze(t: number, air: number, hiss: number, leafs: number): void {
+        const { background } = this;
+        const addLayer = (buffer: AudioBuffer, loud: number, power: number, type: BiquadFilterType, frequency: number) => {
+            const source = this.context.createBufferSource();
+            source.buffer = buffer;
+            source.loop = true;
+            const level = this.gain(0, background.air.input);
+            level.gain.setValueAtTime(0, t);
+            const sound = this.filter(type, frequency, 0.4, level);
+            source.connect(sound);
+            source.start(t, random() * buffer.duration);
+            background.layers.push({ source, sound, level, loud, power });
+        };
+        addLayer(this.pink, air, 1, 'lowpass', 380);
+        addLayer(this.pink, hiss, 1.3, 'bandpass', 950);
+        addLayer(this.leafs, leafs, 1.7, 'highpass', 1700);
+
+        this.repeat(t, at => {
+            const seconds = randomIn(WIND_CHANGE_SECS);
+            const wind = randomIn(WIND);
+            for (const { level, loud, power } of background.layers) {
+                level.gain.linearRampToValueAtTime(loud * wind ** power, at + seconds);
+            }
+            return seconds;
+        });
+    }
+
+    /** Let the breeze swell once. */
+    gust(): void {
+        if (!this.background) return;
+        const t = this.context.currentTime + 0.03;
+        for (const { sound, loud, power } of this.background.layers) {
+            const swell = this.gain(0, this.background.air.input);
+            swell.gain.setValueCurveAtTime(Array.from({ length: 64 }, (_, i) =>
+                loud * Math.sin(Math.PI * (i / 63) ** 0.7) ** (2 * power)), t, GUST_SECS);
+            sound.connect(swell);
+            setTimeout(() => sound.disconnect(swell), (GUST_SECS + 1) * 1000);
+        }
+    }
+
+    /** Crunch some leafs. Only heard along with a background. */
+    crunch(leafs: number): void {
+        if (!this.background) return;
+        const t = this.context.currentTime + 0.01;
+        const { input } = this.background.air;
+        const loud = Math.min(1, leafs / 6) * randomIn([0.6, 1]);
+        const leafy = this.filter('bandpass', randomIn([1600, 2300]), 0.5, input);
+        this.playNoise(leafy, this.leafs, t, 0.03, randomIn([0.16, 0.26]), 1.1 * loud);
+        this.playNoise(leafy, this.leafs, t + 0.06, 0.02, 0.12, 0.7 * loud);
+        if (leafs > 4) this.playNoise(this.filter('lowpass', 260, 0.5, input), this.pink, t, 0.01, 0.1, 0.25 * loud);
+    }
+
+    /** A bird that sings close by. Only heard along with a background. */
+    sing(): void {
+        if (this.background) this.singBird(this.background.far.input, this.context.currentTime + 0.02, 0.07);
+    }
+
+    /** The wings of a small bird. Only heard along with a background. */
+    flutter(): void {
+        if (!this.background) return;
+        const wings = this.filter('bandpass', 700, 0.7, this.background.air.input);
+        const beats = 8;
+        for (let i = 0; i < beats; i++) {
+            this.playNoise(wings, this.pink, this.context.currentTime + 0.02 + i * 0.12, 0.02, 0.07, 0.25 * (1 - i / beats / 2));
+        }
+    }
+
+    // ---- chimes
+
+    /**
+     * Play a chime. The notes of the background wait for it to end.
+     *
+     * @param name - which one
+     * @param strikes - how many knocks follow it. 0 for none
+     * @param start - when, in the time of the audio context
+     */
+    chime(name: ChimeName, strikes: number, start = this.context.currentTime + 0.05): Chime {
+        const space = this.createSpace(this.chimeVolume, 0.8, 0.5);
+        const { input } = space;
+        let end = start + (name == 'marimba' ? this.playMarimba(input, start) :
+            name == 'bamboo' ? this.playBamboo(input, start) : this.playLog(input, start));
+        // a few leafs let go with it
+        this.playNoise(this.filter('highpass', 1500, 0.3, input), this.leafs, start + 0.3, 1.1, 2.6, 0.16);
+
+        for (let i = 0; i < strikes; i++) {
+            const loud = randomIn([0.9, 1]);
+            if (name == 'marimba') this.strikeMarimba(input, end, NOTE.D4, 0.17 * loud);
+            else if (name == 'log') this.strikeLog(input, end, NOTE.D3 * 1.2, 0.2 * loud);
+            else {
+                this.strikeBamboo(input, end, NOTE.A4, 0.17 * loud);
+                this.strikeBamboo(input, end + 0.012, NOTE.D5, 0.07 * loud);
+            }
+            end += STRIKE_SECS;
+        }
+
+        const { currentTime } = this.context;
+        this.chimes = this.chimes.filter(chime => chime.end > currentTime);
+        const chime = { space, start, end: end + 1 };
+        this.chimes.push(chime);
+        return chime;
+    }
+
+    stopChime(chime: Chime): void {
+        this.close(chime.space, 0.4);
+        this.chimes = this.chimes.filter(other => other != chime);
+    }
+
+    /** When the chime that plays at t, or is about to, ends. 0 if there is none. */
+    private chimeEndAt(t: number): number {
+        return Math.max(0, ...this.chimes.filter(({ start, end }) => t > start - 4 && t < end).map(({ end }) => end));
+    }
+
+    // Each of these returns the seconds until the first knock.
+
+    /** Five notes that climb and fade. */
+    private playMarimba(to: AudioNode, t: number): number {
+        [[NOTE.A3, 0, 0.15], [NOTE.D4, 0.42, 0.17], [NOTE.Fs4, 0.84, 0.16], [NOTE.A4, 1.28, 0.14], [NOTE.D5, 1.9, 0.12]]
+            .forEach(([pitch, at, loud]) => this.strikeMarimba(to, t + at, pitch, loud));
+        return 4;
+    }
+
+    /** The wind tumbles the tubes together, then lets them settle. */
+    private playBamboo(to: AudioNode, t: number): number {
+        const taps = 17;
+        for (let i = 0; i < taps; i++) {
+            const share = i / (taps - 1);
+            const at = 3.1 * (share + 0.16 * Math.sin(2 * Math.PI * share)) + randomIn([-0.05, 0.05]);
+            const last = BAMBOO_TUBES.length - 1;
+            const tube = Math.min(last, Math.max(0, Math.round(share * last + randomIn([-1.4, 1.4]))));
+            this.strikeBamboo(to, t + Math.max(0, at), BAMBOO_TUBES[tube],
+                (0.05 + 0.09 * Math.sin(Math.PI * share)) * randomIn([0.7, 1]));
+        }
+        return 4.4;
+    }
+
+    /** Slow taps on a log drum. */
+    private playLog(to: AudioNode, t: number): number {
+        [[NOTE.A3, 0, 0.15], [NOTE.D4, 0.75, 0.14], [NOTE.E4, 1.5, 0.1], [NOTE.A3, 1.75, 0.13]]
+            .forEach(([pitch, at, loud]) => this.strikeLog(to, t + at, pitch, loud));
+        return 4;
+    }
+
+    // ---- single sounds. Each plays into a node, at t, as loud as 0 to 1
+
+    private strikeKalimba(to: AudioNode, t: number, pitch: number, loud: number): void {
+        this.strike(to, t, pitch, loud, KALIMBA, 0.004);
+        this.knock(to, t, 420, loud * 1.2);
+    }
+
+    private strikeMarimba(to: AudioNode, t: number, pitch: number, loud: number): void {
+        this.strike(to, t, pitch, loud, MARIMBA);
+        this.knock(to, t, 700, loud * 0.9);
+    }
+
+    private strikeBamboo(to: AudioNode, t: number, pitch: number, loud: number): void {
+        this.strike(to, t, pitch, loud, BAMBOO, 0.0015);
+        this.knock(to, t, pitch * 1.6, loud * 1.5);
+    }
+
+    private strikeLog(to: AudioNode, t: number, pitch: number, loud: number): void {
+        this.strike(to, t, pitch, loud, LOG, 0.003, 0.05);
+        this.knock(to, t, 520, loud * 1.6);
+    }
+
+    /** The ring of something struck. It can start a little sharp, by the share `drop`. */
+    private strike(to: AudioNode, t: number, pitch: number, loud: number, partials: Partials, attack = 0.003, drop = 0): void {
+        for (const [ratio, share, seconds] of partials) {
+            const frequency = pitch * ratio;
+            const end = t + attack + seconds;
+            const tone = this.createTone(t, end);
+            tone.frequency.setValueAtTime(frequency * (1 + drop), t);
+            if (drop) tone.frequency.exponentialRampToValueAtTime(frequency, t + 0.05);
+            tone.connect(this.createFade(to, t, attack, seconds, loud * share));
+        }
+    }
+
+    /** The dull knock of a stick or thumb. */
+    private knock(to: AudioNode, t: number, frequency: number, loud: number): void {
+        this.playNoise(this.filter('bandpass', frequency, 1.4, to), this.pink, t, 0.002, 0.03, loud);
+    }
+
+    private playNoise(to: AudioNode, buffer: AudioBuffer, t: number, attack: number, fade: number, loud: number): void {
+        const source = this.context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(this.createFade(to, t, attack, fade, loud));
+        source.start(t, random() * (buffer.duration - attack - fade - 1));
+        source.stop(t + attack + fade);
+    }
+
+    private blowFlute(to: AudioNode, t: number, pitch: number, loud: number, seconds: number): void {
+        const end = t + seconds;
+        const swell = Math.min(1.1, seconds * 0.35);
+        const level = this.gain(0, to);
+        level.gain.setValueAtTime(0, t);
+        level.gain.linearRampToValueAtTime(loud, t + swell);
+        level.gain.setValueAtTime(loud, end - swell);
+        level.gain.linearRampToValueAtTime(0, end);
+
+        const vibrato = this.createTone(t, end);
+        vibrato.frequency.value = randomIn([4.2, 5]);
+        const depth = this.context.createGain();
+        depth.gain.setValueAtTime(0, t);
+        depth.gain.linearRampToValueAtTime(pitch * 0.005, t + seconds * 0.7);
+        vibrato.connect(depth);
+
+        for (const [ratio, share] of [[1, 1], [2, 0.14], [3, 0.05]]) {
+            const tone = this.createTone(t, end);
+            tone.frequency.setValueAtTime(pitch * ratio * 0.985, t);
+            tone.frequency.linearRampToValueAtTime(pitch * ratio, t + 0.25);
+            depth.connect(tone.frequency);
+            tone.connect(this.gain(share, level));
+        }
+        const breath = this.context.createBufferSource();
+        breath.buffer = this.pink;
+        breath.connect(this.filter('bandpass', pitch * 2, 3, this.gain(0.9, level)));
+        breath.start(t, random() * (this.pink.duration - seconds));
+        breath.stop(end);
+    }
+
+    private singBird(to: AudioNode, t: number, loud: number): void {
+        const pitch = randomIn([2300, 3300]);
+        const bend = randomIn([1.1, 1.35]);
+        const notes = Math.floor(randomIn([2, 6]));
+        for (let i = 0; i < notes; i++) {
+            const seconds = randomIn([0.07, 0.14]);
+            const frequency = pitch * randomIn([0.94, 1.06]);
+            const chirp = this.createTone(t, t + seconds);
+            chirp.frequency.setValueAtTime(frequency, t);
+            chirp.frequency.linearRampToValueAtTime(frequency * bend, t + seconds * 0.45);
+            chirp.frequency.linearRampToValueAtTime(frequency * 0.92, t + seconds);
+            const level = this.gain(0, to);
+            level.gain.setValueAtTime(0, t);
+            level.gain.linearRampToValueAtTime(loud * randomIn([0.6, 1]), t + seconds * 0.3);
+            level.gain.linearRampToValueAtTime(0, t + seconds);
+            chirp.connect(level);
+            t += randomIn([0.13, 0.24]);
+        }
+    }
+
+    /** A branch that leans on another. The wood sticks and slips, many times a second. */
+    private creak(to: AudioNode, t: number, loud: number): void {
+        const { sampleRate } = this.context;
+        const seconds = randomIn([0.5, 1.1]);
+        const buffer = this.context.createBuffer(1, Math.floor(seconds * sampleRate), sampleRate);
+        const data = buffer.getChannelData(0);
+        const slowest = randomIn([28, 45]);
+        const fastest = slowest * randomIn([1.4, 2.2]);
+        for (let at = 0; at < seconds;) {
+            const share = at / seconds;
+            data[Math.floor(at * sampleRate)] = Math.sin(Math.PI * share) * randomIn([0.5, 1]);
+            at += randomIn([0.8, 1.2]) / (slowest + (fastest - slowest) * share);
+        }
+        const source = this.context.createBufferSource();
+        source.buffer = buffer;
+        for (const [frequency, share] of [[340, 1], [780, 0.7], [1450, 0.3]]) {
+            source.connect(this.filter('bandpass', frequency * randomIn([0.9, 1.1]), 14, this.gain(loud * share * 60, to)));
+        }
+        source.start(t);
+    }
+
+    // ---- building blocks
+
+    private gain(value: number, to: AudioNode): GainNode {
+        const gain = this.context.createGain();
+        gain.gain.value = value;
+        gain.connect(to);
+        return gain;
+    }
+
+    private filter(type: BiquadFilterType, frequency: number, q: number, to: AudioNode): BiquadFilterNode {
+        const filter = this.context.createBiquadFilter();
+        filter.type = type;
+        filter.frequency.value = frequency;
+        filter.Q.value = q;
+        filter.connect(to);
+        return filter;
+    }
+
+    private createTone(start: number, end: number): OscillatorNode {
+        const tone = this.context.createOscillator();
+        tone.start(start);
+        tone.stop(end);
+        return tone;
+    }
+
+    /** A level that rises quickly and fades away. */
+    private createFade(to: AudioNode, t: number, attack: number, fade: number, loud: number): GainNode {
+        const level = this.gain(0, to);
+        level.gain.setValueAtTime(0, t);
+        level.gain.linearRampToValueAtTime(loud, t + attack);
+        level.gain.exponentialRampToValueAtTime(loud * 0.001, t + attack + fade);
+        return level;
+    }
+
+    /** Part of what plays into a space is heard as it is, and part as its echo between the trees. */
+    private createSpace(volume: AudioNode, direct: number, echo: number): Space {
+        const fader = this.gain(1, volume);
+        const input = this.context.createGain();
+        input.connect(this.gain(direct, fader));
+        if (echo) {
+            const trees = this.context.createConvolver();
+            trees.buffer = this.echo;
+            trees.connect(fader);
+            input.connect(this.gain(echo, trees));
+        }
+        return { input, fader };
+    }
+
+    /** Fade a space out and let go of it. */
+    private close({ fader }: Space, seconds: number): void {
+        const { currentTime } = this.context;
+        const level = fader.gain.value;
+        fader.gain.cancelScheduledValues(currentTime);
+        fader.gain.setValueAtTime(level, currentTime);
+        fader.gain.linearRampToValueAtTime(0, currentTime + seconds);
+        setTimeout(() => fader.disconnect(), seconds * 1000 + 200);
+    }
+
+    private createNoise(seconds: number, loop: boolean, fill: (data: Float32Array, sampleRate: number) => void): AudioBuffer {
+        const { sampleRate } = this.context;
+        const length = Math.floor(seconds * sampleRate);
+        const overlap = loop ? sampleRate : 0;
+        const buffer = this.context.createBuffer(2, length, sampleRate);
+        for (let channel = 0; channel < 2; channel++) {
+            const data = new Float32Array(length + overlap);
+            fill(data, sampleRate);
+            // blend the end into the start, so that the seam of a loop is not heard
+            for (let i = 0; i < overlap; i++) {
+                const share = i / overlap;
+                data[i] = data[i] * Math.sqrt(share) + data[length + i] * Math.sqrt(1 - share);
+            }
+            buffer.copyToChannel(data.subarray(0, length), channel);
+        }
+        return buffer;
+    }
+}
+
+/** Pink noise, softer the higher it is, like moving air. The numbers are Paul Kellet's filter. */
+function fillPink(data: Float32Array): void {
+    let a = 0, b = 0, c = 0;
+    for (let i = 0; i < data.length; i++) {
+        const white = random() * 2 - 1;
+        a = 0.99765 * a + white * 0.099046;
+        b = 0.963 * b + white * 0.2965164;
+        c = 0.57 * c + white * 1.0526913;
+        data[i] = (a + b + c + white * 0.1848) * 0.12;
+    }
+}
+
+/** Thousands of tiny ticks and brushes: leafs that touch each other. */
+function fillLeafs(data: Float32Array, sampleRate: number): void {
+    const count = data.length / sampleRate * 240;
+    for (let n = 0; n < count; n++) {
+        const start = Math.floor(random() * data.length);
+        const length = sampleRate * (0.004 + 0.035 * random() ** 2);
+        const loud = 0.08 + 0.24 * random() ** 4;
+        const brightness = MathUtils.random(0.15, 0.75);
+        let value = 0;
+        for (let i = 0; i < length * 3 && start + i < data.length; i++) {
+            value += brightness * (random() * 2 - 1 - value);
+            data[start + i] += value * loud * Math.exp(-i / length) * Math.min(1, i / 40);
+        }
+    }
+}
+
+/** The echo of a wood: soft, and duller the longer it lasts. */
+function fillEcho(data: Float32Array, sampleRate: number): void {
+    let value = 0;
+    for (let i = 0; i < data.length; i++) {
+        const t = i / sampleRate;
+        value += (0.5 * Math.exp(-t * 2.2) + 0.03) * (random() * 2 - 1 - value);
+        data[i] = value * Math.exp(-t * 2.6) * Math.min(1, t / 0.02);
+    }
+}

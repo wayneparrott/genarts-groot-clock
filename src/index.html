@@ -27,6 +27,116 @@
             background-color: lightcyan;
             opacity: 1;
         }
+
+        #sound-button,
+        #sound-panel {
+            position: fixed;
+            right: 16px;
+            color: #1d2b4f;
+            font: 16px/1.4 Verdana, sans-serif;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        #sound-button {
+            bottom: 16px;
+            width: 48px;
+            height: 48px;
+            padding: 8px;
+            border: 0;
+            border-radius: 50%;
+            background: none;
+            cursor: pointer;
+            opacity: 0.8;
+        }
+
+        #sound-button:hover,
+        #sound-button:focus-visible,
+        #sound-button[aria-expanded=true] {
+            opacity: 1;
+        }
+
+        #sound-button .waves {
+            display: none;
+        }
+
+        #sound-button.on .waves {
+            display: inline;
+        }
+
+        #sound-button.on .slash {
+            display: none;
+        }
+
+        #sound-panel {
+            bottom: 72px;
+            box-sizing: border-box;
+            width: 290px;
+            max-width: calc(100% - 32px);
+            max-height: calc(100% - 88px);
+            margin: 0;
+            padding: 18px 20px;
+            overflow-y: auto;
+            background-color: white;
+            border-radius: 4px 32px 4px 32px;
+            box-shadow: 0 4px 24px rgba(29, 43, 79, 0.18);
+        }
+
+        #sound-panel label {
+            display: block;
+            margin-bottom: 12px;
+        }
+
+        #sound-panel select,
+        #sound-panel input[type=range],
+        #sound-panel button {
+            display: block;
+            box-sizing: border-box;
+            width: 100%;
+            margin: 4px 0 0;
+            font: inherit;
+            color: inherit;
+            accent-color: #2f7d1c;
+        }
+
+        #sound-panel input[type=checkbox] {
+            width: 18px;
+            height: 18px;
+            margin: 0 8px 0 0;
+            vertical-align: -3px;
+            accent-color: #2f7d1c;
+        }
+
+        #sound-panel select,
+        #sound-panel button {
+            min-height: 40px;
+            padding: 6px 10px;
+            border: 1px solid #2f7d1c;
+            border-radius: 4px 14px 4px 14px;
+            background-color: white;
+            cursor: pointer;
+        }
+
+        #sound-panel button {
+            margin-top: 10px;
+        }
+
+        #sound-button:focus-visible,
+        #sound-panel :focus-visible {
+            outline: 3px solid #8b4a22;
+            outline-offset: 2px;
+        }
+
+        /* phones shrink this page to fit, which would leave the button too small to tap */
+        @media (pointer: coarse) and (max-device-width: 600px) {
+
+            #sound-button,
+            #sound-panel {
+                zoom: 2.2;
+            }
+        }
     </style>
 
 </head>
@@ -34,6 +144,37 @@
 <body>
     <!-- <div id="cover"></div> -->
     <canvas id="scene"></canvas>
+    <button id="sound-button" type="button" aria-expanded="false" aria-controls="sound-panel" hidden>
+        <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="#2f7d1c" stroke-width="2" stroke-linecap="round">
+            <path d="M3 27C3 14 9 7 20 6c0 11-5 18-14 18M3 27 14 13" fill="#d3efc4" />
+            <path class="waves" d="M22 14q4 4 1 9M26 10q6 8 1 17" />
+            <path class="slash" d="M22 17l7 7M29 17l-7 7" />
+        </svg>
+    </button>
+    <form id="sound-panel" aria-label="Sound" hidden>
+        <label>Background
+            <select name="background">
+                <option value="kalimba">Kalimba in the breeze</option>
+                <option value="flute">Far-off flute</option>
+                <option value="woods">Only the woods</option>
+                <option value="off">Off</option>
+            </select>
+        </label>
+        <label>Background volume <input name="backgroundVolume" type="range" min="0" max="100"></label>
+        <label>Hourly chime
+            <select name="chime">
+                <option value="marimba">Marimba</option>
+                <option value="bamboo">Bamboo wind chime</option>
+                <option value="log">Hollow log</option>
+                <option value="off">Off</option>
+            </select>
+        </label>
+        <label>Chime volume <input name="chimeVolume" type="range" min="0" max="100"></label>
+        <label><input name="count" type="checkbox">Knock once for each hour</label>
+        <label><input name="quietNights" type="checkbox">No chime from 10 pm to 6 am</label>
+        <button id="sound-play" type="button">Play the chime now</button>
+        <button id="sound-off" type="button">Turn sound off</button>
+    </form>
     <script src="index.js"></script>
 </body>
 
