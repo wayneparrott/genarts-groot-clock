@@ -1,6 +1,6 @@
 import {
     Camera, Color, DoubleSide, DynamicDrawUsage, Euler, InstancedBufferAttribute, InstancedMesh,
-    Matrix4, PlaneGeometry, Quaternion, ShaderMaterial, Sprite, Texture, Vector3
+    Matrix4, PlaneGeometry, Quaternion, ShaderMaterial, Sprite, Texture, Vector2, Vector3
 } from "./three-component";
 import { MathUtils } from "./util";
 import { gsap } from "gsap";
@@ -36,6 +36,10 @@ const GUST_SECS = 3;
 const GUST_FRONT_SPEED = 10;              // how fast a gust crosses the pile
 const BLOW_SPEED = [3, 7];                // how fast the leafs it takes skim away
 const BLOW_SECS = [3.5, 6];               // how long a blown leaf stays in view
+const FALLING_PUSH = 1.8;                 // how fast a gust pushes falling leafs aside at its strongest
+const WAVE_LEAN = 0.8;                    // how far leafs on the clock turn with the wind, in radians
+const WAVE_FLUTTER = 0.35;                // and how far they flutter back and forth
+const STEM = 0.4;                         // from the middle of a leaf to its stem, for a leaf of size 1
 const HOP = [0.15, 0.9];                  // how high blown leafs hop above the pile and ground
 const MAX_SPELL_PACE = 10;                // a faster pace slows to this in a spell, or new leafs would hide its effect
 
@@ -121,7 +125,16 @@ type FallenLeaf = {
 };
 
 /** A leaf on a vine, and how to put it back after it falls. */
-type VineLeaf = { sprite: Sprite, x: number, y: number, scale: number, opacity: number };
+type VineLeaf = { waving: WavingLeaf, x: number, y: number, scale: number, opacity: number };
+
+/** A leaf on the clock that waves in the wind. */
+type WavingLeaf = {
+    sprite: Sprite,
+    turn: number,           // how far the wind has turned the leaf from its own rotation
+    shift: Vector2,         // and moved its middle, as the leaf swings from its stem
+    rate: number,
+    phase: number
+};
 
 const randomIn = ([min, max]: number[]) => MathUtils.random(min, max);
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -149,6 +162,7 @@ export class LeafFall {
     readonly mesh: InstancedMesh<PlaneGeometry, ShaderMaterial>;
 
     private vineLeafs = new Array<VineLeaf>();
+    private wavingLeafs = new Array<WavingLeaf>();
     private moving = new Set<FallenLeaf>();
     private stacks: FallenLeaf[][] = Array.from({ length: COLUMNS * ROWS }, () => []);
     private freeSlots = Array.from({ length: MAX_LEAFS }, (_, i) => MAX_LEAFS - 1 - i);
@@ -165,7 +179,7 @@ export class LeafFall {
     private gustHeight = randomIn(GUST_HEIGHT);
     private gustsLeft = 0;                  // in the current windy spell
     private untilNextGust = 0;
-    private gustAge = NEVER;
+    private gustAges = new Array<number>(); // seconds since each gust that still blows began
     private gustDirection = 1;
 
     /**
@@ -209,8 +223,17 @@ export class LeafFall {
     /** Let a leaf on a vine fall and grow back. Call once its look is final, before it is animated. */
     addVineLeaf(sprite: Sprite, opacity: number): void {
         this.vineLeafs.push({
-            sprite, opacity, x: sprite.position.x, y: sprite.position.y, scale: sprite.scale.x
+            waving: this.addWavingLeaf(sprite), opacity, x: sprite.position.x, y: sprite.position.y, scale: sprite.scale.x
         });
+    }
+
+    /** Let a leaf on the clock wave in the wind. Leafs from addVineLeaf() already do. */
+    addWavingLeaf(sprite: Sprite): WavingLeaf {
+        const leaf = {
+            sprite, turn: 0, shift: new Vector2(), rate: MathUtils.random(5, 9), phase: MathUtils.random(0, 2 * Math.PI)
+        };
+        this.wavingLeafs.push(leaf);
+        return leaf;
     }
 
     /** Start shedding leafs. */
@@ -236,7 +259,12 @@ export class LeafFall {
         const pace = this.gustsLeft > 0 ? Math.min(this.pace, MAX_SPELL_PACE) : this.pace;
         this.now += seconds * pace;
         this.mesh.material.uniforms.now.value = this.now;
-        this.gustAge += seconds;
+        if (this.gustAges.length) {
+            // a gust is over once it has blown past the far side
+            const lastSecs = 2 * GROUND_HALF_WIDTH / GUST_FRONT_SPEED + GUST_SECS;
+            this.gustAges = this.gustAges.map(age => age + seconds).filter(age => age < lastSecs);
+            this.wave();
+        }
 
         this.untilNextFall -= seconds * pace;
         while (this.untilNextFall <= 0) {
@@ -262,6 +290,50 @@ export class LeafFall {
         this.opacity.needsUpdate = true;
     }
 
+    /** How hard the wind blows at x, from 0 to 1. A gust arrives at one side first. */
+    private windAt(x: number): number {
+        let wind = 0;
+        for (const age of this.gustAges) {
+            const progress = (age - this.gustDelay(x)) / GUST_SECS;
+            if (progress > 0 && progress < 1) wind += Math.sin(Math.PI * progress) ** 2;
+        }
+        return Math.min(1, wind);
+    }
+
+    /** Seconds until a new gust reaches x. */
+    private gustDelay(x: number): number {
+        return (GROUND_HALF_WIDTH + x * this.gustDirection) / GUST_FRONT_SPEED;
+    }
+
+    /** Turn the leafs on the clock with the wind. They return to rest as it dies down. */
+    private wave(): void {
+        const downwind = this.gustDirection > 0 ? 0 : Math.PI;
+        const position = new Vector3();
+        for (const leaf of this.wavingLeafs) {
+            const wind = this.windAt(leaf.sprite.getWorldPosition(position).x);
+            const rotation = leaf.sprite.material.rotation - leaf.turn;
+            this.turnLeaf(leaf, wind * (WAVE_LEAN * Math.sin(downwind - rotation) +
+                WAVE_FLUTTER * Math.sin(performance.now() / 1000 * leaf.rate + leaf.phase)));
+        }
+    }
+
+    /** Swing a leaf around its stem, by an angle from its own rotation. */
+    private turnLeaf(leaf: WavingLeaf, turn: number): void {
+        const { sprite, shift } = leaf;
+        const rotation = sprite.material.rotation - leaf.turn;
+        // a sprite's rotation is on screen, but its position turns with the hand it is on
+        const angle = rotation - sprite.parent.rotation.z;
+        const length = STEM * sprite.scale.x;
+        sprite.position.x -= shift.x;
+        sprite.position.y -= shift.y;
+        shift.set(Math.cos(angle + turn) - Math.cos(angle), Math.sin(angle + turn) - Math.sin(angle))
+            .multiplyScalar(length);
+        sprite.position.x += shift.x;
+        sprite.position.y += shift.y;
+        sprite.material.rotation = rotation + turn;
+        leaf.turn = turn;
+    }
+
     // random waits with the average FALL_INTERVAL_SECS
     private nextInterval(): number {
         return -Math.log(1 - Math.random()) * FALL_INTERVAL_SECS;
@@ -277,7 +349,7 @@ export class LeafFall {
         this.vineLeafs[index] = this.vineLeafs[this.vineLeafs.length - 1];
         this.vineLeafs.pop();
 
-        const sprite = vineLeaf.sprite;
+        const sprite = vineLeaf.waving.sprite;
         const leaf = this.createLeaf(sprite.material.color, sprite.scale.x);
         sprite.getWorldPosition(leaf.from);
         leaf.fromRotation.copy(this.camera.quaternion)
@@ -294,11 +366,13 @@ export class LeafFall {
     }
 
     private regrow(vineLeaf: VineLeaf): void {
-        const { sprite, scale } = vineLeaf;
+        const { waving, scale } = vineLeaf;
+        const sprite = waving.sprite;
         sprite.material.opacity = 0;
         sprite.visible = false;
         gsap.delayedCall(randomIn(REGROW_DELAY_SECS) / this.pace, () => {
             sprite.visible = true;
+            this.turnLeaf(waving, 0);
             sprite.position.x = vineLeaf.x + MathUtils.random(-0.3, 0.3);
             sprite.position.y = vineLeaf.y + MathUtils.random(-0.3, 0.3);
             sprite.material.rotation += MathUtils.random(-0.6, 0.6);
@@ -354,10 +428,9 @@ export class LeafFall {
         const { position, from, to, age } = leaf;
 
         // a gust carries the leafs in the air along, but not so far that it flattens the pile
-        if (this.gustAge < GUST_SECS) {
-            const wind = Math.sin(Math.PI * this.gustAge / GUST_SECS) * this.gustDirection * 0.8 * seconds;
-            to.x = clamp(to.x + wind, -GROUND_HALF_WIDTH + 0.1, GROUND_HALF_WIDTH - 0.1);
-        }
+        const push = this.windAt(position.x) * this.gustDirection * FALLING_PUSH * seconds;
+        from.x += push;
+        to.x = clamp(to.x + push, -GROUND_HALF_WIDTH + 0.1, GROUND_HALF_WIDTH - 0.1);
 
         const swing = leaf.swayRate * age + leaf.phase;
         const landingY = this.groundY + this.stackHeight(this.cellAt(to));
@@ -474,13 +547,11 @@ export class LeafFall {
         this.gustsLeft--;
         const pace = Math.min(this.pace, MAX_SPELL_PACE);
         this.untilNextGust = Math.max(MIN_GUST_WAIT_SECS, randomIn(GUST_WAIT_SECS) / pace);
-        this.gustAge = 0;
+        this.gustAges.push(0);
 
         for (const leaf of this.thinPile()) {
-            // the gust reaches one side of the pile first
-            const distance = GROUND_HALF_WIDTH + leaf.position.x * this.gustDirection;
             leaf.state = 'blowing';
-            leaf.age = -distance / GUST_FRONT_SPEED - MathUtils.random(0, 1);
+            leaf.age = -this.gustDelay(leaf.position.x) - MathUtils.random(0, 1);
             leaf.speed = randomIn(BLOW_SPEED) * this.gustDirection;
             leaf.duration = randomIn(BLOW_SECS);
             leaf.from.copy(leaf.position);

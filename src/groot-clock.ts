@@ -271,6 +271,7 @@ export class GrootClock extends ThreeComponent {
                 leaf.material.opacity = 0;
 
                 this.secondHand.add(leaf);
+                this.leafFall.addWavingLeaf(leaf);
                 this.timeline.to(
                     leaf.material,
                     { duration: MathUtils.random(2, 5), opacity: MathUtils.random(0.2, 0.9) },
@@ -289,6 +290,7 @@ export class GrootClock extends ThreeComponent {
                 leaf.material.opacity = 0;
 
                 this.minuteHand.add(leaf);
+                this.leafFall.addWavingLeaf(leaf);
                 this.timeline.to(
                     leaf.material,
                     { duration: MathUtils.random(2, 5), opacity: MathUtils.random(0.2, 0.9) },
@@ -307,6 +309,7 @@ export class GrootClock extends ThreeComponent {
                 leaf.material.opacity = 0;
 
                 this.hourHand.add(leaf);
+                this.leafFall.addWavingLeaf(leaf);
                 this.timeline.to(
                     leaf.material,
                     { duration: MathUtils.random(2, 5), opacity: MathUtils.random(0.2, 0.9) },
@@ -415,6 +418,7 @@ export class GrootClock extends ThreeComponent {
                     leaf.material.opacity = 0;
 
                     num.add(leaf);
+                    this.leafFall.addWavingLeaf(leaf);
                     this.timeline.to(
                         leaf.material,
                         { duration: 2, opacity: MathUtils.random(0.5, 0.9) },
