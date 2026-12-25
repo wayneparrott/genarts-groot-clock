@@ -7,7 +7,8 @@ import {
     Area, FERNS_AREA, GROUND_AREA, GROUND_TILE, MOON_SHINE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_TILE,
     paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods
 } from "./forest-art";
-import { Deer, Owl, Squirrel } from "./forest-animals";
+import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
+import { BLOSSOMS, FLOWERS_AREA, MUSHROOMS_AREA, paintFlowers, paintMushroomGlow, paintMushrooms } from "./forest-flowers-art";
 import { ForestWeather } from "./forest-weather";
 import { Light, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
@@ -45,6 +46,8 @@ const GUST_SWAY = 0.3;
 const SQUIRREL_WAIT_SECS = [4 * 60, 12 * 60]; // by day, from one visit to the next
 const DEER_WAIT_SECS = [6 * 60, 18 * 60];
 const OWL_WAIT_SECS = [5 * 60, 12 * 60];  // at night
+const BUTTERFLY_WAIT_SECS = [60, 5 * 60]; // by day, for each of them
+const BUTTERFLIES = 3;
 const ANIMAL_RETRY_SECS = 60;             // when it is not the right time of day
 const ANIMAL_MOONLIGHT = new Color(0.75, 0.85, 1);
 const WHITE = new Color(0xffffff);
@@ -117,6 +120,8 @@ export class Forest extends Object3D {
     private squirrel: Squirrel;
     private deer: Deer;
     private owl: Owl;
+    private butterflies = new Array<Butterfly>();
+    private mushroomGlow: ShaderMaterial;
     private visits = new Array<Visits>();
 
     /** Called when the squirrel scolds, and when the owl hoots. */
@@ -157,7 +162,7 @@ export class Forest extends Object3D {
         gsap.killTweensOf([this.fade, this]);
         this.moonlight.set(0);
         this.animalLight.reset();
-        for (const animal of [this.squirrel, this.deer, this.owl]) animal?.leave();
+        for (const animal of [this.squirrel, this.deer, this.owl, ...this.butterflies]) animal?.leave();
         this.weather?.clear();
         this.onRain?.(0);
         this.visible = false;
@@ -198,7 +203,10 @@ export class Forest extends Object3D {
     private updateAnimals(seconds: number): void {
         for (const visits of this.visits) visits.update(seconds);
         this.deer.pan = -this.woods[DEER_ROW - 1].material.uniforms.shift.value * WOODS_TILE;
-        for (const animal of [this.squirrel, this.deer, this.owl]) animal.update(seconds);
+        for (const animal of [this.squirrel, this.deer, this.owl, ...this.butterflies]) animal.update(seconds);
+        if (this.weather.now.rain > 0.2) {
+            for (const butterfly of this.butterflies) if (butterfly.visible) butterfly.flee();
+        }
     }
 
     /** The time that sets the light. */
@@ -228,6 +236,7 @@ export class Forest extends Object3D {
         this.sky.uniforms.skyMiddle.value.copy(light.skyMiddle).multiply(gloom);
         this.sky.uniforms.skyLow.value.copy(light.skyLow).multiply(gloom);
         this.sky.uniforms.stars.value = light.stars * clear;
+        this.mushroomGlow.uniforms.strength.value = light.moon;
         this.fireflies.uniforms.glow.value = light.fireflies * Math.max(0, 1 - 2 * rain);
         (this.ropeLines.material as LineBasicMaterial).color.copy(this.nearLight.value);
         for (const { material, glow } of this.beams) material.uniforms.strength.value = glow.value * light.beamStrength * (1 - 0.9 * clouds);
@@ -279,10 +288,13 @@ export class Forest extends Object3D {
             this.addPicture(paintGround(), GROUND_AREA, order++, GROUND_TILE),
             this.addPicture(paintTree(), TREE_AREA, order++),
             foliage[0] = this.addPicture(paintFoliage(), TREE_AREA, order++),
-            foliage[1] = this.addPicture(paintFerns(), FERNS_AREA, IN_FRONT)
+            foliage[1] = this.addPicture(paintFerns(), FERNS_AREA, IN_FRONT),
+            foliage[2] = this.addPicture(paintFlowers(), FLOWERS_AREA, IN_FRONT + 0.1),
+            this.addPicture(paintMushrooms(), MUSHROOMS_AREA, IN_FRONT + 0.2)
         ];
         for (const { material } of nearby) material.uniforms.light = this.nearLight;
         this.swaying.push(...foliage.map(({ material }) => material));
+        this.mushroomGlow = this.addPicture(paintMushroomGlow(), MUSHROOMS_AREA, IN_FRONT + 0.3).material;
         this.createBranchAnimals(order++);
         addMist(IN_FRONT + 2, -25, -13, 0.8, 0.75);
         this.weather.addRain(rainOrder, IN_FRONT + 3);
@@ -311,7 +323,9 @@ export class Forest extends Object3D {
         this.squirrel.onChatter = () => this.onChatter?.();
         this.owl = new Owl(this.addPart, renderOrder, this.animalLight.tint, { value: WHITE }, this.viewWidth);
         this.owl.onHoot = () => this.onHoot?.();
-        this.scenery.add(this.squirrel, this.owl);
+        this.butterflies = Array.from({ length: BUTTERFLIES }, (_, i) =>
+            new Butterfly(this.addPart, IN_FRONT + 0.4 + i * 0.1, this.animalLight.tint, i, BLOSSOMS, this.viewWidth));
+        this.scenery.add(this.squirrel, this.owl, ...this.butterflies);
     }
 
     /**
@@ -321,11 +335,12 @@ export class Forest extends Object3D {
     shuffleAnimals(others: Performer[]): Performer[] {
         const performers = [...others];
         if (this.visible) {
-            const [squirrel, deer, owl] = this.visits;
+            const [squirrel, deer, owl, ...butterflies] = this.visits;
             performers.push(
                 { visits: squirrel, canCome: () => !this.owl.visible },
                 { visits: deer, canCome: () => true },
-                { visits: owl, canCome: () => !this.squirrel.visible });
+                { visits: owl, canCome: () => !this.squirrel.visible },
+                ...butterflies.map(visits => ({ visits, canCome: () => this.weather.now.rain == 0 })));
         }
         for (let i = performers.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
@@ -340,13 +355,15 @@ export class Forest extends Object3D {
     }
 
     private scheduleVisits(): void {
-        const schedule = (waitSecs: number[], canVisit: () => boolean, animal: Squirrel | Deer | Owl) => new Visits(
+        const schedule = (waitSecs: number[], canVisit: () => boolean, animal: Squirrel | Deer | Owl | Butterfly) => new Visits(
             () => WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(waitSecs[0], waitSecs[1]),
             canVisit, WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, onLeft => animal.visit(onLeft));
         this.visits = [
             schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.rain == 0 && !this.owl.visible, this.squirrel),
             schedule(DEER_WAIT_SECS, () => true, this.deer),
-            schedule(OWL_WAIT_SECS, () => this.light.moon > 0.9 && !this.squirrel.visible, this.owl)
+            schedule(OWL_WAIT_SECS, () => this.light.moon > 0.9 && !this.squirrel.visible, this.owl),
+            ...this.butterflies.map(butterfly => schedule(
+                BUTTERFLY_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.clouds == 0, butterfly))
         ];
     }
 

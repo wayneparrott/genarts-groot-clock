@@ -1,6 +1,6 @@
 import { Color, DoubleSide, Group, Mesh, ShaderMaterial, Texture } from "./three-component";
-import { Area, branchTop } from "./forest-art";
-import { Part, paintDeer, paintOwl, paintSquirrel } from "./forest-animals-art";
+import { Area, Point, branchTop } from "./forest-art";
+import { Part, paintButterfly, paintDeer, paintOwl, paintSquirrel } from "./forest-animals-art";
 import { MathUtils } from "./util";
 import { gsap } from "gsap";
 
@@ -34,8 +34,14 @@ abstract class ForestAnimal extends Group {
     visit(onLeft: () => void): void {
         this.onLeft = onLeft;
         this.visible = true;
+        this.replan(timeline => this.plan(timeline));
+    }
+
+    /** Do something else for the rest of the visit. */
+    protected replan(plan: (timeline: gsap.core.Timeline) => void): void {
+        this.timeline?.kill();
         this.timeline = gsap.timeline({ onComplete: () => this.leave() });
-        this.plan(this.timeline);
+        plan(this.timeline);
     }
 
     /** End a visit at once. */
@@ -358,5 +364,97 @@ export class Owl extends ForestAnimal {
         this.untilBlink -= seconds;
         this.lids.visible = this.untilBlink < 0.16;
         if (this.untilBlink < 0) this.untilBlink = random(1.5, 6);
+    }
+}
+
+/** A butterfly that flutters from flower to flower. */
+export class Butterfly extends ForestAnimal {
+
+    private pose = { x: 0, y: 0, resting: 0, bob: 1 };
+    private age = 0;
+    private flaps = 0;
+    private heading = 0;
+    private lastX = 0;
+    private leaving = false;
+    private wings: Mesh[];
+
+    /**
+     * @param kind - its colors, see paintButterfly()
+     * @param blossoms - where it can sit down
+     */
+    constructor(addPicture: AddPicture, renderOrder: number, light: Light, kind: number, private blossoms: Point[],
+        private viewWidth: () => number) {
+        super(addPicture, renderOrder);
+        const parts = paintButterfly(kind);
+        this.wings = [-1, 1].map(() => this.addPart(parts.wing, light, 0, 0));
+        this.addPart(parts.body, light, 0, 0);
+    }
+
+    /** Fly off, as when it starts to rain. */
+    flee(): void {
+        if (this.leaving) return;
+        this.replan(timeline => this.flyAway(timeline));
+    }
+
+    protected plan(timeline: gsap.core.Timeline): void {
+        const { pose } = this;
+        this.leaving = false;
+        const width = this.viewWidth();
+        const side = Math.random() < 0.5 ? -1 : 1;
+        Object.assign(pose, { x: side * (Math.min(40, width) + 2), y: random(-14, -4), resting: 0, bob: 1 });
+        this.lastX = pose.x;
+        this.fadeTo(timeline, 1, 0.3);
+
+        // flowers in view, or in a narrow view just the air around the clock
+        const inView = this.blossoms.filter(([x]) => Math.abs(x) < width - 1);
+        for (let i = Math.round(random(3, 6)); i > 0; i--) {
+            const lands = inView.length > 0 && Math.random() < 0.75;
+            const [x, y] = lands ? inView[Math.floor(Math.random() * inView.length)] :
+                [random(-0.8, 0.8) * Math.min(26, width), random(-17, -12)];
+            this.flyTo(timeline, x, y + (lands ? 0.25 : 0));
+            if (lands) {
+                timeline.to(pose, { resting: 1, bob: 0, duration: 0.35 }, '>-0.35')
+                    .to(pose, { resting: 0, bob: 1, duration: 0.3 }, `>${random(2.5, 7)}`);
+            }
+        }
+        this.flyAway(timeline);
+    }
+
+    /** It never takes the straight way. */
+    private flyTo(timeline: gsap.core.Timeline, x: number, y: number): void {
+        const from = timeline.data ?? [this.pose.x, this.pose.y];
+        timeline.data = [x, y];
+        const duration = Math.max(1.2, Math.hypot(x - from[0], y - from[1]) / random(4.5, 6.5));
+        const over = Math.max(from[1], y) + random(1, 3.5);
+        timeline.to(this.pose, { x, duration, ease: 'sine.inOut' })
+            .to(this.pose, { y: over, duration: duration / 2, ease: 'sine.out' }, '<')
+            .to(this.pose, { y, duration: duration / 2, ease: 'sine.in' }, '>');
+    }
+
+    private flyAway(timeline: gsap.core.Timeline): void {
+        timeline.call(() => { this.leaving = true; });
+        timeline.to(this.pose, { resting: 0, bob: 1, duration: 0.2 });
+        const [x] = timeline.data ?? [this.pose.x];
+        this.flyTo(timeline, (x < 0 ? -1 : 1) * (Math.min(40, this.viewWidth()) + 3), random(-8, 2));
+        this.fadeTo(timeline, 0, 0.4, '>-0.4');
+    }
+
+    protected movePose(seconds: number): void {
+        const { x, y, resting, bob } = this.pose;
+        this.age += seconds;
+        // it beats its wings in flight, and opens and closes them slowly on a flower
+        this.flaps += seconds * (resting > 0.5 ? 2.2 : 24);
+        const open = 0.5 + 0.5 * Math.sin(this.flaps);
+        this.wings.forEach((wing, i) => wing.scale.x = (i ? 1 : -1) * (0.18 + 0.82 * open));
+
+        const speed = seconds > 0 ? (x - this.lastX) / seconds : 0;
+        this.lastX = x;
+        const heading = resting > 0.5 ? 0.35 : -Math.max(-1.1, Math.min(1.1, speed * 0.2));
+        this.heading += (heading - this.heading) * Math.min(1, seconds * 5);
+        this.rotation.z = this.heading + bob * 0.18 * Math.sin(this.age * 5.3);
+        this.position.set(
+            x + bob * 0.35 * Math.sin(this.age * 3.1),
+            y + bob * (0.4 * Math.sin(this.age * 4.7) + 0.16 * Math.sin(this.flaps)), 0);
+        this.scale.set(0.78, 0.78 * (1 - 0.3 * resting), 1); // on a flower it is seen from the side a little
     }
 }
