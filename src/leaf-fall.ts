@@ -25,6 +25,7 @@ const PILE_HALF_DEPTH = 2;
 const STRAY_CHANCE = 0.06;                // leafs that land anywhere on the ground, not on the pile
 const LEAF_THICKNESS = 0.22;              // how much a leaf raises a 1 x 1 cell of the pile
 const MAX_STEP = 0.8;                     // a leaf slides down to the next cell if it is this much lower
+const LIT_HEIGHT = [-14, -9];             // a leaf below the first is lit by the scene, one above the second is not
 const AUTUMN_SECS = [20, 400];            // when a landed leaf starts to turn brown, and when it is done
 
 // gusts. A tall pile sets off a windy spell: several small gusts that wear it down bit by bit
@@ -70,6 +71,7 @@ const VERTEX_SHADER = `
     attribute float opacity;
     attribute float landedAt;
     uniform float now;
+    uniform vec3 tint;
     varying vec2 vUv;
     varying vec3 vColor;
     varying float vAutumn;
@@ -84,7 +86,10 @@ const VERTEX_SHADER = `
         float up = abs(normalize(mat3(instanceMatrix) * vec3(0.0, 0.0, 1.0)).y);
         float shade = mix(1.0, 0.45 + 0.6 * up, smoothstep(0.0, 1.0, lying));
         vColor = mix(leafColor, autumnColor, vAutumn) * shade;
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vec4 place = instanceMatrix * vec4(position, 1.0);
+        // the leafs on the clock keep their colors in any light, so a falling leaf takes on the light on its way
+        vColor *= mix(tint, vec3(1.0), smoothstep(${LIT_HEIGHT[0].toFixed(1)}, ${LIT_HEIGHT[1].toFixed(1)}, place.y));
+        gl_Position = projectionMatrix * modelViewMatrix * place;
     }`;
 
 const FRAGMENT_SHADER = `
@@ -200,10 +205,11 @@ export class LeafFall {
      * @param groundY - height of the ground
      * @param sourceRadius - outer radius of the ring the leafs fall from
      * @param camera - a falling leaf starts out facing it, as the sprite it replaces does
+     * @param tint - the light of the scene, which falls on the pile
      * @param pace - 1 for the real pace. Higher sheds, regrows and browns leafs that much faster
      */
     constructor(map: Texture, private groundY: number, private sourceRadius: number,
-        private camera: Camera, private pace = 1) {
+        private camera: Camera, tint: { value: Color }, private pace = 1) {
 
         const geometry = new PlaneGeometry(1, 1);
         for (const attribute of [this.leafColor, this.autumnColor, this.opacity, this.landedAt]) {
@@ -215,7 +221,7 @@ export class LeafFall {
         geometry.setAttribute('landedAt', this.landedAt);
 
         const material = new ShaderMaterial({
-            uniforms: { map: { value: map }, now: { value: 0 } },
+            uniforms: { map: { value: map }, now: { value: 0 }, tint },
             vertexShader: VERTEX_SHADER,
             fragmentShader: FRAGMENT_SHADER,
             transparent: true,

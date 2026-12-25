@@ -239,6 +239,47 @@ export class WoodSound {
         if (this.background) this.singBird(this.background.far.input, this.context.currentTime + 0.02, 0.07);
     }
 
+    /** A squirrel that scolds. Only heard along with a background. */
+    chatter(): void {
+        if (!this.background) return;
+        const { input } = this.background.air;
+        const calls = Math.round(randomIn([6, 9]));
+        let t = this.context.currentTime + 0.02;
+        for (let i = 0; i < calls; i++) {
+            const loud = randomIn([0.6, 1]) * (1 - i / calls / 2);
+            this.playNoise(this.filter('bandpass', randomIn([2400, 3000]), 2.5, input), this.pink, t, 0.004, 0.05, 0.2 * loud);
+            const bark = this.createTone(t, t + 0.08);
+            bark.type = 'triangle';
+            bark.frequency.setValueAtTime(1500, t);
+            bark.frequency.exponentialRampToValueAtTime(800, t + 0.06);
+            bark.connect(this.createFade(input, t, 0.004, 0.055, 0.03 * loud));
+            t += randomIn([0.1, 0.16]);
+        }
+    }
+
+    /** An owl that hoots: hoo, hoo-hoo. Only heard along with a background. */
+    hoot(): void {
+        if (!this.background) return;
+        const { input } = this.background.far;
+        const start = this.context.currentTime + 0.05;
+        const pitch = randomIn([330, 370]);
+        for (const [at, seconds] of [[0, 0.5], [0.85, 0.22], [1.25, 0.6]]) {
+            const t = start + at;
+            const end = t + seconds;
+            const level = this.gain(0, input);
+            level.gain.setValueAtTime(0, t);
+            level.gain.linearRampToValueAtTime(0.09, t + seconds * 0.35);
+            level.gain.linearRampToValueAtTime(0, end);
+            for (const [ratio, share] of [[1, 1], [2, 0.08]]) {
+                const tone = this.createTone(t, end);
+                tone.frequency.setValueAtTime(pitch * ratio * 0.94, t);
+                tone.frequency.linearRampToValueAtTime(pitch * ratio, t + seconds * 0.3);
+                tone.frequency.linearRampToValueAtTime(pitch * ratio * 0.9, end);
+                tone.connect(this.gain(share, level));
+            }
+        }
+    }
+
     /** The wings of a small bird. Only heard along with a background. */
     flutter(): void {
         if (!this.background) return;

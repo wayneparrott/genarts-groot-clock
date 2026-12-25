@@ -84,6 +84,16 @@ export class ClockSound {
         if (this.isPlaying()) this.wood.sing();
     }
 
+    /** Scold like a squirrel, if the sound is on. */
+    chatter(): void {
+        if (this.isPlaying()) this.wood.chatter();
+    }
+
+    /** Hoot like an owl, if the sound is on. */
+    hoot(): void {
+        if (this.isPlaying()) this.wood.hoot();
+    }
+
     /** Beat the wings of the bird, as it lands or takes off. */
     flutter(): void {
         if (this.isPlaying()) this.wood.flutter();

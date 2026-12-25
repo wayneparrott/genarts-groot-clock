@@ -26,6 +26,8 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/themes.ts` holds the colors of each theme, and `ThemePainter` gives them to the vines and leaves.
 - `src/theme-picker.ts` switches the theme from the panel and saves the choice.
 - `src/forest.ts` is the forest clearing: flat pictures around the clock that always face the camera, and the ropes the clock hangs from. `src/forest-art.ts` paints the pictures. `src/daylight.ts` has the colors of its light through the day, and estimates sunrise and sunset from the date. `src/moonlight.ts` turns the vines of the clock silver at night.
+- `src/forest-animals.ts` has the squirrel, the deer and the owl of the forest. Each is made of flat pictures, painted in `src/forest-animals-art.ts`, that turn around their joints: a GSAP timeline in `plan()` moves its `pose`, and `movePose()` moves the parts to match. `Forest.scheduleVisits()` sets how often they come, and at what time of day.
+- `src/animal-light.ts` lets the light of the forest fall on the aardvark, the bird and the leaf pile, and turns the pink vines of the aardvark brown there. `Forest.updateLight()` sets it.
 - `src/util.ts` has the wobbly line, circle and gradient helpers.
 - `src/lines.ts`, `src/circles.ts` and `src/crooked-lines-example.ts` are standalone demos.
 - `src/three-component.ts` is the base class with the scene, camera, controls and render loop. It also re-exports three.js, so import three.js classes from it.
@@ -35,7 +37,7 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/three-component.ts` turns off three.js color management so colors render as written. Turning it on changes the look of the vines and leaves.
 - After upgrading three.js or GSAP, compare the clock before and after in a browser, including dragging and zooming, and run `npm audit`.
 - The backgrounds are CSS on `body` in `src/index.html`, seen through the transparent canvas. They stay put when the clock is dragged or zoomed. To add a theme, add its background there, an option in the panel's `backdrop` select and its colors in `THEMES`. Without colors in `THEMES` the clock keeps its own. On a dark background, also add it to the `#sound-button` styles.
-- A new vine or leaf on the clock needs `painter.addVine()` or `painter.addLeaf()` to follow the theme. The bird and the aardvark keep their own colors, so check that both stand out from a new background.
+- A new vine or leaf on the clock needs `painter.addVine()` or `painter.addLeaf()` to follow the theme. The bird and the aardvark keep their own colors, except in the forest, so check that both stand out from a new background.
 - The forest clearing is the one backdrop that is part of the three.js scene. `GrootClock.setBackdrop()` shows it, and it draws its own sky. It hides the ground vines, as it has grass. It stands still when the clock is dragged, apart from the far woods, which pan. It zooms along with the clock, so check it zoomed all the way out, turned to the back and seen from above.
 - The forest pictures are painted as by day, and their shader tints them. A new picture needs `woodsLight` or `nearLight` as its `light`. Add `?hour=21.5` to the address to see the forest at that hour, and check that the hands are easy to read at dawn, noon, sunset, dusk and night. The dial is dark at night, so a new vine on it needs `moonlight.shineOn()`.
 - What is drawn behind the clock has to count as opaque and use `CustomBlending`, as in `Forest.addPicture()`. three.js draws transparent things after the opaque vines, so they would cover the clock.
@@ -43,6 +45,7 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - Hands rotate clockwise with negative angles. They never tween across 12: they tween to just short of a full turn, then reset to 0.
 - Add `?leaf-pace=60` to the address to see an hour of falling leaves in a minute. It speeds up shedding, regrowth and browning, not the motion of each leaf. It slows down during a run of gusts, so their effect shows. Check the pile's shape after several gusts too: it should stay a triangle.
 - Add `?aardvark` to the address to grow the clock quickly and see the aardvark visit again and again, or `?bird` for the bird. `?aardvark&bird` shows both. The bird flies off when the aardvark digs or a gust blows.
+- Add `?wildlife` to the address to see the animals of the forest again and again. Together with `?hour=12` it shows the squirrel and the deer, and with `?hour=23` the owl and the deer.
 - Leaves on the vines are sprites. Fallen leaves are instances in one `InstancedMesh` with its own shader, so a deep pile stays cheap.
 - In a gust the leaves on the clock swing from their stems and falling leaves drift. A new leaf on the clock needs `LeafFall.addVineLeaf()` if it can fall, or else `addWavingLeaf()`, to wave.
 - The page stops drawing while its tab is hidden. `LeafFall.catchUp()` adds the leaves that fell in the meantime.

@@ -8,6 +8,7 @@ import { LeafFall, GROUND_HALF_DEPTH } from "./leaf-fall";
 import { Aardvark } from "./aardvark";
 import { Bird } from "./bird";
 import { Forest } from "./forest";
+import { AnimalLight } from "./animal-light";
 import { Moonlight } from "./moonlight";
 import { Visits } from "./visits";
 import { ClockSound } from "./clock-sound";
@@ -134,6 +135,7 @@ export class GrootClock extends ThreeComponent {
     private bird: Bird;
     private forest: Forest;
     private moonlight = new Moonlight();
+    private animalLight = new AnimalLight();
     private visits = new Array<Visits>();
     private aardvarkVisits?: Visits;
     private aardvarkCalled = false;
@@ -178,6 +180,8 @@ export class GrootClock extends ThreeComponent {
         this.bird.onSing = () => sound.sing();
         this.bird.onFlutter = () => sound.flutter();
         this.aardvark.onClick = (count, seconds) => sound.click(count, seconds);
+        this.forest.onChatter = () => sound.chatter();
+        this.forest.onHoot = () => sound.hoot();
         document.getElementById('call-aardvark').addEventListener('click', () => {
             sound.closePanel(); // it may cover the aardvark
             this.callAardvark();
@@ -300,19 +304,21 @@ export class GrootClock extends ThreeComponent {
 
 
         if (INCLUDE_LEAFS) {
-            this.leafFall = new LeafFall(this.leafMaterial.map, GROUND_Y, LEAF_MAX_RADIUS, this.camera, LEAF_PACE);
+            this.leafFall = new LeafFall(this.leafMaterial.map, GROUND_Y, LEAF_MAX_RADIUS, this.camera, this.animalLight.tint, LEAF_PACE);
             this.scene.add(this.leafFall.mesh);
             this.timeline.call(() => this.leafFall.start(), null, LEAF_FALL_START_SECS);
             this.createGround(material);
             this.scene.add(this.ground);
-            this.forest = new Forest(this.leafMaterial.map, FACE_RADIUS + 0.4, this.camera, this.moonlight,
+            this.forest = new Forest(this.leafMaterial.map, FACE_RADIUS + 0.4, this.camera, this.moonlight, this.animalLight,
                 leaf => this.leafFall.addWavingLeaf(leaf));
             this.scene.add(this.forest);
             this.aardvark = new Aardvark(this.leafMaterial.map, GROUND_Y, this.leafFall, this.camera);
+            this.animalLight.shineOn(this.aardvark, true);
             this.scene.add(this.aardvark);
             this.bird = new Bird(BIRD_PERCH_RADIUS, this.leafFall, this.camera,
                 () => this.secondHand.localToWorld(new Vector3(0, SECOND_HAND_LEN, 0)),
                 () => randomIn(BIRD_PREVIEW ? PREVIEW_PERCH_SECS : BIRD_PERCH_SECS));
+            this.animalLight.shineOn(this.bird, false);
             this.scene.add(this.bird);
             this.timeline.call(() => this.scheduleVisits(), null, LEAF_FALL_START_SECS + 0.2);
             if (AARDVARK_PREVIEW || BIRD_PREVIEW) {
