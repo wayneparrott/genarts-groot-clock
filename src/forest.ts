@@ -20,9 +20,10 @@ import { AnimalLight } from "./animal-light";
 import { seasonColor } from "./leaf-seasons";
 import { leafColor, leafTint } from "./themes";
 import { Lightning } from "./lightning";
-import { moonPhaseAt } from "./moon-phase";
+import { moonPhaseAt, moonShareAt } from "./moon-phase";
 import { Moonlight } from "./moonlight";
 import { MathUtils } from "./util";
+import { Preview, isPreviewing, previewFromAddress, previewTime, previewWeather, windOf } from "./preview";
 import { TemperatureUnit, Thermometer } from "./thermometer";
 import { Performer, Visits } from "./visits";
 import { Birdsong } from "./wood-sound";
@@ -59,6 +60,7 @@ const DIAL_GLOW = 0.85;                   // behind the clock by day
 const FIREFLIES = 6;
 const FIREFLY_SIZE = 0.75;                // across the glow. The light itself is a fifth of it, the size of the insect
 const FIREFLY_WAIT_SECS = 45;             // from one to the next
+const FIREFLY_PREVIEW_SECS = 2;
 const FIREFLY_LEAVE_SECS = 5;             // for each of them
 const FIREFLY_DUSK = 0.15;                // how dark it has to be for the first one, see Light
 const FIREFLY_REACH = 45;                 // to each side, in a wide view
@@ -109,18 +111,9 @@ const ROPE_COLORS = ['#6b5a35', '#4f6b35', '#7f8a45', '#8a6a48', '#5d4a2c'];
 const BEHIND = -100;                      // render orders. The clock itself has 0
 const IN_FRONT = 100;
 
-// Add ?hour=21.5 to the page address to see the forest at that hour, whatever the clock says.
-const FIXED_HOUR = new URLSearchParams(location.search).get('hour');
-
-// Add ?month=7 to see it in that month.
-const FIXED_MONTH = Number(new URLSearchParams(location.search).get('month'));
-
 // Add ?wildlife to see the animals of that time of day visit again and again.
 const WILDLIFE_PREVIEW = new URLSearchParams(location.search).has('wildlife');
 const PREVIEW_WAIT_SECS = 4;
-
-// Add ?fireflies to see them on any dry night, whatever the season and the town.
-const FIREFLY_PREVIEW = new URLSearchParams(location.search).has('fireflies');
 
 /**
  * Blending for a picture that is already multiplied by its alpha. What is behind the clock has to be
@@ -174,6 +167,7 @@ export class Forest extends Object3D {
     private light: Light;
     private weather: ForestWeather;
     private weatherPlan: WeatherPlan = 'now and then';
+    private preview = previewFromAddress();
     private snow = new Array<ShaderMaterial>();       // the pictures of the snow that lies
     private frosted = new Array<{ material: ShaderMaterial, share: number }>();
     private snowLight = { value: new Color() };
@@ -242,7 +236,23 @@ export class Forest extends Object3D {
     /** Choose the showers and mist. Call at any time. */
     setWeather(plan: WeatherPlan): void {
         this.weatherPlan = plan;
-        this.weather?.setPlan(plan);
+        this.applyWeather(isPreviewing(this.preview));
+    }
+
+    /** Show other conditions than the real ones. Call at any time. */
+    setPreview(preview: Preview): void {
+        this.preview = preview;
+        this.applyWeather(true);
+    }
+
+    /** What is shown right now, whether it is real or a preview. The wind is in miles per hour, see Preview. */
+    get conditions(): { time: Date, moon: number, wind: number, preview: Preview } {
+        const { preview, weatherPlan } = this;
+        return { time: this.time(), moon: preview.moon ?? moonShareAt(new Date()), wind: windOf(preview, weatherPlan), preview };
+    }
+
+    private applyWeather(isPreview: boolean): void {
+        this.weather?.setPlan(previewWeather(this.preview, this.weatherPlan), isPreview);
     }
 
     /** Tell where the town is, as that sets the season. Without it the clock guesses. Call at any time. */
@@ -349,16 +359,13 @@ export class Forest extends Object3D {
 
     /** The time that sets the light and the season. */
     time(): Date {
-        const time = new Date();
-        if (FIXED_MONTH >= 1 && FIXED_MONTH <= 12) time.setMonth(FIXED_MONTH - 1, 15);
-        if (FIXED_HOUR) time.setHours(0, Number(FIXED_HOUR) * 60, 0);
-        return time;
+        return previewTime(this.preview);
     }
 
     private updateLight(): void {
         const time = this.time();
         const light = this.light = lightAt(time);
-        const phase = moonPhaseAt(time, this.latitude);
+        const phase = moonPhaseAt(new Date(), this.latitude, this.preview.moon); // tonight's, also in a preview of another season
         // a half moon gives much less than half the light of a full one
         const byMoon = ([atNew, atFull]: number[]) => ThreeMath.lerp(1, ThreeMath.lerp(atNew, atFull, phase.lit ** 1.5), light.moon);
         const { clouds, rain, snow } = this.weather.now;
@@ -483,7 +490,7 @@ export class Forest extends Object3D {
         this.createBranchAnimals(order++);
         addMist(IN_FRONT + 2, -25, -13, 0.8, 0.75);
         this.weather.addRain(rainOrder, IN_FRONT + 3);
-        this.weather.setPlan(this.weatherPlan);
+        this.applyWeather(isPreviewing(this.preview));
         this.scheduleVisits();
         this.createRopes();
         this.createFireflies();
@@ -757,9 +764,9 @@ export class Forest extends Object3D {
 
     /** Fireflies come out one after the other, once the town is known to have the season and the weather for them. */
     private updateFireflies(seconds: number): void {
-        const isOut = this.light.fireflies > FIREFLY_DUSK && (FIREFLY_PREVIEW ||
+        const isOut = this.light.fireflies > FIREFLY_DUSK && (this.preview.fireflies ||
             this.fireflyWeather && this.latitude !== undefined && isFireflySeason(this.time(), this.latitude));
-        const change = isOut ? seconds / (FIREFLY_PREVIEW ? PREVIEW_WAIT_SECS : FIREFLY_WAIT_SECS) : -seconds / FIREFLY_LEAVE_SECS;
+        const change = isOut ? seconds / (this.preview.fireflies ? FIREFLY_PREVIEW_SECS : FIREFLY_WAIT_SECS) : -seconds / FIREFLY_LEAVE_SECS;
         this.firefliesOut = ThreeMath.clamp(this.firefliesOut + change, 0, FIREFLIES);
         const { uniforms } = this.fireflies;
         uniforms.arrived.value = this.firefliesOut;

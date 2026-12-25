@@ -23,7 +23,7 @@ type Scene = {
 const temperature = parseFloat(new URLSearchParams(location.search).get('temperature'));
 const FIXED_TEMPERATURE = Number.isFinite(temperature) ? temperature : null;
 
-/** The two tabs of the panel, and the settings of the forest in the first one. */
+/** The tabs of the panel, and the settings of the forest in the first one. */
 export class ScenePanel {
 
     private settings: Settings = {
@@ -79,7 +79,7 @@ export class ScenePanel {
             tab.addEventListener('click', () => select(tab));
             tab.addEventListener('keydown', event => {
                 if (event.key != 'ArrowLeft' && event.key != 'ArrowRight') return;
-                const next = tabs[(i + 1) % tabs.length]; // there are only two
+                const next = tabs[(i + (event.key == 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
                 select(next);
                 next.focus();
             });

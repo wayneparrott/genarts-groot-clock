@@ -4,7 +4,6 @@ import {
 } from "./three-component";
 import { Area, BRANCH_SHAPE, GROUND_TOP, branchUnderside, paintMistBank } from "./forest-art";
 import { Wind, Breeze } from "./breeze";
-import { windAcross } from "./local-weather";
 import { MathUtils } from "./util";
 import { Visits } from "./visits";
 import { gsap } from "gsap";
@@ -19,6 +18,7 @@ const THIN_MIST = 0.16;                   // on a clear day
 const HIDING = { rain: 0.15, snow: 0.15, mist: 0.35, snowCover: 0.2 };
 const CLEARING_SECS = 8;                  // when the weather is switched off
 const CHANGE_SECS = 30;                   // when the weather of a town changes
+const QUICKLY = 0.1;                      // the share of all these times that a preview takes
 const DRYING_SECS = 100;                  // it drips for this long after a shower
 const SNOWING_SECS = 4 * 60;              // until the snow lies deep, if none lay before
 const SETTLING_SECS = 20;                 // for snow that lies in the town already
@@ -43,28 +43,6 @@ const MAX_TIME = 3000;                    // starting over keeps it small enough
 
 // Add ?weather to the page address to see showers and mist soon and again and again.
 const WEATHER_PREVIEW = new URLSearchParams(location.search).has('weather');
-
-// Add ?snow to see it snow, on deep snow.
-const SNOW_PREVIEW = new URLSearchParams(location.search).has('snow');
-
-// Add ?storm to see a thunderstorm.
-const STORM_PREVIEW = new URLSearchParams(location.search).has('storm');
-
-// Add ?wind=25 to see a wind of 25 miles per hour, or ?wind=-25 for one to the left.
-const FIXED_WIND = Number(new URLSearchParams(location.search).get('wind')) || (STORM_PREVIEW ? 25 : 0);
-const METERS_PER_SEC = 0.447;             // in a mile per hour
-
-/** The weather to preview, if any. */
-function previewPlan(): SteadyWeather | undefined {
-    if (!SNOW_PREVIEW && !STORM_PREVIEW && !FIXED_WIND) return undefined;
-    const speed = Math.abs(FIXED_WIND) * METERS_PER_SEC;
-    return {
-        ...SNOW_PREVIEW ? { rain: 0, snow: 0.8, mist: 0.5, snowCover: 1 } :
-            STORM_PREVIEW ? { rain: 0.85, snow: 0, mist: 0.6, snowCover: 0 } : { rain: 0, snow: 0, mist: 0, snowCover: 0 },
-        thunder: STORM_PREVIEW ? 1 : 0,
-        ...windAcross(speed, speed * 1.6, FIXED_WIND < 0 ? 90 : 270)
-    };
-}
 
 /**
  * Showers and mist that come now and then, or none, or the steady weather of a town.
@@ -98,6 +76,7 @@ export class ForestWeather {
     snowCover = 0;
 
     private plan: WeatherPlan = 'now and then';
+    private pace = 1;                     // the share of its usual time that a change takes
     private wetness = 0;
     private timeline?: gsap.core.Timeline;
     private showers: Visits;
@@ -124,7 +103,6 @@ export class ForestWeather {
             () => !this.timeline, 60, onLeft => this.shower(onLeft));
         this.mists = new Visits(() => WEATHER_PREVIEW ? 45 : random(MIST_WAIT_SECS[0], MIST_WAIT_SECS[1]),
             () => !this.timeline, 60, onLeft => this.thicken(onLeft));
-        this.plan = previewPlan() ?? this.plan;
     }
 
     /** A bank of mist. @param strength - how much of it shows when the mist is thick */
@@ -170,25 +148,32 @@ export class ForestWeather {
         return 1 - Math.min(1, Math.max(0, most));
     }
 
-    /** Change the weather. It takes some seconds to clear up, and longer to follow the weather of a town. */
-    setPlan(plan: WeatherPlan): void {
-        if (WEATHER_PREVIEW || previewPlan()) return;
+    /**
+     * Change the weather. It takes some seconds to clear up, and longer to follow the weather of a town.
+     *
+     * @param isPreview - whether someone is trying things out, who wants to see it right away
+     */
+    setPlan(plan: WeatherPlan, isPreview: boolean): void {
+        if (WEATHER_PREVIEW && !isPreview) plan = 'now and then';
         const same = typeof plan == 'object' && typeof this.plan == 'object' ?
             JSON.stringify(plan) == JSON.stringify(this.plan) : plan == this.plan;
         if (same) return;
         this.plan = plan;
+        this.pace = isPreview ? QUICKLY : 1;
         this.follow();
     }
 
     /** Move on from the weather there is now to the start of the plan. */
     private follow(): void {
-        const { now, plan } = this;
+        const { now, plan, pace } = this;
+        const ease = pace < 1 ? 'sine.out' : 'sine.inOut'; // so that it starts to change at once
+        const change = CHANGE_SECS * pace;
         this.timeline?.kill();
         for (const visits of [this.showers, this.mists]) visits.postpone();
         const timeline = this.begin(() => undefined);
         if (typeof plan != 'object') {
             timeline.to(now, {
-                clouds: 0, rain: 0, snow: 0, mist: THIN_MIST, wind: 0, gusts: 0, thunder: 0, duration: CLEARING_SECS, ease: 'sine.inOut'
+                clouds: 0, rain: 0, snow: 0, mist: THIN_MIST, wind: 0, gusts: 0, thunder: 0, duration: CLEARING_SECS * Math.min(1, pace * 3), ease
             });
             return;
         }
@@ -196,9 +181,9 @@ export class ForestWeather {
         const wetter = now.rain + now.snow < rain + snow;
         const mist = Math.max(THIN_MIST, plan.mist);
         // clouds come before the rain, and leave after it
-        timeline.to(now, { rain, snow, duration: CHANGE_SECS, ease: 'sine.inOut' }, wetter ? CHANGE_SECS / 3 : 0)
-            .to(now, { clouds: rain + snow > 0 ? 1 : 0, mist, duration: CHANGE_SECS, ease: 'sine.inOut' }, wetter ? 0 : CHANGE_SECS / 3)
-            .to(now, { wind, gusts, thunder, duration: CHANGE_SECS, ease: 'sine.inOut' }, 0);
+        timeline.to(now, { rain, snow, duration: change, ease }, wetter ? change / 3 : 0)
+            .to(now, { clouds: rain + snow > 0 ? 1 : 0, mist, duration: change, ease }, wetter ? 0 : change / 3)
+            .to(now, { wind, gusts, thunder, duration: change, ease }, 0);
     }
 
     /** Start over, as when the forest shows again. */
@@ -232,11 +217,11 @@ export class ForestWeather {
         this.wetness = rain > this.wetness ? Math.min(rain, this.wetness + seconds / 15) : Math.max(rain, drying);
 
         const lying = typeof this.plan == 'object' ? this.plan.snowCover : 0;
-        if (this.snowCover < lying) this.snowCover = Math.min(lying, this.snowCover + seconds / SETTLING_SECS);
+        if (this.snowCover < lying) this.snowCover = Math.min(lying, this.snowCover + seconds / (SETTLING_SECS * this.pace));
         else if (snow > 0) this.snowCover = Math.min(1, this.snowCover + seconds * snow / SNOWING_SECS);
         else {
             // it goes along with the rest when the weather is switched off
-            const melting = typeof this.plan == 'object' ? MELTING_SECS : CLEARING_SECS;
+            const melting = typeof this.plan == 'object' && this.pace == 1 ? MELTING_SECS : CLEARING_SECS * Math.min(1, this.pace * 3);
             this.snowCover = Math.max(lying, this.snowCover - seconds / melting);
         }
 

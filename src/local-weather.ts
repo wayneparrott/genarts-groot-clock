@@ -49,6 +49,7 @@ const WINDS: [speed: number, name: string][] = [
 ];
 const STILL_AIR = 1.5;                    // in meters per second. Leaves hardly move up to here
 const STORM_WIND = 17;                    // from here on the forest can't look any windier
+export const METERS_PER_SEC = 0.447;             // in a mile per hour
 const DEEP_SNOW = 0.08;                   // in meters. From here on it covers everything
 const NO_SNOW = 0.005;
 const FIREFLY_CELSIUS = 15.5;             // 60 °F. In the cold they hardly flash
@@ -68,6 +69,12 @@ export function windAcross(speed: number, gusts: number, from: number): Wind {
         return side * Math.round(100 * Math.min(1, Math.max(0, share))) / 100;
     };
     return { wind: strength(speed), gusts: strength(Math.max(speed, gusts)) };
+}
+
+/** @returns the speed of a wind across the view in miles per hour, below 0 for one to the left. See windAcross() */
+export function acrossInMph(wind: number): number {
+    const speed = wind ? STILL_AIR + Math.abs(wind) * (STORM_WIND - STILL_AIR) : 0;
+    return Math.sign(wind) * Math.round(speed / METERS_PER_SEC);
 }
 
 async function ask(url: string, query: { [name: string]: string | number }): Promise<any> {
