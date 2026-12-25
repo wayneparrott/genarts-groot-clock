@@ -312,6 +312,10 @@
             color: white;
         }
 
+        #sound-panel #preview-watcher-hidden {
+            margin: 6px 0 10px;
+        }
+
         #sound-panel #preview-end + .note {
             margin: 10px 0 0;
         }
@@ -516,6 +520,8 @@
                 <button type="button" value="storm" aria-pressed="false">Storm</button>
                 <button type="button" value="fireflies" aria-pressed="false">Fireflies</button>
             </div>
+            <button id="preview-watcher" type="button" data-shows-in="forest">Call the forest watcher</button>
+            <p id="preview-watcher-hidden" class="note" role="status" hidden>His tree is out of view. Zoom out, or widen the window or turn your phone, and call again.</p>
             <button id="preview-end" type="button" disabled>Back to now</button>
             <p class="note" data-shows-in="leaves">The hands keep the real time. Nothing here is saved.</p>
         </div>

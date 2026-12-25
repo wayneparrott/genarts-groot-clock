@@ -24,6 +24,9 @@ export const BRANCH: Point[] = [
     [31.9, 8], [26.7, 13.6], [17.5, 16.6], [7.4, 17.8], [-2.8, 17.6], [-12, 18.8], [-19.4, 17.5], [-25.3, 18.6]
 ];
 
+/** Where the head of the forest watcher is when he looks at the viewer: in the fork, where the branch leaves the trunk. */
+export const WATCHER_PLACE: Point = [28.5, 16.1];
+
 const BRANCH_JOINT = 29;                  // the branch moves in the wind to the left of here
 const BRANCH_REACH = 54;
 
@@ -345,7 +348,8 @@ export function paintTree(): CanvasTexture {
     context.lineTo(TREE_AREA.right, TREE_AREA.top);
     context.clip();
     // thin twigs among the leaves, which show when these are gone
-    for (let x = -23; x < 26; x += random(2, 3.6)) {
+    // but none in front of the forest watcher's face
+    for (let x = -23; x < 24; x += random(2, 3.6)) {
         paintTwigs(context, x, branchTop(x).y - 0.2, Math.PI / 2 + random(-0.8, 0.8), random(4, 7.5), 0.42, BARK, 2);
     }
     // and long ones past the tip of the branch, or the leaves there would float in the air
@@ -392,7 +396,9 @@ export function paintFoliage(): LeafyPicture {
         [-34, 22, 7.8, 5], [-24.9, 20, 8.8, 3.2], [-14.7, 21.2, 6.9, 2.3], [-7.4, 22.1, 5.5, 1.9],
         [9.7, 22.6, 6.9, 2.2], [20.3, 20.3, 7.8, 3], [31.3, 20.7, 8.8, 4.1], [-21.2, 14.5, 3.2, 1.3], [18, 10.4, 3, 1.2]
     ]) {
-        leaves.push(...growLeaves(x, y, radiusX, radiusY, LEAF_COLORS, Math.random()));
+        leaves.push(...growLeaves(x, y, radiusX, radiusY, LEAF_COLORS, Math.random())
+            // none hang in front of the forest watcher's face
+            .filter(leaf => Math.hypot(leaf.x - WATCHER_PLACE[0], leaf.y - WATCHER_PLACE[1]) > 2));
     }
     for (const [x, y] of [[-23, 17.7], [-20, 14.4], [-17, 17.7], [-11, 18], [13.4, 16.6], [18, 10.7], [22.6, 14.3], [28.6, 11.4]]) {
         const trail = growTrail(x, y, random(3.7, 8.5));
