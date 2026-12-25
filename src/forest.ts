@@ -28,7 +28,7 @@ import { gsap } from "gsap";
 const FADE_SECS = 2.5;
 const REACH = 320;                        // to each side, enough for a wide view zoomed all the way out
 const DEEP = 600;                         // the ground goes down this far, enough when zoomed all the way out too
-export const START_DISTANCE = 36;         // of the camera
+export const START_DISTANCE = 52;         // of the camera
 const PAINTED_FROM = 30;                  // the pictures are painted as seen from this distance
 
 const WOODS_DEPTHS = [26, 17, 9, 4];      // behind the clock, for each of WOODS
