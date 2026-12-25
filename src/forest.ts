@@ -8,7 +8,7 @@ import {
     paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
-import { BLOSSOMS, FLOWERS_AREA, MUSHROOMS_AREA, paintFlowers, paintMushroomGlow, paintMushrooms } from "./forest-flowers-art";
+import { BLOSSOMS, FLOWERS_AREA, paintFlowers } from "./forest-flowers-art";
 import { ForestWeather } from "./forest-weather";
 import { Light, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
@@ -121,7 +121,6 @@ export class Forest extends Object3D {
     private deer: Deer;
     private owl: Owl;
     private butterflies = new Array<Butterfly>();
-    private mushroomGlow: ShaderMaterial;
     private visits = new Array<Visits>();
 
     /** Called when the squirrel scolds, and when the owl hoots. */
@@ -236,7 +235,6 @@ export class Forest extends Object3D {
         this.sky.uniforms.skyMiddle.value.copy(light.skyMiddle).multiply(gloom);
         this.sky.uniforms.skyLow.value.copy(light.skyLow).multiply(gloom);
         this.sky.uniforms.stars.value = light.stars * clear;
-        this.mushroomGlow.uniforms.strength.value = light.moon;
         this.fireflies.uniforms.glow.value = light.fireflies * Math.max(0, 1 - 2 * rain);
         (this.ropeLines.material as LineBasicMaterial).color.copy(this.nearLight.value);
         for (const { material, glow } of this.beams) material.uniforms.strength.value = glow.value * light.beamStrength * (1 - 0.9 * clouds);
@@ -289,12 +287,10 @@ export class Forest extends Object3D {
             this.addPicture(paintTree(), TREE_AREA, order++),
             foliage[0] = this.addPicture(paintFoliage(), TREE_AREA, order++),
             foliage[1] = this.addPicture(paintFerns(), FERNS_AREA, IN_FRONT),
-            foliage[2] = this.addPicture(paintFlowers(), FLOWERS_AREA, IN_FRONT + 0.1),
-            this.addPicture(paintMushrooms(), MUSHROOMS_AREA, IN_FRONT + 0.2)
+            foliage[2] = this.addPicture(paintFlowers(), FLOWERS_AREA, IN_FRONT + 0.1)
         ];
         for (const { material } of nearby) material.uniforms.light = this.nearLight;
         this.swaying.push(...foliage.map(({ material }) => material));
-        this.mushroomGlow = this.addPicture(paintMushroomGlow(), MUSHROOMS_AREA, IN_FRONT + 0.3).material;
         this.createBranchAnimals(order++);
         addMist(IN_FRONT + 2, -25, -13, 0.8, 0.75);
         this.weather.addRain(rainOrder, IN_FRONT + 3);

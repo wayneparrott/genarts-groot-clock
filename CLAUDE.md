@@ -26,7 +26,7 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/themes.ts` holds the colors of each theme, and `ThemePainter` gives them to the vines and leaves.
 - `src/theme-picker.ts` switches the theme from the panel and saves the choice.
 - `src/forest.ts` is the forest clearing: flat pictures around the clock that always face the camera, and the ropes the clock hangs from. `src/forest-art.ts` paints the pictures. `src/daylight.ts` has the colors of its light through the day, and estimates sunrise and sunset from the date. `src/moonlight.ts` turns the vines of the clock silver at night.
-- `src/forest-flowers-art.ts` paints the wildflowers and mushrooms of the forest. `BLOSSOMS` tells the butterflies where they can sit down.
+- `src/forest-flowers-art.ts` paints the wildflowers of the forest. `BLOSSOMS` tells the butterflies where they can sit down.
 - `src/forest-animals.ts` has the squirrel, the deer, the owl and the butterflies of the forest. Each is made of flat pictures, painted in `src/forest-animals-art.ts`, that turn around their joints: a GSAP timeline in `plan()` moves its `pose`, and `movePose()` moves the parts to match. `Forest.scheduleVisits()` sets how often they come, and at what time of day.
 - `src/forest-weather.ts` is the weather of the forest: mist that thickens now and then, showers, and drips from the branch and the clock after them. Timelines move `now`, which `Forest.updateLight()` also uses to darken the scene. The shaders place each drop from the time, so nothing is moved per frame.
 - `src/animal-light.ts` lets the light of the forest fall on the aardvark, the bird and the leaf pile, and turns the pink vines of the aardvark brown there. `Forest.updateLight()` sets it.
