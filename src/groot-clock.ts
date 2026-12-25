@@ -184,6 +184,7 @@ export class GrootClock extends ThreeComponent {
         this.aardvark.onClick = (count, seconds) => sound.click(count, seconds);
         this.forest.onChatter = () => sound.chatter();
         this.forest.onHoot = () => sound.hoot();
+        this.forest.onRain = rain => sound.setRain(rain);
         document.getElementById('call-animals').addEventListener('click', () => {
             sound.closePanel(); // it may cover the animals
             this.callAnimals();

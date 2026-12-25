@@ -36,7 +36,10 @@ type WindLayer = { source: AudioBufferSourceNode, sound: AudioNode, level: GainN
 /** Something that plays again and again. It returns the seconds until its next turn. */
 type Stream = { at: number, play: (t: number) => number };
 
-type Background = { air: Space, far: Space, layers: WindLayer[], streams: Stream[] };
+/** Rain is there all the time, but silent on a dry day. */
+type Rain = { sources: AudioBufferSourceNode[], levels: GainNode[] };
+
+type Background = { air: Space, far: Space, layers: WindLayer[], streams: Stream[], rain: Rain };
 
 export type Chime = { space: Space, start: number, end: number };
 
@@ -61,6 +64,7 @@ export class WoodSound {
     readonly chimeVolume: GainNode;
 
     private background?: Background;
+    private rain = 0;
     private chimes = new Array<Chime>();
     private pink: AudioBuffer;
     private leafs: AudioBuffer;
@@ -90,7 +94,7 @@ export class WoodSound {
         this.background = {
             air: this.createSpace(this.backgroundVolume, 1, 0),
             far: this.createSpace(this.backgroundVolume, 0.35, 0.9),
-            layers: [], streams: []
+            layers: [], streams: [], rain: { sources: [], levels: [] }
         };
         for (const { fader } of [this.background.air, this.background.far]) {
             fader.gain.setValueAtTime(0, t);
@@ -99,15 +103,18 @@ export class WoodSound {
         if (name == 'kalimba') this.startKalimba(t);
         else if (name == 'flute') this.startFlute(t);
         else this.startWoods(t);
+        this.startRain(t);
     }
 
     stopBackground(): void {
         if (!this.background) return;
-        const { air, far, layers } = this.background;
+        const { air, far, layers, rain } = this.background;
         this.background = undefined;
         this.close(air, FADE_OUT_SECS);
         this.close(far, FADE_OUT_SECS);
-        for (const { source } of layers) source.stop(this.context.currentTime + FADE_OUT_SECS + 0.1);
+        for (const source of [...layers.map(layer => layer.source), ...rain.sources]) {
+            source.stop(this.context.currentTime + FADE_OUT_SECS + 0.1);
+        }
     }
 
     /** Plan the background up to some seconds from now. */
@@ -206,6 +213,41 @@ export class WoodSound {
                 level.gain.linearRampToValueAtTime(loud * wind ** power, at + seconds);
             }
             return seconds;
+        });
+    }
+
+    /** Let it rain, from 0 for not at all to 1. Only heard along with a background. */
+    setRain(rain: number): void {
+        if (Math.abs(rain - this.rain) < 0.01 && rain != 0 || rain == this.rain) return;
+        this.rain = rain;
+        for (const { gain } of this.background?.rain.levels ?? []) gain.setTargetAtTime(rain, this.context.currentTime, 0.3);
+    }
+
+    private startRain(t: number): void {
+        const { air, far, rain } = this.background;
+        const [near, distant] = [air, far].map(space => {
+            const level = this.gain(this.rain, space.input);
+            rain.levels.push(level);
+            return level;
+        });
+        const addNoise = (buffer: AudioBuffer, loud: number, type: BiquadFilterType, frequency: number) => {
+            const source = this.context.createBufferSource();
+            source.buffer = buffer;
+            source.loop = true;
+            source.connect(this.filter(type, frequency, 0.4, this.gain(loud, near)));
+            source.start(t, random() * buffer.duration);
+            rain.sources.push(source);
+        };
+        addNoise(this.pink, 0.09, 'bandpass', 2600);
+        addNoise(this.leafs, 0.16, 'highpass', 2400); // drops on leafs
+        // drops that fall from the branch
+        this.repeat(t + 1, at => {
+            const pitch = randomIn([700, 1500]);
+            const drip = this.createTone(at, at + 0.12);
+            drip.frequency.setValueAtTime(pitch, at);
+            drip.frequency.exponentialRampToValueAtTime(pitch * 1.7, at + 0.06);
+            drip.connect(this.createFade(distant, at, 0.003, 0.08, randomIn([0.015, 0.05])));
+            return randomIn([0.25, 1.3]);
         });
     }
 

@@ -8,6 +8,7 @@ import {
     paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods
 } from "./forest-art";
 import { Deer, Owl, Squirrel } from "./forest-animals";
+import { ForestWeather } from "./forest-weather";
 import { Light, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
 import { Moonlight } from "./moonlight";
@@ -47,6 +48,7 @@ const OWL_WAIT_SECS = [5 * 60, 12 * 60];  // at night
 const ANIMAL_RETRY_SECS = 60;             // when it is not the right time of day
 const ANIMAL_MOONLIGHT = new Color(0.75, 0.85, 1);
 const WHITE = new Color(0xffffff);
+const RAIN_GLOOM = new Color(0.74, 0.81, 0.86); // tints the scene when it rains
 const DEER_ROW = 3;                       // of WOODS. It walks behind these trees
 
 const ROPE_GROW_SECS = 5;
@@ -111,6 +113,7 @@ export class Forest extends Object3D {
     private wind = 0;
 
     private light: Light;
+    private weather: ForestWeather;
     private squirrel: Squirrel;
     private deer: Deer;
     private owl: Owl;
@@ -119,6 +122,9 @@ export class Forest extends Object3D {
     /** Called when the squirrel scolds, and when the owl hoots. */
     onChatter?: () => void;
     onHoot?: () => void;
+
+    /** Called in each frame, with how much it rains, from 0 to 1. */
+    onRain?: (rain: number) => void;
 
     private ropes = new Array<Rope>();
     private ropeLines: LineSegments;
@@ -152,6 +158,8 @@ export class Forest extends Object3D {
         this.moonlight.set(0);
         this.animalLight.reset();
         for (const animal of [this.squirrel, this.deer, this.owl]) animal?.leave();
+        this.weather?.clear();
+        this.onRain?.(0);
         this.visible = false;
     }
 
@@ -180,6 +188,9 @@ export class Forest extends Object3D {
         const turn = level > 1e-4 ? Math.atan2(-view.x, -view.z) / (2 * Math.PI) : 0;
         for (const { material, turns } of this.woods) material.uniforms.shift.value = -turn * turns;
         this.updateAnimals(seconds);
+        this.weather.update(seconds, this.wind, this.light.moon, this.camera.position.length() / START_DISTANCE,
+            Math.abs(Math.cos(2 * Math.PI * turn)));
+        this.onRain?.(this.weather.now.rain);
         this.scenery.updateMatrixWorld();
         this.updateRopes();
     }
@@ -199,24 +210,27 @@ export class Forest extends Object3D {
 
     private updateLight(): void {
         const light = this.light = lightAt(this.time());
-        this.woodsLight.value.copy(light.woods);
-        this.nearLight.value.copy(light.near);
+        const { clouds, rain } = this.weather.now;
+        const clear = 1 - clouds;
+        const gloom = WHITE.clone().lerp(RAIN_GLOOM, clouds);
+        this.woodsLight.value.copy(light.woods).multiply(gloom);
+        this.nearLight.value.copy(light.near).multiply(gloom);
         this.beamLight.value.copy(light.beams);
         // the moon shines on the animals, or they would be hard to see
-        this.animalLight.tint.value.copy(light.near).lerp(ANIMAL_MOONLIGHT, 0.45 * light.moon)
+        this.animalLight.tint.value.copy(this.nearLight.value).lerp(ANIMAL_MOONLIGHT, 0.45 * light.moon)
             .lerp(WHITE, 0.25 * (1 - light.moon)) // so that the aardvark stands out from the pile at sunset
             .lerp(WHITE, 1 - this.fade.value);
         this.animalLight.earth.value = this.fade.value;
-        this.moon.material.uniforms.strength.value = light.moon;
+        this.moon.material.uniforms.strength.value = light.moon * (1 - 0.65 * clouds);
         this.dialGlow.uniforms.strength.value = DIAL_GLOW * (1 - light.silver);
         this.moonlight.set(light.silver * this.fade.value);
-        this.sky.uniforms.skyTop.value.copy(light.skyTop);
-        this.sky.uniforms.skyMiddle.value.copy(light.skyMiddle);
-        this.sky.uniforms.skyLow.value.copy(light.skyLow);
-        this.sky.uniforms.stars.value = light.stars;
-        this.fireflies.uniforms.glow.value = light.fireflies;
-        (this.ropeLines.material as LineBasicMaterial).color.copy(light.near);
-        for (const { material, glow } of this.beams) material.uniforms.strength.value = glow.value * light.beamStrength;
+        this.sky.uniforms.skyTop.value.copy(light.skyTop).multiply(gloom);
+        this.sky.uniforms.skyMiddle.value.copy(light.skyMiddle).multiply(gloom);
+        this.sky.uniforms.skyLow.value.copy(light.skyLow).multiply(gloom);
+        this.sky.uniforms.stars.value = light.stars * clear;
+        this.fireflies.uniforms.glow.value = light.fireflies * Math.max(0, 1 - 2 * rain);
+        (this.ropeLines.material as LineBasicMaterial).color.copy(this.nearLight.value);
+        for (const { material, glow } of this.beams) material.uniforms.strength.value = glow.value * light.beamStrength * (1 - 0.9 * clouds);
     }
 
     private create(): void {
@@ -224,6 +238,9 @@ export class Forest extends Object3D {
         this.add(this.scenery);
 
         let order = BEHIND;
+        this.weather = new ForestWeather(this.scenery, this.ringRadius, this.fade);
+        const addMist = (renderOrder: number, bottom: number, top: number, drift: number, strength: number) =>
+            this.weather.addMist(this.addPart, this.woodsLight, renderOrder, bottom, top, drift, strength);
         this.createSky(order++);
         WOODS.forEach((row, i) => {
             if (i == MOON_ROW) this.createMoon(order++);
@@ -236,7 +253,9 @@ export class Forest extends Object3D {
             // a full turn moves the woods by whole tiles, so that they end up where they started
             const turns = Math.max(1, Math.round(PAN * WOODS_DEPTHS[i] * 2 * Math.PI / (WOODS_TILE * scale)));
             this.woods.push({ material: mesh.material, turns });
+            if (i > 0) addMist(order++, -21, 3 + 4 * i, 0.35 * (i % 2 ? 1 : -1.4), 0.9);
         });
+        const rainOrder = order++;
 
         const beam = paintBeam();
         for (const [x, width, strength] of BEAMS) {
@@ -265,13 +284,15 @@ export class Forest extends Object3D {
         for (const { material } of nearby) material.uniforms.light = this.nearLight;
         this.swaying.push(...foliage.map(({ material }) => material));
         this.createBranchAnimals(order++);
+        addMist(IN_FRONT + 2, -25, -13, 0.8, 0.75);
+        this.weather.addRain(rainOrder, IN_FRONT + 3);
         this.scheduleVisits();
         this.createRopes();
         this.createFireflies();
     }
 
-    private readonly addAnimalPart = (texture: Texture, area: Area, renderOrder: number) =>
-        this.addPicture(texture, area, renderOrder);
+    private readonly addPart = (texture: Texture, area: Area, renderOrder: number, tile?: number) =>
+        this.addPicture(texture, area, renderOrder, tile);
 
     /** Half the width of the view at the clock, as seen from where the camera starts. */
     private readonly viewWidth = () =>
@@ -280,15 +301,15 @@ export class Forest extends Object3D {
     private createDeer(renderOrder: number): void {
         const row = DEER_ROW - 1;
         const scale = (START_DISTANCE + WOODS_DEPTHS[row]) / START_DISTANCE;
-        this.deer = new Deer(this.addAnimalPart, renderOrder, this.woodsLight, WOODS[row].base - 0.2, scale, this.viewWidth);
+        this.deer = new Deer(this.addPart, renderOrder, this.woodsLight, WOODS[row].base - 0.2, scale, this.viewWidth);
         this.deer.position.z = -WOODS_DEPTHS[row];
         this.scenery.add(this.deer);
     }
 
     private createBranchAnimals(renderOrder: number): void {
-        this.squirrel = new Squirrel(this.addAnimalPart, renderOrder, this.animalLight.tint);
+        this.squirrel = new Squirrel(this.addPart, renderOrder, this.animalLight.tint);
         this.squirrel.onChatter = () => this.onChatter?.();
-        this.owl = new Owl(this.addAnimalPart, renderOrder, this.animalLight.tint, { value: WHITE }, this.viewWidth);
+        this.owl = new Owl(this.addPart, renderOrder, this.animalLight.tint, { value: WHITE }, this.viewWidth);
         this.owl.onHoot = () => this.onHoot?.();
         this.scenery.add(this.squirrel, this.owl);
     }
@@ -323,7 +344,7 @@ export class Forest extends Object3D {
             () => WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(waitSecs[0], waitSecs[1]),
             canVisit, WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, onLeft => animal.visit(onLeft));
         this.visits = [
-            schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && !this.owl.visible, this.squirrel),
+            schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.rain == 0 && !this.owl.visible, this.squirrel),
             schedule(DEER_WAIT_SECS, () => true, this.deer),
             schedule(OWL_WAIT_SECS, () => this.light.moon > 0.9 && !this.squirrel.visible, this.owl)
         ];

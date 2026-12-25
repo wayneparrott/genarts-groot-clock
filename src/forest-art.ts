@@ -450,11 +450,45 @@ export function paintMoon(): CanvasTexture {
 
 /** @returns the height of the upper side of the branch at x, and its slope */
 export function branchTop(x: number): { y: number, slope: number } {
+    const { y, slope, thickness } = branchAt(x);
+    return { y: y + thickness / 2, slope };
+}
+
+/** @returns the height of the lower side of the branch at x */
+export function branchUnderside(x: number): number {
+    const { y, thickness } = branchAt(x);
+    return y - thickness / 2;
+}
+
+function branchAt(x: number): { y: number, slope: number, thickness: number } {
     const path = smooth(BRANCH);
     const next = Math.min(path.length - 1, Math.max(1, path.findIndex(point => point[0] <= x)));
     const [fromX, fromY] = path[next];
     const [toX, toY] = path[next - 1];
     const slope = (toY - fromY) / (toX - fromX);
-    const thickness = branchWidth(next / (path.length - 1)) / 2 * Math.hypot(1, slope);
-    return { y: fromY + (x - fromX) * slope + thickness, slope };
+    const thickness = branchWidth(next / (path.length - 1)) * Math.hypot(1, slope);
+    return { y: fromY + (x - fromX) * slope, slope, thickness };
+}
+
+/** A bank of mist that repeats sideways and fades out at the top and the bottom. */
+export function paintMistBank(): CanvasTexture {
+    const context = createCanvas({ left: 0, right: 1, bottom: 0, top: 1 }, 256);
+    for (let i = 0; i < 46; i++) {
+        const radius = MathUtils.random(0.08, 0.2);
+        const x = Math.random();
+        const y = 0.5 + MathUtils.random(-0.5, 0.5) * (0.9 - 2 * radius);
+        for (const left of [x - 1, x, x + 1]) {
+            context.save();
+            context.translate(left, y);
+            context.scale(1, 0.7);
+            const gradient = context.createRadialGradient(0, 0, 0, 0, 0, radius);
+            gradient.addColorStop(0, 'rgba(240, 244, 236, 0.3)');
+            gradient.addColorStop(0.5, 'rgba(240, 244, 236, 0.13)');
+            gradient.addColorStop(1, 'rgba(240, 244, 236, 0)');
+            context.fillStyle = gradient;
+            context.fillRect(-radius, -radius, 2 * radius, 2 * radius);
+            context.restore();
+        }
+    }
+    return toTexture(context, true);
 }

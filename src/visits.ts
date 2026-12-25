@@ -38,6 +38,11 @@ export class Visits {
         if (this.untilNext != Infinity) this.start(true);
     }
 
+    /** Wait anew, after a visit was broken off. */
+    postpone(): void {
+        this.untilNext = this.nextWait();
+    }
+
     private start(called: boolean): void {
         this.untilNext = Infinity;
         this.visit(() => this.untilNext = this.nextWait(), called);
