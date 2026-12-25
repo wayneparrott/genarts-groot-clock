@@ -413,7 +413,6 @@ export class GrootClock extends ThreeComponent {
             const num = this.createNumber(hour, material, NUMBER_START_SECS,
                 MathUtils.random(NUMBER_GROW_SECS[0], NUMBER_GROW_SECS[1]));
             this.scene.add(num);
-            this.moonlight.shineOn(num, 1);
         }
 
         this.addDialName();
@@ -543,7 +542,7 @@ export class GrootClock extends ThreeComponent {
         num.position.set(NUMBER_RADIUS * Math.cos(angle), NUMBER_RADIUS * Math.sin(angle), -NUMBER_INSET);
 
         const grow = (path: Vector3[], color: [Color, Color], perturbance: number, segmentCount: number,
-            start: number, duration: number) => {
+            start: number, duration: number): Object3D => {
             const line = ThreeUtils.createPathLine(path, {
                 width: LINE_WIDTH,
                 color,
@@ -558,6 +557,7 @@ export class GrootClock extends ThreeComponent {
                 line.material,
                 { duration, ease: 'none', dashSize: distances.getX(distances.count - 1) },
                 start);
+            return line;
         };
 
         const digits = String(hour).split('').map(digit => DIGITS[Number(digit)]);
@@ -581,9 +581,8 @@ export class GrootClock extends ThreeComponent {
         }
 
         const tendrilTime = growTime * 0.25;
-        for (const root of roots) {
-            grow([ring, root], [new Color('darkseagreen'), new Color('yellowgreen')], 0.12, 5, startTime, tendrilTime);
-        }
+        const tendrils = roots.map(root =>
+            grow([ring, root], [new Color('darkseagreen'), new Color('yellowgreen')], 0.12, 5, startTime, tendrilTime));
 
         const secsPerLength = growTime * 0.6 / Math.max(...arms.map(arm => arm.start + arm.length));
         for (const arm of arms) {
@@ -617,6 +616,10 @@ export class GrootClock extends ThreeComponent {
                 }
             }
         }
+
+        // at night only the digits turn silver, so the tendrils don't distract from them
+        this.moonlight.shineOn(num, 1);
+        for (const tendril of tendrils) this.moonlight.shade(tendril);
 
         return num;
     }
