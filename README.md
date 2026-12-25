@@ -16,8 +16,8 @@ You can [see it right away](https://wayneparrott.github.io/genarts-groot-clock/?
 A few times an hour a red bird woven from vines flies in and perches on top of the clock. It hops, preens, sings, watches the second hand go by, 
 and leaves when it feels like it, or when a gust or the aardvark startles it. You can [see it right away](https://wayneparrott.github.io/genarts-groot-clock/?bird) too.
 
-The leaf button in the corner turns on sound: a quiet background of wind, leaves and a few far-off notes, and a wooden chime at the top of the hour. 
-Its panel has other backgrounds and chimes, the volumes, and a switch for the knocks that count the hours. The sounds are made live in the browser, so the background never repeats.
+The leaf button in the corner opens a panel where you pick the background behind the clock: warm parchment, misty woods or pale cyan. The panel also turns on sound: a quiet background of wind, leaves and a few far-off notes, and a wooden chime at the top of the hour. 
+With the sound on, the panel has other background sounds and chimes, the volumes, and a switch for the knocks that count the hours. The sounds are made live in the browser, so the background never repeats.
 
 Key technologies used include: TypeScript, the [three.js](https://threejs.org) 
 library for graphics, the [Greensock](https://greensock.com/) tween 

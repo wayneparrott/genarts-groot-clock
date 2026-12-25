@@ -33,6 +33,7 @@ type PlannedChime = { hour: Date, chime: Chime, announced: boolean };
  * @remarks
  * Browsers keep a page silent until someone clicks or types. So the sound starts out off, and
  * when it was left on last time it comes back with the first click anywhere on the page.
+ * The panel also holds the choice of background, so opening it does not turn the sound on.
  *
  * It has a timer of its own, as a hidden page does not draw but should still chime.
  */
@@ -47,6 +48,7 @@ export class ClockSound {
 
     private button = document.getElementById('sound-button') as HTMLButtonElement;
     private panel = document.getElementById('sound-panel') as HTMLFormElement;
+    private toggle = document.getElementById('sound-toggle') as HTMLButtonElement;
 
     /** @param onHourChime - called when the chime for the hour starts */
     constructor(private onHourChime: () => void) {
@@ -124,18 +126,9 @@ export class ClockSound {
         });
         panel.addEventListener('submit', event => event.preventDefault());
 
-        button.addEventListener('click', () => {
-            if (!settings.on) {
-                this.start();
-                this.showPanel(true);
-            } else this.showPanel(Boolean(panel.hidden));
-        });
+        button.addEventListener('click', () => this.showPanel(Boolean(panel.hidden)));
         document.getElementById('sound-play').addEventListener('click', () => this.playPreview());
-        document.getElementById('sound-off').addEventListener('click', () => {
-            this.stop();
-            this.showPanel(false);
-            button.focus();
-        });
+        this.toggle.addEventListener('click', () => settings.on ? this.stop() : this.start());
         addEventListener('keydown', event => {
             if (event.key != 'Escape' || panel.hidden) return;
             this.showPanel(false);
@@ -154,8 +147,10 @@ export class ClockSound {
     private showState(): void {
         const playing = this.isPlaying();
         this.button.classList.toggle('on', playing);
-        this.button.setAttribute('aria-label', playing ? 'Sound settings' : 'Turn on sound');
-        this.button.title = playing ? 'Sound settings' : 'Turn on sound';
+        this.button.setAttribute('aria-label', playing ? 'Settings, sound is on' : 'Settings, sound is off');
+        this.button.title = 'Background and sound';
+        this.toggle.textContent = this.settings.on ? 'Turn sound off' : 'Turn sound on';
+        document.getElementById('sound-controls').hidden = !this.settings.on;
     }
 
     private save(): void {

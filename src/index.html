@@ -10,11 +10,27 @@
             overflow: hidden;
         }
 
-        /* warm parchment, seen through the transparent canvas. The faint grain hides bands in the gradient */
+        /* The background is seen through the transparent canvas. The faint grain hides bands in the
+           gradients. The choices are in the panel below, and src/backdrop.ts sets data-backdrop. */
+        html {
+            --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .33 0 0 0 0 .18 .16 0 0 0 -.04'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23grain)'/%3E%3C/svg%3E");
+        }
+
+        /* warm parchment */
         body {
             background:
-                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .33 0 0 0 0 .18 .16 0 0 0 -.04'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23grain)'/%3E%3C/svg%3E"),
+                var(--grain),
                 radial-gradient(ellipse 75% 75% at 50% 46%, #fffaec 0%, #fcf4e0 45%, #f5e9cd 78%, #ebdcb9 100%);
+        }
+
+        [data-backdrop=woods] body {
+            background:
+                var(--grain),
+                linear-gradient(#cbdac8 0%, #d9e4d2 30%, #e8ecda 58%, #f5f0de 82%, #f3e8cf 92%, #eadcbd 100%);
+        }
+
+        [data-backdrop=cyan] body {
+            background: lightcyan;
         }
 
         canvas {
@@ -129,6 +145,10 @@
             margin-top: 10px;
         }
 
+        #sound-controls {
+            margin-top: 18px;
+        }
+
         #sound-button:focus-visible,
         #sound-panel :focus-visible {
             outline: 3px solid #8b4a22;
@@ -157,29 +177,38 @@
             <path class="slash" d="M22 17l7 7M29 17l-7 7" />
         </svg>
     </button>
-    <form id="sound-panel" aria-label="Sound" hidden>
-        <label>Background
-            <select name="background">
-                <option value="kalimba">Kalimba in the breeze</option>
-                <option value="flute">Far-off flute</option>
-                <option value="woods">Only the woods</option>
-                <option value="off">Off</option>
+    <form id="sound-panel" aria-label="Settings" hidden>
+        <label>Clock background
+            <select name="backdrop">
+                <option value="parchment">Warm parchment</option>
+                <option value="woods">Misty woods</option>
+                <option value="cyan">Pale cyan</option>
             </select>
         </label>
-        <label>Background volume <input name="backgroundVolume" type="range" min="0" max="100"></label>
-        <label>Hourly chime
-            <select name="chime">
-                <option value="marimba">Marimba</option>
-                <option value="bamboo">Bamboo wind chime</option>
-                <option value="log">Hollow log</option>
-                <option value="off">Off</option>
-            </select>
-        </label>
-        <label>Chime volume <input name="chimeVolume" type="range" min="0" max="100"></label>
-        <label><input name="count" type="checkbox">Knock once for each hour</label>
-        <label><input name="quietNights" type="checkbox">No chime from 10 pm to 6 am</label>
-        <button id="sound-play" type="button">Play the chime now</button>
-        <button id="sound-off" type="button">Turn sound off</button>
+        <button id="sound-toggle" type="button">Turn sound on</button>
+        <div id="sound-controls" hidden>
+            <label>Background sound
+                <select name="background">
+                    <option value="kalimba">Kalimba in the breeze</option>
+                    <option value="flute">Far-off flute</option>
+                    <option value="woods">Only the woods</option>
+                    <option value="off">Off</option>
+                </select>
+            </label>
+            <label>Background volume <input name="backgroundVolume" type="range" min="0" max="100"></label>
+            <label>Hourly chime
+                <select name="chime">
+                    <option value="marimba">Marimba</option>
+                    <option value="bamboo">Bamboo wind chime</option>
+                    <option value="log">Hollow log</option>
+                    <option value="off">Off</option>
+                </select>
+            </label>
+            <label>Chime volume <input name="chimeVolume" type="range" min="0" max="100"></label>
+            <label><input name="count" type="checkbox">Knock once for each hour</label>
+            <label><input name="quietNights" type="checkbox">No chime from 10 pm to 6 am</label>
+            <button id="sound-play" type="button">Play the chime now</button>
+        </div>
     </form>
     <script src="index.js"></script>
 </body>
