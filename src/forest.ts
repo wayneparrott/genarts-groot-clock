@@ -269,7 +269,7 @@ export class Forest extends Object3D {
         this.sky.uniforms.skyMiddle.value.copy(light.skyMiddle).multiply(gloom);
         this.sky.uniforms.skyLow.value.copy(light.skyLow).multiply(gloom);
         this.sky.uniforms.stars.value = light.stars * clear;
-        this.fireflies.uniforms.glow.value = light.fireflies * Math.max(0, 1 - 2 * rain) * (1 - snowCover);
+        this.fireflies.uniforms.glow.value = light.fireflies * this.weather.calm;
         (this.ropeLines.material as LineBasicMaterial).color.copy(this.nearLight.value);
         for (const { material, glow } of this.beams) material.uniforms.strength.value = glow.value * light.beamStrength * (1 - 0.9 * clouds);
     }
