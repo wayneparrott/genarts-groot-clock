@@ -22,14 +22,12 @@ import { gsap } from "gsap";
 
 const FADE_SECS = 2.5;
 const REACH = 320;                        // to each side, enough for a wide view zoomed all the way out
-const DEEP = 600;                         // the ground goes down this far, enough when seen from above too
+const DEEP = 600;                         // the ground goes down this far, enough when zoomed all the way out too
 const START_DISTANCE = 30;                // of the camera. The pictures are painted as seen from there
 
 const WOODS_DEPTHS = [26, 17, 9, 4];      // behind the clock, for each of WOODS
-const PAN = 1.6;                          // how far the woods move when the clock is turned
 const CLEARED = [0.6, 1, 1, 1];           // how much the trees of each of WOODS fade behind the clock
 const CLEARING_EDGE = 1.9;                // the woods are dense again from here on, in times the radius of the ring
-const MIN_TILT = 0.2;                     // the least height left of the scene when seen from above
 
 const BEAMS = [                           // where they cross the top of the view, width and strength
     [-34, 4, 0.7], [-27, 7, 0.85], [-17, 3.5, 0.65], [-9.5, 8, 0.75], [2, 4.5, 0.6]
@@ -113,16 +111,14 @@ type Rope = {
 /**
  * A misty forest clearing around the clock, which hangs from the branch of an old tree.
  *
- * It is a stack of flat pictures that always face the camera, so it holds up from every side. When
- * the clock is turned, the woods pan past behind it and the ropes twist. The light follows the time
- * of day, see daylight.ts.
+ * It is a stack of flat pictures, painted to be seen from the front. The light follows the time of
+ * day, see daylight.ts.
  *
  * Call update() before each frame.
  */
 export class Forest extends Object3D {
 
     private scenery?: Group;              // painted when the forest is first shown
-    private woods = new Array<{ row: number, material: ShaderMaterial, turns: number }>(); // the trees, and the ground and snow under them
     private clearings = new Array<{ depth: number, material: ShaderMaterial }>(); // the trees that make room for the clock
     private swaying = new Array<ShaderMaterial>();
     private fade = { value: 0 };
@@ -171,7 +167,7 @@ export class Forest extends Object3D {
     /**
      * @param leafTexture - for the leafs on the ropes
      * @param ringRadius - of the clock
-     * @param camera - the forest always faces it
+     * @param camera - it always looks at the forest from the front
      * @param moonlight - turns the vines of the clock silver at night
      * @param animalLight - lets the light fall on the animals and the leaf pile
      * @param addWavingLeaf - lets a leaf wave in the wind
@@ -246,13 +242,6 @@ export class Forest extends Object3D {
         const width = ThreeMath.clamp((this.camera.aspect - 0.5) / 0.9, 0, 1);
         this.moon.position.set(ThreeMath.lerp(MOON_X[0], MOON_X[1], width), ThreeMath.lerp(MOON_Y[0], MOON_Y[1], width), 0);
 
-        // face the camera. The clock looks flatter from above, and so does the forest
-        this.scenery.quaternion.copy(this.camera.quaternion);
-        const view = this.camera.getWorldDirection(new Vector3());
-        const level = Math.hypot(view.x, view.z);
-        this.scenery.scale.y = Math.max(MIN_TILT, level);
-        const turn = level > 1e-4 ? Math.atan2(-view.x, -view.z) / (2 * Math.PI) : 0;
-        for (const { material, turns } of this.woods) material.uniforms.shift.value = -turn * turns;
         // the clearing is as large as the ring looks, also when zoomed
         const distance = this.camera.position.length();
         for (const { depth, material } of this.clearings) {
@@ -260,8 +249,7 @@ export class Forest extends Object3D {
         }
         this.thermometer.update(this.light.moon);
         this.updateAnimals(seconds);
-        this.weather.update(seconds, this.wind, this.light.moon, this.camera.position.length() / START_DISTANCE,
-            Math.abs(Math.cos(2 * Math.PI * turn)));
+        this.weather.update(seconds, this.wind, this.light.moon, distance / START_DISTANCE);
         this.onRain?.(this.weather.now.rain);
         this.scenery.updateMatrixWorld();
         this.updateRopes();
@@ -269,7 +257,6 @@ export class Forest extends Object3D {
 
     private updateAnimals(seconds: number): void {
         for (const visits of this.visits) visits.update(seconds);
-        this.deer.pan = -this.woods.find(({ row }) => row == DEER_ROW - 1).material.uniforms.shift.value * WOODS_TILE;
         for (const animal of [this.squirrel, this.deer, this.owl, ...this.butterflies]) animal.update(seconds);
         if (this.weather.now.rain > 0.2 || !this.isInFlower()) {
             for (const butterfly of this.butterflies) if (butterfly.visible) butterfly.flee();
@@ -336,12 +323,9 @@ export class Forest extends Object3D {
             const floor = this.addPicture(paintWoodsFloor(row), WOODS_FLOOR_AREA, order++, WOODS_TILE);
             floor.material.uniforms.light = this.woodsLight;
             const snow = this.addSnow(paintWoodsSnow(row), WOODS_SNOW_AREA, order++, WOODS_TILE);
-            // a full turn moves the woods by whole tiles, so that they end up where they started
-            const turns = Math.max(1, Math.round(PAN * WOODS_DEPTHS[i] * 2 * Math.PI / (WOODS_TILE * scale)));
             for (const mesh of [trees, floor, snow]) {
                 mesh.scale.set(scale, scale, 1);
                 mesh.position.z = -WOODS_DEPTHS[i];
-                this.woods.push({ row: i, material: mesh.material, turns });
             }
             if (i > 0) addMist(order++, -21, 3 + 4 * i, 0.35 * (i % 2 ? 1 : -1.4), 0.9);
         });
@@ -376,7 +360,7 @@ export class Forest extends Object3D {
         const ringSnow = this.addSnow(paintRingSnow(this.ringRadius), ringSnowArea(this.ringRadius), IN_FRONT - 1);
         ringSnow.material.uniforms.light = this.ringSnowLight;
         ringSnow.material.side = DoubleSide;
-        this.add(ringSnow); // it turns with the clock, not with the scenery
+        this.add(ringSnow); // it belongs to the clock, not to the scenery
         nearby.push(
             foliage[0] = this.addPicture(paintFoliage(), TREE_AREA, order++),
             foliage[1] = this.addPicture(paintFerns(), FERNS_AREA, IN_FRONT),
@@ -494,7 +478,7 @@ export class Forest extends Object3D {
         this.moon = this.addPicture(paintMoon(), { left: -shine, right: shine, bottom: -shine, top: shine }, renderOrder);
     }
 
-    /** The sky fills the view, however it is turned or zoomed. */
+    /** The sky fills the view, however the clock is moved or zoomed. */
     private createSky(renderOrder: number): void {
         this.sky = new ShaderMaterial({
             uniforms: {
@@ -722,7 +706,7 @@ export class Forest extends Object3D {
         this.add(this.ropeLines);
     }
 
-    /** Stretch the ropes from the branch, which faces the camera, to the ring, which turns. */
+    /** Stretch the ropes from the branch to the ring. */
     private updateRopes(): void {
         const position = this.ropeLines.geometry.getAttribute('position') as BufferAttribute;
         const right = new Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
