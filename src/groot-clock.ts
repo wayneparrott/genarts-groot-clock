@@ -788,7 +788,7 @@ export class GrootClock extends ThreeComponent {
         }
 
         this.controls.update();
-        this.authorMark.place(this.camera, this.canvas.clientWidth, this.canvas.clientHeight);
+        this.authorMark.place(this.camera, this.canvas.width, this.canvas.height);
 
         const now = performance.now() / 1000;
         const seconds = now - (this.prevFrameTime || now);

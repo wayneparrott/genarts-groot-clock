@@ -11,6 +11,10 @@ export { OrbitControls };
 // default, which would change the look of the line gradients and leaves.
 ColorManagement.enabled = false;
 
+// Phones and tablets draw at least this many pixels across, as their screens are sharper than their size tells.
+const TOUCH_PIXELS_ACROSS = 980;
+const touchScreen = matchMedia('(pointer: coarse)');
+
 /**
  * A simple framework for creating and managing a three.js scene, brought over from the
  * three-component-ts package (https://github.com/wayneparrott/three-component-ts).
@@ -101,6 +105,7 @@ export abstract class ThreeComponent {
             ...options
         });
         this.renderer.outputColorSpace = LinearSRGBColorSpace; // see ColorManagement above
+        this.renderer.setPixelRatio(this.getPixelRatio());
         this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight, false);
     }
 
@@ -129,6 +134,12 @@ export abstract class ThreeComponent {
         return height === 0 ? 0 : this.canvas.clientWidth / height;
     }
 
+    /** How many pixels to draw for each CSS pixel. */
+    protected getPixelRatio(): number {
+        const width = this.canvas.clientWidth;
+        return touchScreen.matches && width > 0 ? Math.max(1, TOUCH_PIXELS_ACROSS / width) : 1;
+    }
+
     protected render(): void {
         this.resizeIfNeeded();
         this.animationFrameRef = requestAnimationFrame(() => this.render());
@@ -140,11 +151,14 @@ export abstract class ThreeComponent {
     protected resizeIfNeeded(): void {
         const width = this.canvas.clientWidth;
         const height = this.canvas.clientHeight;
-        if (this.canvas.width === width && this.canvas.height === height) {
+        const pixelRatio = this.getPixelRatio();
+        // rounded down, as the renderer does
+        if (this.canvas.width === Math.floor(width * pixelRatio) && this.canvas.height === Math.floor(height * pixelRatio)) {
             return;
         }
         this.camera.aspect = width / height;
         this.camera.updateProjectionMatrix();
+        this.renderer.setPixelRatio(pixelRatio);
         this.renderer.setSize(width, height, this.updateCanvasStyleOnResize);
     }
 }

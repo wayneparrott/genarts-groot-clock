@@ -53,7 +53,7 @@ The weather comes from [Open-Meteo](https://open-meteo.com/). Your town is sent 
 
 ## Make it yours
 
-The leaf button in the corner opens a panel with two tabs. Your choices are saved in your browser.
+The leaf button in the corner opens a panel with two tabs. On a phone held sideways the settings are in two columns. Your choices are saved in your browser.
 
 - **Scene** has the themes. Besides the forest clearing, warm parchment, misty woods and pale cyan change the background. Midnight ember, neon jungle, cobalt and gold, sunset, northern lights and color wheel also recolor the vines, leaves, numbers and hands. The weather and the thermometer of the forest are here too.
 - **Sound** turns on a quiet background of wind, leaves and a few far-off notes, and a wooden chime at the top of the hour. You can pick other background sounds and chimes, set the volumes, have knocks count the hours, and silence the chime at night. You also hear the animals, the rain, stronger wind and far-off thunder. The birds follow the season: they sing in full from spring to autumn, give only a few single calls in winter, and are almost silent while it snows or rains hard in the forest. The sounds are made live in the browser, so the background never repeats.
