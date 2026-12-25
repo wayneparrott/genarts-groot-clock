@@ -22,6 +22,7 @@ export type Theme = {
     handLeafs: Gradient,
 
     ground: Gradient,
+    mark: Gradient,         // the author's mark in the corner, two colors from left to right
     fallenLeafs: Gradient   // once they have lain for a while
 };
 
@@ -38,6 +39,7 @@ export const THEMES: { [name: string]: Theme | undefined } = {
         secondHand: gradient('#ff3d1a', '#ffffff'),
         handLeafs: gradient('#ffb52e', '#ffe08a'),
         ground: gradient('#6b1e08', '#c4581a'),
+        mark: gradient('#ff8a1e', '#ffe39a'),
         fallenLeafs: gradient('#7a1d0a', '#b8430f', '#d9821f')
     },
     neon: {
@@ -49,6 +51,7 @@ export const THEMES: { [name: string]: Theme | undefined } = {
         secondHand: gradient('#ffe92e', '#ffffff'),
         handLeafs: gradient('#c6ff3d', '#5cffb0'),
         ground: gradient('#7a2bff', '#12b8d9'),
+        mark: gradient('#ff4fd8', '#ffb8f4'),
         fallenLeafs: gradient('#8a2be0', '#e0269c', '#2a7fe0')
     },
     cobalt: {
@@ -60,6 +63,7 @@ export const THEMES: { [name: string]: Theme | undefined } = {
         secondHand: gradient('#ff8a5c', '#ffe0d1'),
         handLeafs: gradient('#ffc928', '#fff0a3'),
         ground: gradient('#e0a21a', '#ffe28a'),
+        mark: gradient('#ffd84d', '#fff6cf'),
         fallenLeafs: gradient('#d98a14', '#f0b429', '#c96f1a')
     },
     sunset: {
@@ -71,6 +75,7 @@ export const THEMES: { [name: string]: Theme | undefined } = {
         secondHand: gradient('#ff9ebc', '#ffffff'),
         handLeafs: gradient('#ffb04d', '#ffe08a'),
         ground: gradient('#5c1a3a', '#8a2f3a'),
+        mark: gradient('#4a0d3f', '#a3207a'),
         fallenLeafs: gradient('#7a1f3d', '#a83a32', '#5c1a4a')
     },
     aurora: {
@@ -82,6 +87,7 @@ export const THEMES: { [name: string]: Theme | undefined } = {
         secondHand: gradient('#ff9de6', '#ffffff'),
         handLeafs: gradient('#8affc9', '#c4fff0'),
         ground: gradient('#1f8a7a', '#5c6bd9'),
+        mark: gradient('#7dffc4', '#d9b8ff'),
         fallenLeafs: gradient('#1f7a74', '#3f5cb8', '#7a4db8')
     },
     wheel: {
@@ -93,6 +99,7 @@ export const THEMES: { [name: string]: Theme | undefined } = {
         secondHand: gradient('#e0184d', '#c41fa8'),
         handLeafs: gradient('#3a2a7a', '#6a4dc4'),
         ground: gradient('#6a35d9', '#0f8fb8'),
+        mark: gradient('#6a1fb0', '#d9265c'),
         fallenLeafs: gradient('#d9365c', '#e08a1f', '#3f9a5c', '#4d6bd9')
     }
 };
@@ -113,7 +120,7 @@ export function leafTint(color: Color): Color {
 }
 
 /** A part of the clock with its own gradient. */
-type Part = Exclude<keyof Theme, 'flow' | 'fallenLeafs'>;
+type Part = Exclude<keyof Theme, 'flow' | 'mark' | 'fallenLeafs'>;
 
 /** Which share of its gradient a point gets. The seed is random, and differs per vine or leaf. */
 function shareAt(theme: Theme, part: Part, point: Vector3, radius: number, seed: number): number {

@@ -14,6 +14,7 @@ import { Parade, Visits } from "./visits";
 import { ClockSound } from "./clock-sound";
 import { Theme, ThemePainter } from "./themes";
 import { DialName } from "./dial-name";
+import { AuthorMark } from "./author-mark";
 import { DIGITS } from "./digits";
 import { WeatherPlan } from "./forest-weather";
 import { TemperatureUnit } from "./thermometer";
@@ -56,6 +57,10 @@ const NUMBER_GROW_SECS = [4, 13];          // all numbers start together, each g
 const NAME_START_SECS = 11;               // the maker's name on the dial
 const NAME_GROW_SECS = 13;
 const NAME_LEAFS = 3;                     // at the end of its tail
+
+const MARK_START_SECS = 22;               // the author's mark in the corner, once the name is nearly done
+const MARK_GROW_SECS = 4;
+const MARK_LEAFS = 2;
 
 const GROUND_Y = -20;                     // leaves a gap for leafs to fall, even above a full pile
 const GROUND_LINES = 28;
@@ -119,6 +124,8 @@ export class GrootClock extends ThreeComponent {
     private timeline = gsap.timeline();
     private painter = new ThemePainter();
     private dialName: DialName;
+    private authorMark: AuthorMark;
+    private theme?: Theme;
     private leafFall: LeafFall;
     private aardvark: Aardvark;
     private bird: Bird;
@@ -417,7 +424,9 @@ export class GrootClock extends ThreeComponent {
         }
 
         this.addDialName();
-        for (const part of [this.hourHand, this.minuteHand, this.secondHand, this.dialName]) this.moonlight.shineOn(part, 1);
+        this.addAuthorMark();
+        for (const part of [this.hourHand, this.minuteHand, this.secondHand, this.dialName, this.authorMark]) this.moonlight.shineOn(part, 1);
+        this.moonlight.shade(this.authorMark.shadow);
         this.moonlight.shineOn(this.face, 0.45);
     }
 
@@ -446,6 +455,24 @@ export class GrootClock extends ThreeComponent {
                 leaf.material,
                 { duration: 2, opacity: MathUtils.random(0.5, 0.9) },
                 NAME_START_SECS + NAME_GROW_SECS * MathUtils.random(0.8, 0.95));
+        }
+    }
+
+    /** Sign the picture in its bottom left corner. The mark stays there when the clock is turned or zoomed. */
+    private addAuthorMark(): void {
+        this.authorMark = new AuthorMark(this.timeline, MARK_START_SECS, MARK_GROW_SECS);
+        this.camera.add(this.authorMark);
+
+        if (!INCLUDE_LEAFS) return;
+        for (let i = 0; i < MARK_LEAFS; i++) {
+            const leaf = this.createLeaf(0, 0, new Color(1.0, 0.6 + MathUtils.random(0, 0.4), 0));
+            this.authorMark.addLeaf(leaf, i);
+            this.painter.addLeaf(leaf, 'leafs', FACE_RADIUS);
+            this.leafFall.addWavingLeaf(leaf);
+            this.timeline.to(
+                leaf.material,
+                { duration: 2, opacity: MathUtils.random(0.7, 0.95) },
+                MARK_START_SECS + MARK_GROW_SECS * MathUtils.random(0.8, 0.95));
         }
     }
 
@@ -676,6 +703,7 @@ export class GrootClock extends ThreeComponent {
         if (inForest) this.forest?.show();
         else this.forest?.hide();
         this.ground.visible = !inForest; // the forest has grass instead
+        this.authorMark.setBackdrop(this.theme, inForest);
     }
 
     /**
@@ -694,6 +722,7 @@ export class GrootClock extends ThreeComponent {
 
     /** Color the clock and its leafs. Without a theme they get their own colors back. */
     setTheme(theme?: Theme): void {
+        this.theme = theme;
         this.painter.paint(theme);
         this.dialName.setColors(theme?.numbers[0], theme?.numbers[theme.numbers.length - 1]);
         this.leafFall?.setTheme(theme);
@@ -728,6 +757,7 @@ export class GrootClock extends ThreeComponent {
         }
 
         this.controls.update();
+        this.authorMark.place(this.camera, this.canvas.clientWidth, this.canvas.clientHeight);
 
         const now = performance.now() / 1000;
         const seconds = now - (this.prevFrameTime || now);
