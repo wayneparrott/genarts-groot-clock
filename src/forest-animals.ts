@@ -10,6 +10,7 @@ type AddPicture = (texture: Texture, area: Area, renderOrder: number) => Mesh<an
 type Light = { value: Color };
 
 const random = MathUtils.random;
+const MAX_EDGE = 75;                      // they come from no farther to the side than this, however wide the view is
 
 /**
  * An animal that comes by in the forest. It is made of flat pictures that turn around their joints.
@@ -358,7 +359,7 @@ export class Owl extends ForestAnimal {
         const width = this.viewWidth();
         const perch = Math.min(11.5, width * 0.7);
         const { y } = branchTop(perch);
-        const away = Math.min(45, width + 6);
+        const away = Math.min(MAX_EDGE, width + 6);
         this.land(timeline, perch, y, away);
 
         for (let i = Math.round(random(7, 14)); i > 0; i--) {
@@ -552,7 +553,7 @@ export class Butterfly extends ForestAnimal {
         this.leaving = false;
         const width = this.viewWidth();
         const side = Math.random() < 0.5 ? -1 : 1;
-        Object.assign(pose, { x: side * (Math.min(40, width) + 2), y: random(-14, -4), resting: 0, bob: 1 });
+        Object.assign(pose, { x: side * (Math.min(MAX_EDGE, width) + 2), y: random(-14, -4), resting: 0, bob: 1 });
         this.lastX = pose.x;
         this.fadeTo(timeline, 1, 0.3);
 
@@ -586,7 +587,7 @@ export class Butterfly extends ForestAnimal {
         timeline.call(() => { this.leaving = true; });
         timeline.to(this.pose, { resting: 0, bob: 1, duration: 0.2 });
         const [x] = timeline.data ?? [this.pose.x];
-        this.flyTo(timeline, (x < 0 ? -1 : 1) * (Math.min(40, this.viewWidth()) + 3), random(-8, 2));
+        this.flyTo(timeline, (x < 0 ? -1 : 1) * (Math.min(MAX_EDGE, this.viewWidth()) + 3), random(-8, 2));
         this.fadeTo(timeline, 0, 0.4, '>-0.4');
     }
 
