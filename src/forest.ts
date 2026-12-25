@@ -4,8 +4,8 @@ import {
     SpriteMaterial, Texture, Vector2, Vector3
 } from "./three-component";
 import {
-    Area, FERNS_AREA, GROUND_AREA, GROUND_TILE, MOON_SHINE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
-    paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods, paintWoodsFloor
+    Area, BRANCH_SHAPE, FERNS_AREA, GROUND_AREA, GROUND_TILE, MOON_SHINE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
+    branchShape, paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods, paintWoodsFloor
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
 import { BLOSSOMS, FLOWERS_AREA, paintFlowers } from "./forest-flowers-art";
@@ -13,11 +13,13 @@ import { BRANCH_SNOW_AREA, WOODS_SNOW_AREA, paintBranchSnow, paintGroundSnow, pa
 import { ForestWeather, WeatherPlan } from "./forest-weather";
 import { Light, isFireflySeason, isWinter, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
+import { Lightning } from "./lightning";
 import { Moonlight } from "./moonlight";
 import { MathUtils } from "./util";
 import { TemperatureUnit, Thermometer } from "./thermometer";
 import { Performer, Visits } from "./visits";
 import { Birdsong } from "./wood-sound";
+import { Breeze } from "./breeze";
 import { gsap } from "gsap";
 
 const FADE_SECS = 2.5;
@@ -52,6 +54,12 @@ const FLOWERS_FADE_SECS = 6;
 
 const SWAY = 0.05;                        // how far leaves move, in still air and in a gust
 const GUST_SWAY = 0.3;
+const BRANCH_DIP = 1.1;                   // how far the tip of the branch moves up and down in a storm
+const WOODS_BEND = [0.6, 0.9, 1.2, 1.5];  // how far the tops of the trees lean in a storm, for each of WOODS
+const FERNS_BEND = 1.8;
+const FLOWERS_BEND = 1.1;
+const ROPE_BOW = 0.35;                    // how far the middle of a rope is blown aside
+const BUTTERFLY_WIND = 0.4;               // they stay away from here on
 
 const SQUIRREL_WAIT_SECS = [4 * 60, 12 * 60]; // by day, from one visit to the next
 const DEER_WAIT_SECS = [6 * 60, 18 * 60];
@@ -64,6 +72,11 @@ const WHITE = new Color(0xffffff);
 const RAIN_GLOOM = new Color(0.74, 0.81, 0.86); // tints the scene when it rains
 const SNOW_GLOOM = new Color(0.86, 0.91, 0.97); // and when it snows
 const SNOW_MOONLIGHT = [0.35, 0.75];      // snow is brighter than the rest of the forest at night, most of all on the clock
+const STORM_GLOOM = new Color(0.6, 0.65, 0.76);   // on top of that of the rain, in a thunderstorm
+const LIGHTNING = new Color(0.8, 0.87, 1);
+const BOLT_ASPECT = 1.3;                  // in a narrower view a bolt would be right behind the dial
+const LIGHTNING_ON_WOODS = 0.4;           // how much of it falls on the far trees
+const LIGHTNING_NEARBY = 0.14;            // and close by, where the clock is
 const DEER_ROW = 3;                       // of WOODS. It walks behind these trees
 
 const HUSHING_RAIN = 0.6;                 // the birds fall silent from here on. More than light rain in SKIES
@@ -123,7 +136,10 @@ export class Forest extends Object3D {
     private clearings = new Array<{ depth: number, material: ShaderMaterial }>(); // the trees that make room for the clock
     private swaying = new Array<ShaderMaterial>();
     private fade = { value: 0 };
-    private swayTime = { value: 0 };
+    private steadyTime = { value: 0 };
+    private swayTime = { value: 0 };      // runs faster in the wind
+    private blow = { value: 0 };          // the wind right now, from -1 to 1. Above 0 it blows to the right
+    private branchDip = { value: 0 };
     private woodsLight = { value: new Color() };
     private nearLight = { value: new Color() };
     private beamLight = { value: new Color() };
@@ -134,7 +150,8 @@ export class Forest extends Object3D {
     private firefliesOut = 0;             // how many have come out so far
     private fireflyWeather = false;
     private beams = new Array<{ material: ShaderMaterial, glow: { value: number } }>();
-    private wind = 0;
+    private spell = 0;                    // the part of the wind that belongs to the gusts on the pile
+    private lightning = new Lightning(seconds => this.onThunder?.(seconds));
 
     private light: Light;
     private weather: ForestWeather;
@@ -160,6 +177,12 @@ export class Forest extends Object3D {
 
     /** Called in each frame, with how much it rains, from 0 to 1. */
     onRain?: (rain: number) => void;
+
+    /** Called in each frame, with how windy it is in the town, from 0 to 1. */
+    onWind?: (wind: number) => void;
+
+    /** Called when lightning strikes, with the seconds until the thunder. */
+    onThunder?: (seconds: number) => void;
 
     private ropes = new Array<Rope>();
     private ropeLines: LineSegments;
@@ -219,21 +242,19 @@ export class Forest extends Object3D {
         this.weather?.clear();
         this.firefliesOut = 0;
         this.onRain?.(0);
+        this.onWind?.(0);
         this.visible = false;
     }
 
     /**
      * @param seconds - since the last frame
-     * @param windy - whether a gust blows
+     * @param gust - whether a run of gusts blows over the pile: -1 to the left, 1 to the right, or 0
      */
-    update(seconds: number, windy: boolean): void {
+    update(seconds: number, gust: number): void {
         if (!this.visible) return;
         seconds = Math.min(seconds, 0.1);
-        this.wind += ((windy ? 1 : 0) - this.wind) * Math.min(1, seconds * 1.5);
-        this.swayTime.value += seconds * (1 + 2 * this.wind);
-        for (const material of this.swaying) {
-            material.uniforms.sway.value = SWAY + (GUST_SWAY - SWAY) * this.wind;
-        }
+        this.updateWind(seconds, gust);
+        this.lightning.update(seconds, this.weather.now.thunder);
 
         const inFlower = this.isInFlower() ? 1 : 0;
         this.flowering = ThreeMath.clamp(inFlower, (this.flowering ?? inFlower) - seconds / FLOWERS_FADE_SECS,
@@ -250,16 +271,38 @@ export class Forest extends Object3D {
         }
         this.thermometer.update(this.light.moon);
         this.updateAnimals(seconds);
-        this.weather.update(seconds, this.wind, this.light.moon, distance / PAINTED_FROM);
+        this.weather.update(seconds, this.blow.value, this.light.moon, distance / PAINTED_FROM);
         this.onRain?.(this.weather.now.rain);
+        this.onWind?.(Math.abs(this.weather.now.wind + this.weather.now.gusts) / 2);
         this.scenery.updateMatrixWorld();
         this.updateRopes();
+    }
+
+    /** The wind of the town. It is still if that is not known, or not wanted. */
+    get breeze(): Breeze | undefined {
+        return this.visible ? this.weather?.breeze : undefined;
+    }
+
+    private updateWind(seconds: number, gust: number): void {
+        const { breeze, now } = this.weather;
+        breeze.update(seconds, now);
+        this.spell += (gust - this.spell) * Math.min(1, seconds * 1.5);
+        const blow = this.blow.value = ThreeMath.clamp(breeze.at(0) + this.spell, -1, 1);
+        const strength = Math.abs(blow);
+        this.steadyTime.value += seconds;
+        this.swayTime.value += seconds * (1 + 2 * strength);
+        for (const material of this.swaying) material.uniforms.sway.value = SWAY + (GUST_SWAY - SWAY) * strength;
+        // the branch is heavy, so it moves slowly
+        const t = this.steadyTime.value;
+        this.branchDip.value = BRANCH_DIP * strength * (0.65 * Math.sin(t * 1.3) + 0.35 * Math.sin(t * 2.1 + 1) - 0.3);
     }
 
     private updateAnimals(seconds: number): void {
         for (const visits of this.visits) visits.update(seconds);
         for (const animal of [this.squirrel, this.deer, this.owl, ...this.butterflies]) animal.update(seconds);
-        if (this.weather.now.rain > 0.2 || !this.isInFlower()) {
+        // these two sit on the branch
+        for (const { position } of [this.squirrel, this.owl]) position.y += this.branchDip.value * branchShape(position.x);
+        if (this.weather.now.rain > 0.2 || this.isTooWindy() || !this.isInFlower()) {
             for (const butterfly of this.butterflies) if (butterfly.visible) butterfly.flee();
         }
     }
@@ -278,8 +321,14 @@ export class Forest extends Object3D {
         const { snowCover } = this.weather;
         const clear = 1 - clouds;
         const gloom = WHITE.clone().lerp(RAIN_GLOOM.clone().lerp(SNOW_GLOOM, snow / (rain + snow || 1)), clouds);
-        this.woodsLight.value.copy(light.woods).multiply(gloom);
-        this.nearLight.value.copy(light.near).multiply(gloom);
+        gloom.multiply(WHITE.clone().lerp(STORM_GLOOM, this.weather.now.thunder));
+        const { glow, bolt, x, seed } = this.lightning;
+        this.woodsLight.value.copy(light.woods).multiply(gloom).lerp(LIGHTNING, LIGHTNING_ON_WOODS * glow);
+        this.nearLight.value.copy(light.near).multiply(gloom).lerp(LIGHTNING, LIGHTNING_NEARBY * glow);
+        this.sky.uniforms.glow.value = glow;
+        this.sky.uniforms.bolt.value = this.camera.aspect > BOLT_ASPECT ? bolt : 0;
+        this.sky.uniforms.strike.value.set(x, seed);
+        this.sky.uniforms.aspect.value = this.camera.aspect;
         // clouds make it less gray than the rest
         this.snowLight.value.copy(light.near).multiply(gloom.clone().lerp(WHITE, 0.6));
         this.ringSnowLight.value.copy(this.snowLight.value).lerp(ANIMAL_MOONLIGHT, SNOW_MOONLIGHT[1] * light.moon);
@@ -293,7 +342,7 @@ export class Forest extends Object3D {
             .lerp(WHITE, 0.25 * (1 - light.moon)) // so that the aardvark stands out from the pile at sunset
             .lerp(WHITE, 1 - this.fade.value);
         this.animalLight.earth.value = this.fade.value;
-        this.moon.material.uniforms.strength.value = light.moon * (1 - 0.65 * clouds);
+        this.moon.material.uniforms.strength.value = light.moon * (1 - 0.65 * clouds) * (1 - this.weather.now.thunder);
         this.dialGlow.uniforms.strength.value = DIAL_GLOW * (1 - light.silver);
         this.moonlight.set(light.silver * this.fade.value);
         this.sky.uniforms.skyTop.value.copy(light.skyTop).multiply(gloom);
@@ -309,7 +358,7 @@ export class Forest extends Object3D {
         this.add(this.scenery);
 
         let order = BEHIND;
-        this.weather = new ForestWeather(this.scenery, this.ringRadius, this.fade);
+        this.weather = new ForestWeather(this.scenery, this.ringRadius, this.fade, this.branchDip);
         const addMist = (renderOrder: number, bottom: number, top: number, drift: number, strength: number) =>
             this.weather.addMist(this.addPart, this.woodsLight, renderOrder, bottom, top, drift, strength);
         this.createSky(order++);
@@ -320,6 +369,7 @@ export class Forest extends Object3D {
             const trees = this.addPicture(paintWoods(row), WOODS_AREA, order++, WOODS_TILE);
             trees.material.uniforms.light = this.woodsLight;
             trees.material.uniforms.cleared.value = CLEARED[i];
+            this.bend(trees.material, WOODS_BEND[i], row.base, WOODS_AREA.top);
             this.clearings.push({ depth: WOODS_DEPTHS[i], material: trees.material });
             const floor = this.addPicture(paintWoodsFloor(row), WOODS_FLOOR_AREA, order++, WOODS_TILE);
             floor.material.uniforms.light = this.woodsLight;
@@ -357,7 +407,7 @@ export class Forest extends Object3D {
         this.addSnow(paintGroundSnow(), GROUND_AREA, order, GROUND_TILE);
         order += 2;
         this.thermometer = new Thermometer(this.addPart, () => order++, this.animalLight.tint);
-        this.addSnow(paintBranchSnow(), BRANCH_SNOW_AREA, order++);
+        const branchSnow = this.addSnow(paintBranchSnow(), BRANCH_SNOW_AREA, order++);
         const ringSnow = this.addSnow(paintRingSnow(this.ringRadius), ringSnowArea(this.ringRadius), IN_FRONT - 1);
         ringSnow.material.uniforms.light = this.ringSnowLight;
         ringSnow.material.side = DoubleSide;
@@ -371,6 +421,9 @@ export class Forest extends Object3D {
         this.flowers = foliage[2].material;
         this.frosted = [{ material: foliage[0].material, share: 0.35 }, { material: foliage[1].material, share: 0.6 }];
         this.swaying.push(...foliage.map(({ material }) => material));
+        for (const { material } of [nearby[1], foliage[0], branchSnow]) material.uniforms.onBranch.value = 1;
+        this.bend(foliage[1].material, FERNS_BEND, -24, -16);
+        this.bend(foliage[2].material, FLOWERS_BEND, FLOWERS_AREA.bottom, FLOWERS_AREA.top);
         this.thermometer.show(this.temperature.celsius, this.temperature.unit);
         this.createBranchAnimals(order++);
         addMist(IN_FRONT + 2, -25, -13, 0.8, 0.75);
@@ -379,6 +432,12 @@ export class Forest extends Object3D {
         this.scheduleVisits();
         this.createRopes();
         this.createFireflies();
+    }
+
+    /** Let what grows in a picture lean with the wind, from its roots up. @param reach - how far, at the top */
+    private bend({ uniforms }: ShaderMaterial, reach: number, bottom: number, top: number): void {
+        uniforms.bend.value = reach;
+        uniforms.roots.value.set(bottom, top - bottom);
     }
 
     /** Add a picture of snow, which shows once it has snowed. */
@@ -441,9 +500,13 @@ export class Forest extends Object3D {
         return performers;
     }
 
-    /** Butterflies need dry weather and flowers. */
+    /** Butterflies need dry weather without much wind, and flowers. */
     private canFlutter(): boolean {
-        return this.weather.now.rain == 0 && this.isInFlower();
+        return this.weather.now.rain == 0 && !this.isTooWindy() && this.isInFlower();
+    }
+
+    private isTooWindy(): boolean {
+        return Math.abs(this.weather.now.wind) > BUTTERFLY_WIND;
     }
 
     /**
@@ -483,7 +546,8 @@ export class Forest extends Object3D {
     private createSky(renderOrder: number): void {
         this.sky = new ShaderMaterial({
             uniforms: {
-                fade: this.fade, time: this.swayTime, stars: { value: 0 },
+                fade: this.fade, time: this.steadyTime, stars: { value: 0 },
+                glow: { value: 0 }, bolt: { value: 0 }, strike: { value: new Vector2() }, aspect: { value: 1 }, lightning: { value: LIGHTNING },
                 skyTop: { value: new Color() }, skyMiddle: { value: new Color() }, skyLow: { value: new Color() }
             },
             vertexShader: `
@@ -493,11 +557,29 @@ export class Forest extends Object3D {
                     gl_Position = vec4(position.xy, 0.0, 1.0);
                 }`,
             fragmentShader: `
-                uniform vec3 skyTop, skyMiddle, skyLow;
-                uniform float fade, time, stars;
+                uniform vec3 skyTop, skyMiddle, skyLow, lightning;
+                uniform float fade, time, stars, glow, bolt, aspect;
+                uniform vec2 strike;             // where, and a random number
                 varying vec2 vUv;
                 float random(vec2 cell) {
                     return fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+                }
+                // how far a bolt is off its straight way down, at a height
+                float jag(float y, float seed) {
+                    float off = 0.0;
+                    float reach = 0.05;
+                    float steps = 7.0;
+                    for (int i = 0; i < 4; i++) {
+                        float at = y * steps;
+                        off += reach * (mix(random(vec2(floor(at), seed)), random(vec2(floor(at) + 1.0, seed)), fract(at)) - 0.5);
+                        reach *= 0.55;
+                        steps *= 2.1;
+                    }
+                    return off;
+                }
+                float boltAt(vec2 from, float seed, float width) {
+                    float away = abs(from.x - jag(from.y, seed));
+                    return smoothstep(width, width * 0.3, away) + 0.3 * smoothstep(width * 9.0, 0.0, away);
                 }
                 void main() {
                     vec3 color = vUv.y > 0.6 ?
@@ -511,6 +593,19 @@ export class Forest extends Object3D {
                     float shine = step(0.6, random(cell)) * (1.0 - smoothstep(size * 0.4, size, distance(fract(grid), star)));
                     shine *= 0.65 + 0.35 * sin(time * (0.5 + 2.0 * random(cell + 5.9)) + 6.3 * random(cell + 9.2));
                     color += vec3(0.85, 0.9, 1.0) * shine * stars * smoothstep(0.35, 0.8, vUv.y);
+                    if (glow > 0.0) {
+                        // clouds light up around it, most of all low in the sky
+                        vec2 from = vec2((vUv.x - strike.x) * aspect, vUv.y);
+                        float near = exp(-3.0 * dot(vec2(from.x, from.y - 0.62), vec2(from.x, from.y - 0.62)));
+                        color = mix(color, lightning, glow * (0.12 + 0.6 * near));
+                        // a bolt, and a branch that leaves it on its way down
+                        float shape = boltAt(from, strike.y, 0.0028) * smoothstep(0.3, 0.4, from.y);
+                        float fork = 0.72 - 0.12 * random(vec2(strike.y, 2.0));
+                        float side = random(vec2(strike.y, 4.0)) < 0.5 ? -0.6 : 0.6;
+                        vec2 forked = vec2(from.x - jag(fork, strike.y) + jag(fork, strike.y + 9.0) - (fork - from.y) * side, from.y);
+                        shape = max(shape, 0.7 * boltAt(forked, strike.y + 9.0, 0.0018) * step(from.y, fork) * smoothstep(fork - 0.25, fork - 0.1, from.y));
+                        color = mix(color, vec3(1.0, 0.98, 0.95), min(1.0, shape * bolt * 1.3));
+                    }
                     // a little noise hides bands in the gradient
                     color += (random(gl_FragCoord.xy) - 0.5) / 100.0;
                     gl_FragColor = vec4(color, 1.0) * fade;
@@ -552,7 +647,7 @@ export class Forest extends Object3D {
         geometry.setAttribute('position', new BufferAttribute(places, 3));
         geometry.setAttribute('seeds', new BufferAttribute(seeds, 2));
         this.fireflies = new ShaderMaterial({
-            uniforms: { fade: this.fade, time: this.swayTime, glow: { value: 0 }, arrived: { value: 0 }, width: { value: 0 }, pixels: { value: 0 } },
+            uniforms: { fade: this.fade, time: this.steadyTime, glow: { value: 0 }, arrived: { value: 0 }, width: { value: 0 }, pixels: { value: 0 } },
             vertexShader: `
                 attribute vec2 seeds;
                 uniform float time, fade, glow, arrived, width, pixels;
@@ -625,6 +720,11 @@ export class Forest extends Object3D {
                 light: { value: new Color(0xffffff) },
                 shift: { value: 0 },
                 sway: { value: 0 },
+                blow: this.blow,
+                bend: { value: 0 },           // how far its top leans in a storm
+                roots: { value: new Vector2(0, 1) }, // where that starts, and the height from there to the top
+                branchDip: this.branchDip,
+                onBranch: { value: 0 },       // 1 moves along with the branch
                 frost: { value: 0 },
                 clearing: { value: 1 },       // radius of the ring
                 cleared: { value: 0 },        // how much the picture fades behind the clock
@@ -639,12 +739,19 @@ export class Forest extends Object3D {
                 }`,
             fragmentShader: `
                 uniform sampler2D picture;
-                uniform float fade, time, strength, shift, sway, frost, clearing, cleared;
-                uniform vec2 size;
+                uniform float fade, time, strength, shift, sway, frost, clearing, cleared, blow, bend, branchDip, onBranch;
+                uniform vec2 size, roots;
                 uniform vec3 light;
                 varying vec2 vUv, vPlace;
+                ${BRANCH_SHAPE}
                 void main() {
                     vec2 uv = vUv + vec2(shift, 0.0);
+                    if (bend > 0.0) {
+                        float up = clamp((vPlace.y - roots.x) / roots.y, 0.0, 1.0);
+                        float wave = 0.75 + 0.35 * sin(time * 0.8 + vPlace.x * 0.3);
+                        uv.x -= bend * blow * wave * up * sqrt(up) / size.x;
+                    }
+                    if (onBranch > 0.0) uv.y -= branchDip * branchShape(vPlace.x) / size.y;
                     if (sway > 0.0) {
                         vec2 at = vUv * size;
                         uv += sway / size * vec2(
@@ -714,16 +821,18 @@ export class Forest extends Object3D {
         const toCamera = new Vector3().setFromMatrixColumn(this.camera.matrixWorld, 2);
         const point = new Vector3();
         this.ropes.forEach(({ side, strands, leafs }, ropeIndex) => {
-            const from = this.scenery.localToWorld(new Vector3(side * ROPE_X, ROPE_Y - 0.8, 0));
+            const from = this.scenery.localToWorld(new Vector3(
+                side * ROPE_X, ROPE_Y - 0.8 + this.branchDip.value * branchShape(side * ROPE_X), 0));
             const to = new Vector3(
                 side * Math.sin(ROPE_ANGLE) * this.ringRadius, Math.cos(ROPE_ANGLE) * this.ringRadius, 0);
+            const bow = (share: number) => ROPE_BOW * this.blow.value * Math.sin(Math.PI * share);
             strands.forEach(({ radius, turns, start }, strandIndex) => {
                 // all strands of one segment are next to each other, so a part of them is a short rope
                 const place = (segment: number, end: number) => {
                     const share = (segment + end) / ROPE_SEGMENTS;
                     const angle = start + turns * share;
                     point.lerpVectors(from, to, share)
-                        .addScaledVector(right, radius * Math.sin(angle))
+                        .addScaledVector(right, radius * Math.sin(angle) + bow(share))
                         .addScaledVector(toCamera, radius * Math.cos(angle));
                     const index = ((segment * this.ropes.length + ropeIndex) * ROPE_STRANDS + strandIndex) * 2 + end;
                     position.setXYZ(index, point.x, point.y, point.z);
@@ -735,7 +844,7 @@ export class Forest extends Object3D {
             });
             for (const { sprite, share, aside, size } of leafs) {
                 sprite.position.lerpVectors(from, to, share)
-                    .addScaledVector(right, aside).addScaledVector(toCamera, 0.4);
+                    .addScaledVector(right, aside + bow(share)).addScaledVector(toCamera, 0.4);
                 const grown = Math.min(1, Math.max(0, (this.ropeGrowth - share) * 6 + share));
                 sprite.visible = this.ropeGrowth > share;
                 sprite.scale.set(size * grown, size * grown, 1);

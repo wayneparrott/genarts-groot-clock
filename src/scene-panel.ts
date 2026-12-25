@@ -6,7 +6,7 @@ const STORAGE_KEY = 'groot-clock-scene';
 
 type Settings = {
     thermometer: boolean,
-    weather: 'town' | 'random' | 'off', // where rain, snow and mist come from
+    weather: 'town' | 'random' | 'off', // where rain, snow, mist and wind come from
     unit: TemperatureUnit,
     town?: Town
 };
@@ -171,15 +171,22 @@ export class ScenePanel {
         this.scene.setFireflyWeather(!!now && suitsFireflies(now));
         // showers come now and then if there is no telling what the weather is like
         this.scene.setWeather(!rainy ? settings.weather == 'off' ? 'off' : 'now and then' :
-            now ? { rain: now.rain, snow: now.snow, mist: now.mist, snowCover: now.snowCover } : town && !failed ? 'off' : 'now and then');
+            now ? {
+                rain: now.rain, snow: now.snow, mist: now.mist, snowCover: now.snowCover,
+                wind: now.wind, gusts: now.gusts, thunder: now.thunder
+            } : town && !failed ? 'off' : 'now and then');
     }
 
-    private describe({ celsius, sky, snowCover }: Weather): string {
+    private describe({ celsius, sky, air, snowCover }: Weather): string {
         const { thermometer, weather, unit, town } = this.settings;
         const parts = [];
         if (thermometer) parts.push(`${Math.round(toUnit(celsius, unit))}°`);
-        if (weather == 'town') parts.push(sky ?? (snowCover > 0 ? 'snow on the ground' : 'no rain'));
-        const text = `${parts.join(' and ')} in ${town.name}`;
+        if (weather == 'town') {
+            parts.push(sky ?? (snowCover > 0 ? 'snow on the ground' : 'no rain'));
+            if (air) parts.push(air);
+        }
+        const last = parts.pop();
+        const text = `${parts.length ? `${parts.join(', ')} and ` : ''}${last} in ${town.name}`;
         return text[0].toUpperCase() + text.slice(1);
     }
 

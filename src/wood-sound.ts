@@ -25,6 +25,7 @@ const LOG: Partials = [[1, 1, 1.5], [1.52, 0.35, 0.6], [2.47, 0.3, 0.35], [4.1, 
 
 const STRIKE_SECS = 1.6;                  // from one knock that counts the hours to the next
 const WIND = [0.16, 0.55];                // the breeze wanders between these. 0 is still
+const STORM = 1.1;                        // how much a storm adds to that, in times the breeze
 const WIND_CHANGE_SECS = [2.5, 6];
 const GUST_SECS = 6;
 const SONG_WAIT_SECS = [14, 45];          // from one bird in the woods to the next
@@ -72,6 +73,9 @@ export class WoodSound {
 
     /** Asked before each time a bird sings. */
     birdsong: () => Birdsong = () => 'song';
+
+    /** How hard the wind blows in the town, from 0 for the usual breeze to 1 for a storm. */
+    wind = 0;
 
     private background?: Background;
     private rain = 0;
@@ -219,7 +223,7 @@ export class WoodSound {
 
         this.repeat(t, at => {
             const seconds = randomIn(WIND_CHANGE_SECS);
-            const wind = randomIn(WIND);
+            const wind = randomIn(WIND) * (1 + STORM * this.wind);
             for (const { level, loud, power } of background.layers) {
                 level.gain.linearRampToValueAtTime(loud * wind ** power, at + seconds);
             }
@@ -272,6 +276,24 @@ export class WoodSound {
                 loud * Math.sin(Math.PI * (i / 63) ** 0.7) ** (2 * power)), t, GUST_SECS);
             sound.connect(swell);
             setTimeout(() => sound.disconnect(swell), (GUST_SECS + 1) * 1000);
+        }
+    }
+
+    /** Thunder far away: a few dull rolls that run into each other. Only heard along with a background. */
+    thunder(delaySecs: number): void {
+        if (!this.background) return;
+        const { far, air } = this.background;
+        const start = this.context.currentTime + delaySecs;
+        const rolls = Math.round(randomIn([3, 5]));
+        let t = start;
+        for (let i = 0; i < rolls; i++) {
+            const loud = randomIn([0.6, 1]) * (1 - 0.6 * i / rolls);
+            const attack = randomIn([0.15, 0.5]);
+            const fade = randomIn([1.8, 3.2]);
+            this.playNoise(this.filter('lowpass', randomIn([110, 190]), 0.6, far.input), this.pink, t, attack, fade, 1.1 * loud);
+            // small speakers can't play the lowest part
+            this.playNoise(this.filter('bandpass', randomIn([240, 340]), 0.7, air.input), this.pink, t, attack, fade * 0.7, 0.22 * loud);
+            t += randomIn([0.4, 1.3]);
         }
     }
 
