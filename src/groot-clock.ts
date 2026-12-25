@@ -459,7 +459,7 @@ export class GrootClock extends ThreeComponent {
         }
     }
 
-    /** Sign the picture in its bottom left corner. The mark stays there when the clock is turned or zoomed. */
+    /** Sign the picture in its bottom left corner. The mark stays there when the clock is moved or zoomed. */
     private addAuthorMark(): void {
         this.authorMark = new AuthorMark(this.timeline, MARK_START_SECS, MARK_GROW_SECS);
         this.camera.add(this.authorMark);
@@ -754,8 +754,8 @@ export class GrootClock extends ThreeComponent {
         
         this.controls.minDistance = 10;
         this.controls.maxDistance = 100;
-        // the clock has always turned and zoomed faster than the three.js defaults
-        this.controls.rotateSpeed = 5;
+        this.controls.enableRotate = false; // the clock always faces the viewer
+        // the clock has always zoomed faster than the three.js default
         this.controls.zoomSpeed = 2;
     }
 

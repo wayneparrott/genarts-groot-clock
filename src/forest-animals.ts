@@ -180,9 +180,6 @@ export class Squirrel extends ForestAnimal {
 /** A deer that steps out of the mist between the far trees, grazes for a while and fades away again. */
 export class Deer extends ForestAnimal {
 
-    /** How far the woods around it have moved sideways, as the clock was turned. */
-    pan = 0;
-
     private pose = { x: 0, facing: 1, neck: 0 };
     private walking = 0;                  // 0 to 1
     private stride = 0;
@@ -258,7 +255,7 @@ export class Deer extends ForestAnimal {
         this.stride += moved / 4.6;       // a full step of all four legs
         const { walking } = this;
 
-        this.position.set((x + this.pan) * this.size, this.y * this.size, this.position.z);
+        this.position.set(x * this.size, this.y * this.size, this.position.z);
         this.scale.set(facing * this.size, this.size, 1);
         for (const { thigh, shin, phase } of this.legs) {
             const angle = 2 * Math.PI * (this.stride + phase);

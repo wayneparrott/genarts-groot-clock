@@ -80,11 +80,11 @@ export class ForestWeather {
     private drips: Mesh;
     private uniforms = {
         time: { value: 0 }, rain: { value: 0 }, snow: { value: 0 }, wetness: { value: 0 }, lean: { value: 0 }, fade: { value: 0 },
-        zoom: { value: 1 }, turned: { value: 1 }, night: { value: 0 }, color: { value: new Color() }
+        zoom: { value: 1 }, night: { value: 0 }, color: { value: new Color() }
     };
 
     /**
-     * @param scenery - the group that always faces the camera
+     * @param scenery - the group with the pictures of the forest
      * @param ringRadius - of the clock
      * @param fade - of the whole forest
      */
@@ -125,7 +125,7 @@ export class ForestWeather {
         }
         for (let i = 0; i < CLOCK_DRIPS; i++) {
             const angle = random(-1, 1);
-            sources.push([this.ringRadius * Math.sin(angle), -this.ringRadius * Math.cos(angle) - 0.5, 1, Math.random()]);
+            sources.push([this.ringRadius * Math.sin(angle), -this.ringRadius * Math.cos(angle) - 0.5, 0, Math.random()]);
         }
         this.drips = this.createDrops(DRIP, inFront, sources);
         this.scenery.add(this.rain, this.flakes, this.drips);
@@ -188,9 +188,8 @@ export class ForestWeather {
      * @param wind - from 0 to 1
      * @param night - from 0 to 1
      * @param distance - of the camera, in times of where it starts
-     * @param turned - how wide the clock looks from the side the camera is on, from 0 to 1
      */
-    update(seconds: number, wind: number, night: number, distance: number, turned: number): void {
+    update(seconds: number, wind: number, night: number, distance: number): void {
         if (this.plan == 'now and then') {
             this.showers.update(seconds);
             this.mists.update(seconds);
@@ -218,7 +217,6 @@ export class ForestWeather {
         uniforms.wetness.value = this.wetness;
         uniforms.lean.value = 0.05 + 0.22 * wind;
         uniforms.zoom.value = Math.max(1, distance);
-        uniforms.turned.value = turned;
         uniforms.night.value = night;
         uniforms.color.value.copy(DAY_DROPS).lerp(NIGHT_DROPS, night);
 
@@ -280,7 +278,7 @@ export class ForestWeather {
             uniforms: this.uniforms,
             vertexShader: `
                 attribute vec4 drop;
-                uniform float time, rain, snow, wetness, lean, zoom, turned, night;
+                uniform float time, rain, snow, wetness, lean, zoom, night;
                 varying vec2 at;
                 varying float ring, opacity;
                 const float GROUND = ${(GROUND_TOP - 0.3).toFixed(2)};
@@ -364,12 +362,12 @@ const SPLASH = `
         return vec3(x + position.x * 0.6 * age, y + (position.y - 0.5) * 0.4 * age, 0.0);
     }`;
 
-/** drop: where it hangs, whether that is on the clock, and the least wetness it falls in */
+/** drop: where it hangs, 0, and the least wetness it falls in */
 const DRIP = `
     vec3 placeDrop() {
         float period = mix(2.4, 6.5, drop.w);
         float falling = mod(time + drop.w * 40.0, period) - (period - 1.7);
-        float x = drop.x * mix(1.0, turned, drop.z);
+        float x = drop.x;
         float ground = GROUND - 1.2 - 0.8 * drop.w;
         float landing = sqrt((drop.y - ground) / 24.0);
         opacity = 0.9 * smoothstep(drop.w - 0.08, drop.w, wetness);

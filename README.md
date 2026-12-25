@@ -4,7 +4,7 @@ This web project experiment implements a fun analog clock constructed
 from a growth of branches and leaves. The project is named Groot Clock after the tree-like superhero [Groot](https://en.wikipedia.org/wiki/Groot). 
 
 **[See the live demo](https://wayneparrott.github.io/genarts-groot-clock/)**. The clock takes about 25 seconds to grow in, 
-then keeps your local time. Drag to orbit and scroll to zoom.
+then keeps your local time. Scroll or pinch to zoom.
 
 ![The clock grows in, hanging from a tree in a misty forest, while a squirrel, a deer and butterflies pass by](screenshot-animated.gif)
 
