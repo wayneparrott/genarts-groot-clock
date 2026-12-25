@@ -23,7 +23,8 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/vine-strands.ts` draws thick, stiff vines, which the rest of the bird is woven from.
 - `src/wood-sound.ts` makes all the sounds live from noise and sine waves: backgrounds, chimes, gusts, crunching leaves, and the bird and aardvark.
 - `src/clock-sound.ts` is the leaf button and its panel, the saved settings and the timing of the hourly chime. The panel's markup and styles are in `src/index.html`.
-- `src/backdrop.ts` switches the background behind the clock and saves the choice.
+- `src/themes.ts` holds the colors of each theme, and `ThemePainter` gives them to the vines and leaves.
+- `src/theme-picker.ts` switches the theme from the panel and saves the choice.
 - `src/util.ts` has the wobbly line, circle and gradient helpers.
 - `src/lines.ts`, `src/circles.ts` and `src/crooked-lines-example.ts` are standalone demos.
 - `src/three-component.ts` is the base class with the scene, camera, controls and render loop. It also re-exports three.js, so import three.js classes from it.
@@ -32,7 +33,8 @@ There are no automated tests. Check a visual or timing change by looking at it i
 
 - `src/three-component.ts` turns off three.js color management so colors render as written. Turning it on changes the look of the vines and leaves.
 - After upgrading three.js or GSAP, compare the clock before and after in a browser, including dragging and zooming, and run `npm audit`.
-- The backgrounds are CSS on `body` in `src/index.html`, seen through the transparent canvas. They stay put when the clock is dragged or zoomed. To add one, add its styles and an option in the panel's `backdrop` select.
+- The backgrounds are CSS on `body` in `src/index.html`, seen through the transparent canvas. They stay put when the clock is dragged or zoomed. To add a theme, add its background there, an option in the panel's `backdrop` select and its colors in `THEMES`. Without colors in `THEMES` the clock keeps its own. On a dark background, also add it to the `#sound-button` styles.
+- A new vine or leaf on the clock needs `painter.addVine()` or `painter.addLeaf()` to follow the theme. The bird and the aardvark keep their own colors, so check that both stand out from a new background.
 - Vines are drawn in by growing `dashSize` on a `LineDashedMaterial`, so each line needs its own material and `computeLineDistances()`.
 - Hands rotate clockwise with negative angles. They never tween across 12: they tween to just short of a full turn, then reset to 0.
 - Add `?leaf-pace=60` to the address to see an hour of falling leaves in a minute. It speeds up shedding, regrowth and browning, not the motion of each leaf. It slows down during a run of gusts, so their effect shows. Check the pile's shape after several gusts too: it should stay a triangle.
