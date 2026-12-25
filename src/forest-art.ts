@@ -24,6 +24,18 @@ export const BRANCH: Point[] = [
     [31.9, 8], [26.7, 13.6], [17.5, 16.6], [7.4, 17.8], [-2.8, 17.6], [-12, 18.8], [-19.4, 17.5], [-25.3, 18.6]
 ];
 
+const BRANCH_JOINT = 29;                  // the branch moves in the wind to the left of here
+const BRANCH_REACH = 54;
+
+/** @returns how much of the movement of its tip the branch follows at x */
+export const branchShape = (x: number) => Math.min(1.2, Math.max(0, (BRANCH_JOINT - x) / BRANCH_REACH)) ** 2;
+
+/** The same for a shader. */
+export const BRANCH_SHAPE = `
+    float branchShape(float x) {
+        return pow(clamp((${BRANCH_JOINT.toFixed(1)} - x) / ${BRANCH_REACH.toFixed(1)}, 0.0, 1.2), 2.0);
+    }`;
+
 /** Thinner ones that grow from it, in view from where the camera starts. */
 export const TWIGS: { points: Point[], width: number }[] = [
     { points: [[17.5, 16.4], [12.9, 19.8], [9.7, 24], [8, 28]], width: 1.1 },

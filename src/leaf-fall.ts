@@ -5,6 +5,7 @@ import {
 import { leafStage } from "./leaf-seasons";
 import { colorAt } from "./gradients";
 import { leafColor, Theme } from "./themes";
+import { Breeze } from "./breeze";
 import { MathUtils } from "./util";
 import { gsap } from "gsap";
 
@@ -52,6 +53,15 @@ const WAVE_FLUTTER = 0.35;                // and how far they flutter back and f
 const STEM = 0.4;                         // from the middle of a leaf to its stem, for a leaf of size 1
 const HOP = [0.15, 0.9];                  // how high blown leafs hop above the pile and ground
 const MAX_SPELL_PACE = 10;                // a faster pace slows to this in a spell, or new leafs would hide its effect
+
+// the wind of the town, see Breeze. These are for a storm, and it takes less of each in a lighter wind
+const WINDY_FALLS = 2;                    // how many more leafs fall, in times the usual
+const CARRIED_CHANCE = 0.55;              // that a leaf is blown away instead of landing below the clock
+const CARRY_SPEED = [9, 15];
+const CARRY_SECS = [7, 10];
+const SKIM_SECS = 2.5;                    // from one leaf the wind takes off the pile to the next
+const SKIM_HEIGHT = 1;                    // it leaves a pile that is lower than this alone
+const DRIFT = 2.5;                        // how far falling leafs swerve before they land
 
 // leafs thrown up by the aardvark
 const GRAVITY = 17;
@@ -118,7 +128,7 @@ const FRAGMENT_SHADER = `
 /** A leaf that has let go of its vine. */
 type FallenLeaf = {
     slot: number,           // index in the instanced mesh
-    state: 'falling' | 'settling' | 'lying' | 'blowing' | 'kicked',
+    state: 'falling' | 'settling' | 'lying' | 'blowing' | 'kicked' | 'carried',
     age: number,            // seconds in this state. Negative while a gust has not reached the leaf yet
     position: Vector3,
     rotation: Quaternion,
@@ -210,6 +220,9 @@ export class LeafFall {
     private untilNextGust = 0;
     private gustAges = new Array<number>(); // seconds since each gust that still blows began
     private gustDirection = 1;
+    private breeze?: Breeze;                // the wind of the town, if it blows
+    private waving = false;
+    private untilNextSkim = SKIM_SECS;
 
     /**
      * @param map - the leaf image
@@ -352,9 +365,15 @@ export class LeafFall {
         this.running = true;
     }
 
-    /** Move the leafs. Call before each frame with the seconds since the last one. */
-    update(seconds: number): void {
+    /**
+     * Move the leafs. Call before each frame.
+     *
+     * @param seconds - since the last frame
+     * @param breeze - the wind of the town. Unlike the gusts it blows for hours, so it leaves most of the pile
+     */
+    update(seconds: number, breeze?: Breeze): void {
         if (!this.running) return;
+        this.breeze = breeze?.isStill() ? undefined : breeze;
 
         // The browser stops drawing a hidden page. Add the leafs that fell in the meantime.
         if (seconds > 2) {
@@ -374,10 +393,16 @@ export class LeafFall {
             // a gust is over once it has blown past the far side
             const lastSecs = 2 * GROUND_HALF_WIDTH / GUST_FRONT_SPEED + GUST_SECS;
             this.gustAges = this.gustAges.map(age => age + seconds).filter(age => age < lastSecs);
-            this.wave();
         }
+        const windy = this.gustAges.length > 0 || !!this.breeze;
+        // once more after the wind has died down, so that they come to rest
+        if (windy || this.waving) this.wave();
+        this.waving = windy;
 
-        this.untilNextFall -= seconds * pace;
+        const breezeNow = Math.abs(this.breeze?.at(0) ?? 0);
+        this.untilNextFall -= seconds * pace * (1 + WINDY_FALLS * breezeNow);
+        this.untilNextSkim -= seconds * pace * breezeNow ** 2;
+        if (this.untilNextSkim <= 0) this.skim();
         while (this.untilNextFall <= 0) {
             this.shedLeaf();
             if (Math.random() < FLURRY_CHANCE) this.startFlurry();
@@ -393,6 +418,7 @@ export class LeafFall {
             if (leaf.state == 'falling') this.fall(leaf, seconds);
             else if (leaf.state == 'settling') this.settle(leaf);
             else if (leaf.state == 'kicked') this.fly(leaf, seconds);
+            else if (leaf.state == 'carried') this.carry(leaf, seconds);
             else this.blow(leaf, seconds);
         }
         this.mesh.instanceMatrix.needsUpdate = true;
@@ -405,8 +431,13 @@ export class LeafFall {
         for (let i = 0; i < count; i++) this.flurry.push(MathUtils.random(0, FLURRY_SECS));
     }
 
-    /** How hard the wind blows at x, from 0 to 1. A gust arrives at one side first. */
-    private windAt(x: number): number {
+    /** How hard the gusts and the wind of the town blow at x, from -1 to 1. Above 0 it is to the right. */
+    private airAt(x: number): number {
+        return clamp(this.gustAt(x) * this.gustDirection + (this.breeze?.at(x) ?? 0), -1, 1);
+    }
+
+    /** How hard a gust blows at x, from 0 to 1. It arrives at one side first. */
+    private gustAt(x: number): number {
         let wind = 0;
         for (const age of this.gustAges) {
             const progress = (age - this.gustDelay(x)) / GUST_SECS;
@@ -422,10 +453,11 @@ export class LeafFall {
 
     /** Turn the leafs on the clock with the wind. They return to rest as it dies down. */
     private wave(): void {
-        const downwind = this.gustDirection > 0 ? 0 : Math.PI;
         const position = new Vector3();
         for (const leaf of this.wavingLeafs) {
-            const wind = this.windAt(leaf.sprite.getWorldPosition(position).x);
+            const air = this.airAt(leaf.sprite.getWorldPosition(position).x);
+            const wind = Math.abs(air);
+            const downwind = air > 0 ? 0 : Math.PI;
             const rotation = leaf.sprite.material.rotation - leaf.turn;
             this.turnLeaf(leaf, wind * (WAVE_LEAN * Math.sin(downwind - rotation) +
                 WAVE_FLUTTER * Math.sin(performance.now() / 1000 * leaf.rate + leaf.phase)));
@@ -489,6 +521,7 @@ export class LeafFall {
         leaf.rotation.copy(leaf.fromRotation);
         leaf.opacity = leaf.fromOpacity;
         leaf.to.copy(this.landingPoint(leaf.from.x));
+        if (Math.random() < CARRIED_CHANCE * Math.abs(this.breeze?.at(leaf.from.x) ?? 0)) this.carryOff(leaf);
         this.moving.add(leaf);
         this.draw(leaf);
 
@@ -564,7 +597,7 @@ export class LeafFall {
         const { position, from, to, age } = leaf;
 
         // a gust carries the leafs in the air along, but not so far that it flattens the pile
-        const push = this.windAt(position.x) * this.gustDirection * FALLING_PUSH * seconds;
+        const push = this.gustAt(position.x) * this.gustDirection * FALLING_PUSH * seconds;
         from.x += push;
         to.x = clamp(to.x + push, -GROUND_HALF_WIDTH + 0.1, GROUND_HALF_WIDTH - 0.1);
 
@@ -580,7 +613,9 @@ export class LeafFall {
         const left = position.y - landingY;
         const progress = clamp((from.y - position.y) / (from.y - landingY), 0, 1);
         const sway = leaf.sway * Math.min(1, age / 1.5) * Math.min(1, left / 2);
-        position.x = from.x + (to.x - from.x) * progress + sway * Math.sin(swing);
+        // the wind of the town only bends its way, or the pile would grow lopsided
+        const drift = DRIFT * (this.breeze?.at(position.x) ?? 0) * Math.sin(Math.PI * progress);
+        position.x = from.x + (to.x - from.x) * progress + drift + sway * Math.sin(swing);
         position.z = from.z + (to.z - from.z) * progress + 0.4 * sway * Math.cos(swing);
 
         leaf.toRotation.setFromEuler(new Euler(
@@ -588,6 +623,44 @@ export class LeafFall {
         leaf.rotation.slerpQuaternions(leaf.fromRotation, leaf.toRotation, smooth(Math.min(1, age / 1.5)));
         leaf.opacity = leaf.fromOpacity + (0.95 - leaf.fromOpacity) * Math.min(1, age);
         this.draw(leaf);
+    }
+
+    /** Let the wind of the town take a leaf along. */
+    private carryOff(leaf: FallenLeaf): void {
+        leaf.state = 'carried';
+        leaf.speed = randomIn(CARRY_SPEED);
+        leaf.duration = randomIn(CARRY_SECS);
+        leaf.spin = MathUtils.random(2, 5);
+    }
+
+    /** Blow a leaf out of the view. It sinks slowly, and skips along the ground if it comes that far. */
+    private carry(leaf: FallenLeaf, seconds: number): void {
+        const { position, velocity, age } = leaf;
+        if (age >= leaf.duration) {
+            this.remove(leaf);
+            return;
+        }
+        velocity.x += (leaf.speed * (this.breeze?.at(position.x) ?? 0) - velocity.x) * Math.min(1, seconds * 1.2);
+        velocity.y = Math.min(1, age) * (-1.6 + 2.2 * Math.sin(leaf.swayRate * age + leaf.phase));
+        position.addScaledVector(velocity, seconds);
+        position.y = Math.max(position.y, this.surfaceY(position.x) + 0.2);
+        const tumble = new Vector3(0.3 * leaf.sway, 0.5, -Math.sign(velocity.x)).normalize();
+        leaf.rotation.premultiply(new Quaternion().setFromAxisAngle(tumble, leaf.spin * Math.min(1, age) * seconds));
+        leaf.opacity = leaf.fromOpacity * smooth(Math.min(1, (leaf.duration - age) / 1.5));
+        this.draw(leaf);
+    }
+
+    /** Have the wind of the town take a leaf off the top of the pile. */
+    private skim(): void {
+        this.untilNextSkim = SKIM_SECS * MathUtils.random(0.5, 1.5);
+        if (this.pileHeight() < SKIM_HEIGHT) return;
+        const leaf = this.stacks.reduce((a, b) => b.length > a.length ? b : a).pop();
+        // one that has just landed may still be settling
+        leaf.age = 0;
+        leaf.fromOpacity = leaf.opacity;
+        leaf.velocity.set(0, 0, 0);
+        this.carryOff(leaf);
+        this.moving.add(leaf);
     }
 
     /** Give a leaf its place on the pile, and start a windy spell if the pile is tall. */
@@ -663,7 +736,7 @@ export class LeafFall {
     private startSpell(): void {
         this.gustHeight = randomIn(GUST_HEIGHT);
         this.gustsLeft = Math.round(randomIn(GUSTS));
-        this.gustDirection = MathUtils.flipCoin() ? 1 : -1;
+        this.gustDirection = Math.sign(this.breeze?.at(0) ?? 0) || (MathUtils.flipCoin() ? 1 : -1);
         this.untilNextGust = 0;
     }
 
@@ -850,6 +923,11 @@ export class LeafFall {
     /** Whether a run of gusts is going on. */
     isWindy(): boolean {
         return this.gustsLeft > 0 || this.gustAges.length > 0;
+    }
+
+    /** Which way a run of gusts blows: -1 to the left, 1 to the right, or 0 if there is none. */
+    spellDirection(): number {
+        return this.isWindy() ? this.gustDirection : 0;
     }
 
     /** Height of the tallest stack. */
