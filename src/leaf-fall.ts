@@ -2,6 +2,7 @@ import {
     Camera, Color, DoubleSide, DynamicDrawUsage, Euler, InstancedBufferAttribute, InstancedMesh,
     Matrix4, PlaneGeometry, Quaternion, ShaderMaterial, Sprite, Texture, Vector2, Vector3
 } from "./three-component";
+import { colorAt, leafTint, Theme } from "./themes";
 import { MathUtils } from "./util";
 import { gsap } from "gsap";
 
@@ -183,6 +184,7 @@ export class LeafFall {
     private opacity = new InstancedBufferAttribute(new Float32Array(MAX_LEAFS), 1);
     private landedAt = new InstancedBufferAttribute(new Float32Array(MAX_LEAFS), 1);
 
+    private theme?: Theme;
     private running = false;
     private now = 0;
     private untilNextFall = 0;
@@ -245,6 +247,30 @@ export class LeafFall {
         };
         this.wavingLeafs.push(leaf);
         return leaf;
+    }
+
+    /** Color the leafs that fell and the ones still to fall. Leafs on a vine are colored by the clock. */
+    setTheme(theme?: Theme): void {
+        this.theme = theme;
+        for (let slot = 0; slot < MAX_LEAFS; slot++) {
+            this.newLeafColor().toArray(this.leafColor.array, slot * 3);
+            this.oldLeafColor().toArray(this.autumnColor.array, slot * 3);
+        }
+        this.leafColor.needsUpdate = this.autumnColor.needsUpdate = true;
+    }
+
+    /** A random color for a leaf that just fell. */
+    private newLeafColor(): Color {
+        return this.theme ?
+            leafTint(colorAt(this.theme.leafs, Math.random())) : new Color(1.0, MathUtils.random(0.6, 1), 0);
+    }
+
+    /** A random color for a leaf that has lain for a while. */
+    private oldLeafColor(): Color {
+        const color = this.theme ?
+            colorAt(this.theme.fallenLeafs, Math.random()) :
+            AUTUMN_COLORS[Math.floor(Math.random() * AUTUMN_COLORS.length)].clone();
+        return color.multiplyScalar(MathUtils.random(0.85, 1.25));
     }
 
     /** Start shedding leafs. */
@@ -415,9 +441,7 @@ export class LeafFall {
     private createLeaf(color: Color, scale: number): FallenLeaf {
         const slot = this.freeSlots.pop();
         color.toArray(this.leafColor.array, slot * 3);
-        AUTUMN_COLORS[Math.floor(Math.random() * AUTUMN_COLORS.length)].clone()
-            .multiplyScalar(MathUtils.random(0.85, 1.25))
-            .toArray(this.autumnColor.array, slot * 3);
+        this.oldLeafColor().toArray(this.autumnColor.array, slot * 3);
         this.landedAt.setX(slot, NEVER);
         this.leafColor.needsUpdate = this.autumnColor.needsUpdate = this.landedAt.needsUpdate = true;
 
@@ -700,8 +724,7 @@ export class LeafFall {
         const interval = FALL_INTERVAL_SECS /
             (1 + FLURRY_CHANCE * ((FLURRY_LEAFS[0] + FLURRY_LEAFS[1]) / 2 - 1));
         for (let time = start; time < this.now && this.freeSlots.length; time += interval) {
-            const leaf = this.createLeaf(
-                new Color(1.0, MathUtils.random(0.6, 1), 0), MathUtils.random(0.5, 1.0));
+            const leaf = this.createLeaf(this.newLeafColor(), MathUtils.random(0.5, 1.0));
             const angle = MathUtils.random(0, 2 * Math.PI);
             leaf.to.copy(this.landingPoint(this.sourceRadius * Math.cos(angle)));
             this.place(leaf);
