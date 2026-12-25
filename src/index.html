@@ -271,6 +271,31 @@
             color: #25651a;
         }
 
+        #preview-settings output {
+            float: right;
+            font-size: 14px;
+            line-height: 22px;
+        }
+
+        #preview-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        #sound-panel #preview-buttons button {
+            margin: 0;
+        }
+
+        #sound-panel [aria-pressed=true] {
+            background-color: #2f7d1c;
+            color: white;
+        }
+
+        #sound-panel #preview-end + .note {
+            margin: 10px 0 0;
+        }
+
         #sound-controls {
             margin-top: 18px;
         }
@@ -297,6 +322,44 @@
             }
         }
 
+        /* an upright phone: keep the preview low, so that more of the forest shows above it */
+        @media (max-width: 500px) {
+
+            #sound-panel:has(#preview-settings:not([hidden])) {
+                width: 100%;
+            }
+
+            #preview-settings label {
+                display: grid;
+                grid-template-columns: 92px 1fr 108px;
+                align-items: center;
+                min-height: 34px;
+                margin: 0;
+            }
+
+            #sound-panel #preview-settings input {
+                order: 1;
+                margin: 0;
+            }
+
+            #preview-settings output {
+                order: 2;
+                font-size: 13px;
+                text-align: right;
+            }
+
+            #preview-buttons {
+                grid-template-columns: repeat(4, auto);
+                gap: 6px;
+                margin-top: 6px;
+            }
+
+            #sound-panel #preview-buttons button {
+                padding: 6px 2px;
+                font-size: 14px;
+            }
+        }
+
         /* a phone on its side: put the panel next to the button, in two columns */
         @media (max-height: 500px) and (min-width: 560px) {
 
@@ -309,12 +372,13 @@
             }
 
             #scene-settings,
+            #preview-settings,
             #sound-controls {
                 columns: 2;
                 column-gap: 24px;
             }
 
-            #sound-panel :is(label, p, button, #town-search) {
+            #sound-panel :is(label, p, button, #town-search, #preview-buttons) {
                 break-inside: avoid;
             }
         }
@@ -336,6 +400,7 @@
         <div id="panel-tabs" role="tablist" aria-label="Settings">
             <button id="scene-tab" type="button" role="tab" aria-selected="true" aria-controls="scene-settings">Scene</button>
             <button id="sound-tab" type="button" role="tab" aria-selected="false" aria-controls="sound-settings" tabindex="-1">Sound</button>
+            <button id="preview-tab" type="button" role="tab" aria-selected="false" aria-controls="preview-settings" tabindex="-1">Preview</button>
         </div>
         <div id="scene-settings" role="tabpanel" aria-labelledby="scene-tab">
             <label>Theme
@@ -413,6 +478,25 @@
                 <label><input name="quietNights" type="checkbox">No chime from 10 pm to 6 am</label>
                 <button id="sound-play" type="button">Play the chime now</button>
             </div>
+        </div>
+        <div id="preview-settings" role="tabpanel" aria-labelledby="preview-tab" hidden>
+            <p id="preview-elsewhere" class="note" hidden></p>
+            <label data-shows-in="forest">Time of day <output></output>
+                <input name="previewHour" type="range" min="0" max="23.75" step="0.25"></label>
+            <label data-shows-in="leaves">Season <output></output>
+                <input name="previewSeason" type="range" min="0" max="11.75" step="0.25"></label>
+            <label data-shows-in="forest">Moon <output></output>
+                <input name="previewMoon" type="range" min="0" max="1" step="0.03125"></label>
+            <label data-shows-in="forest">Wind <output></output>
+                <input name="previewWind" type="range" min="-40" max="40" step="5"></label>
+            <div id="preview-buttons" data-shows-in="forest" role="group" aria-label="Weather and fireflies">
+                <button type="button" value="snow" aria-pressed="false">Snow</button>
+                <button type="button" value="rain" aria-pressed="false">Rain</button>
+                <button type="button" value="storm" aria-pressed="false">Storm</button>
+                <button type="button" value="fireflies" aria-pressed="false">Fireflies</button>
+            </div>
+            <button id="preview-end" type="button" disabled>Back to now</button>
+            <p class="note" data-shows-in="leaves">The hands keep the real time. Nothing here is saved.</p>
         </div>
     </form>
     <script src="index.js"></script>

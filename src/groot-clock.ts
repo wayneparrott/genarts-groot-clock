@@ -18,6 +18,7 @@ import { DialName } from "./dial-name";
 import { AuthorMark } from "./author-mark";
 import { DIGITS } from "./digits";
 import { WeatherPlan } from "./forest-weather";
+import { Preview } from "./preview";
 import { TemperatureUnit } from "./thermometer";
 import { gsap } from "gsap";
 
@@ -90,6 +91,8 @@ const PREVIEW_PILE_SECS = 30 * 60;        // start with the leafs of this much t
 const PREVIEW_WAIT_SECS = 6;              // between visits
 const PREVIEW_PERCH_SECS = [20, 35];
 
+const SEASON_DELAY_SECS = 0.25;           // painting all the leafs takes a moment, so a preview waits for the slider to rest
+
 const RAD_PER_DEG = Math.PI / 180.0;
 const DEG_PER_SEC = 6.0;
 const DEG_PER_MIN = 6.0;
@@ -132,6 +135,7 @@ export class GrootClock extends ThreeComponent {
     private theme?: Theme;
     private latitude?: number;
     private month?: number;               // see leafMonth()
+    private seasonTimer?: number;         // while someone may still move the slider of the season
     private leafFall: LeafFall;
     private aardvark: Aardvark;
     private bird: Bird;
@@ -758,6 +762,21 @@ export class GrootClock extends ThreeComponent {
         this.forest?.setWeather(plan);
     }
 
+    /** Show the forest and the leafs under other conditions than the real ones. The hands keep the time. */
+    setPreview(preview: Preview): void {
+        this.forest?.setPreview(preview);
+        clearTimeout(this.seasonTimer);
+        this.seasonTimer = window.setTimeout(() => {
+            this.seasonTimer = undefined;
+            this.updateSeason();
+        }, SEASON_DELAY_SECS * 1000);
+    }
+
+    /** What the forest shows right now, for the Preview tab. */
+    getConditions() {
+        return { ...this.forest.conditions, latitude: this.latitude };
+    }
+
     /** Tell the clock where the town is, as that sets the season. */
     setLatitude(latitude?: number): void {
         this.latitude = latitude;
@@ -781,7 +800,7 @@ export class GrootClock extends ThreeComponent {
 
     /** Let the leafs follow the season. A theme with its own colors is in full leaf all year. */
     private updateSeason(): void {
-        if (!this.forest) return;
+        if (!this.forest || this.seasonTimer) return;
         const month = leafMonth(this.forest.time(), this.latitude);
         if (month === this.month) return;
         this.month = month;

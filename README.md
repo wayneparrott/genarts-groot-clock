@@ -39,6 +39,12 @@ Themes with leaf colors of their own keep them all year.
 **Call the animals** in the panel behind the leaf button brings all the animals of the scene in soon after each other, in random order. 
 If there is no pile yet, the aardvark looks up at the clock until a few leaves come down.
 
+### Try out the effects
+
+The **Preview** tab behind the leaf button has sliders for the time of day, the season, the moon and the wind, and buttons for snow, rain, a storm and fireflies. 
+What you change shows in the forest clearing within seconds. The hands keep the real time. **Back to now** brings back the real conditions, and so does loading the page again. 
+On the soft backgrounds you can preview the season too.
+
 ### The forest clearing
 
 The clock starts in a forest clearing, where it hangs from the branch of an old tree. Zoom out to see the whole tree, up to its leafy crown. The trees open up behind the clock, so its face is easy to read.
@@ -54,10 +60,11 @@ The weather comes from [Open-Meteo](https://open-meteo.com/). Your town is sent 
 
 ## Make it yours
 
-The leaf button in the corner opens a panel with two tabs. On a phone held sideways the settings are in two columns. Your choices are saved in your browser.
+The leaf button in the corner opens a panel with three tabs. On a phone held sideways the settings are in two columns. Your choices under Scene and Sound are saved in your browser.
 
 - **Scene** has the themes. Besides the forest clearing, warm parchment, misty woods and pale cyan change the background. Midnight ember, neon jungle, cobalt and gold, sunset, northern lights and color wheel also recolor the vines, leaves, numbers and hands. The weather and the thermometer of the forest are here too.
 - **Sound** turns on a quiet background of wind, leaves and a few far-off notes, and a wooden chime at the top of the hour. You can pick other background sounds and chimes, set the volumes, have knocks count the hours, and silence the chime at night. You also hear the animals, the rain, stronger wind and far-off thunder. The birds follow the season: they sing in full from spring to autumn, give only a few single calls in winter, and are almost silent while it snows or rains hard in the forest. The sounds are made live in the browser, so the background never repeats.
+- **Preview** lets you [try out the effects](#try-out-the-effects). Nothing in it is saved.
 
 ## About the project
 
