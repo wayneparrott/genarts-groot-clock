@@ -224,13 +224,13 @@
             font-weight: bold;
         }
 
-        #temperature-settings {
+        #town-settings {
             margin: 0 0 14px 8px;
             padding-left: 17px;
             border-left: 2px solid #b9d3ae;
         }
 
-        #temperature-settings label[for=town] {
+        #town-settings label[for=town] {
             margin: 0;
         }
 
@@ -323,22 +323,28 @@
                 </select>
             </label>
             <div id="forest-settings" hidden>
-                <label><input name="weather" type="checkbox">Rain and mist</label>
+                <label>Rain, snow and mist
+                    <select name="weather">
+                        <option value="town">As in my town</option>
+                        <option value="random">Now and then</option>
+                        <option value="off">Off</option>
+                    </select>
+                </label>
                 <label><input name="thermometer" type="checkbox">Thermometer on the tree</label>
-                <div id="temperature-settings" hidden>
-                    <label for="town">Your town</label>
+                <label id="unit-setting" hidden>Degrees
+                    <select name="unit">
+                        <option value="fahrenheit">Fahrenheit</option>
+                        <option value="celsius">Celsius</option>
+                    </select>
+                </label>
+                <div id="town-settings" hidden>
+                    <label for="town">Your town or zip code</label>
                     <div id="town-search">
                         <input id="town" name="town" type="text" autocomplete="address-level2" maxlength="80" placeholder="Austin, Texas">
                         <button id="town-find" type="button">Find</button>
                     </div>
                     <label id="town-choices" hidden>Not that one? <select name="townChoice"></select></label>
-                    <label>Degrees
-                        <select name="unit">
-                            <option value="fahrenheit">Fahrenheit</option>
-                            <option value="celsius">Celsius</option>
-                        </select>
-                    </label>
-                    <p id="temperature-status" role="status"></p>
+                    <p id="town-status" role="status"></p>
                     <p class="note">Your town goes to <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, which provides the weather.</p>
                 </div>
             </div>

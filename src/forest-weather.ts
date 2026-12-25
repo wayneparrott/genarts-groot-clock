@@ -14,11 +14,17 @@ const MIST_WAIT_SECS = [12 * 60, 30 * 60];
 const MIST_SECS = [2 * 60, 4 * 60];
 const THIN_MIST = 0.16;                   // on a clear day
 const CLEARING_SECS = 8;                  // when the weather is switched off
+const CHANGE_SECS = 30;                   // when the weather of a town changes
 const DRYING_SECS = 100;                  // it drips for this long after a shower
-const TOP = 27;                           // rain falls from above the view
+const SNOWING_SECS = 4 * 60;              // until the snow lies deep, if none lay before
+const SETTLING_SECS = 20;                 // for snow that lies in the town already
+const MELTING_SECS = 3 * 60;
+const TOP = 27;                           // rain and snow fall from above the view
 
 const FAR_DROPS = 420;
 const NEAR_DROPS = 130;
+const FAR_FLAKES = 900;
+const NEAR_FLAKES = 200;
 const SPLASHES = 90;
 const BRANCH_DRIPS = 16;
 const CLOCK_DRIPS = 12;
@@ -26,9 +32,21 @@ const CLOCK_DRIPS = 12;
 const MIST_TILE = 64;
 const DAY_DROPS = new Color('#ffffff');
 const NIGHT_DROPS = new Color('#c3d8ee');
+const MAX_TIME = 3000;                    // starting over keeps it small enough for a phone to tell the frames apart
 
 // Add ?weather to the page address to see showers and mist soon and again and again.
 const WEATHER_PREVIEW = new URLSearchParams(location.search).has('weather');
+
+// Add ?snow to see it snow, on deep snow.
+const SNOW_PREVIEW = new URLSearchParams(location.search).has('snow');
+
+/**
+ * Showers and mist that come now and then, or none, or the steady weather of a town.
+ */
+export type WeatherPlan = 'now and then' | 'off' | SteadyWeather;
+
+/** All are from 0 to 1. `snowCover` is the snow that lies already. */
+export type SteadyWeather = { rain: number, snow: number, mist: number, snowCover: number };
 
 /** Adds a picture to the forest that repeats sideways, see Forest.addPicture(). */
 type AddPicture = (texture: Texture, area: Area, renderOrder: number, tile: number) => Mesh<any, ShaderMaterial>;
@@ -36,26 +54,30 @@ type AddPicture = (texture: Texture, area: Area, renderOrder: number, tile: numb
 const { random } = MathUtils;
 
 /**
- * Mist that drifts between the trees and thickens now and then, and light showers. Drops fall from
- * the branch and the clock for a while after a shower.
+ * Mist that drifts between the trees and thickens now and then, light showers, and snow. Drops fall from
+ * the branch and the clock for a while after a shower. Snow piles up slowly, and melts slowly.
  *
  * Call update() before each frame.
  */
 export class ForestWeather {
 
     /** From 0 to 1. The scene is darker under clouds. */
-    readonly now = { clouds: 0, rain: 0, mist: THIN_MIST };
+    readonly now = { clouds: 0, rain: 0, snow: 0, mist: THIN_MIST };
 
-    private enabled = true;
+    /** How much snow lies in the forest, from 0 to 1. */
+    snowCover = 0;
+
+    private plan: WeatherPlan = 'now and then';
     private wetness = 0;
     private timeline?: gsap.core.Timeline;
     private showers: Visits;
     private mists: Visits;
     private banks: { material: ShaderMaterial, drift: number, strength: number }[] = [];
     private rain = new Group();
+    private flakes = new Group();
     private drips: Mesh;
     private uniforms = {
-        time: { value: 0 }, rain: { value: 0 }, wetness: { value: 0 }, lean: { value: 0 }, fade: { value: 0 },
+        time: { value: 0 }, rain: { value: 0 }, snow: { value: 0 }, wetness: { value: 0 }, lean: { value: 0 }, fade: { value: 0 },
         zoom: { value: 1 }, turned: { value: 1 }, night: { value: 0 }, color: { value: new Color() }
     };
 
@@ -70,6 +92,7 @@ export class ForestWeather {
             () => !this.timeline, 60, onLeft => this.shower(onLeft));
         this.mists = new Visits(() => WEATHER_PREVIEW ? 45 : random(MIST_WAIT_SECS[0], MIST_WAIT_SECS[1]),
             () => !this.timeline, 60, onLeft => this.thicken(onLeft));
+        if (SNOW_PREVIEW) this.plan = { rain: 0, snow: 0.8, mist: 0.5, snowCover: 1 };
     }
 
     /** A bank of mist. @param strength - how much of it shows when the mist is thick */
@@ -83,11 +106,13 @@ export class ForestWeather {
 
     /** @param behind - render order of the rain behind the clock. @param inFront - and before it */
     addRain(behind: number, inFront: number): void {
-        const drop = (nearness: number[], count: number, renderOrder: number) => this.rain.add(
-            this.createDrops(RAIN, renderOrder, Array.from({ length: count }, () =>
+        const drop = (nearness: number[], count: number, renderOrder: number, group = this.rain, place = RAIN) => group.add(
+            this.createDrops(place, renderOrder, Array.from({ length: count }, () =>
                 [Math.random(), Math.random(), random(nearness[0], nearness[1]), Math.random()])));
         drop([0, 0.6], FAR_DROPS, behind);
         drop([0.75, 1], NEAR_DROPS, inFront);
+        drop([0, 0.6], FAR_FLAKES, behind, this.flakes, SNOW);
+        drop([0.75, 1], NEAR_FLAKES, inFront, this.flakes, SNOW);
         this.rain.add(this.createDrops(SPLASH, inFront, Array.from({ length: SPLASHES }, () =>
             [Math.random(), Math.random(), Math.random(), Math.random()])));
 
@@ -101,25 +126,50 @@ export class ForestWeather {
             sources.push([this.ringRadius * Math.sin(angle), -this.ringRadius * Math.cos(angle) - 0.5, 1, Math.random()]);
         }
         this.drips = this.createDrops(DRIP, inFront, sources);
-        this.scenery.add(this.rain, this.drips);
+        this.scenery.add(this.rain, this.flakes, this.drips);
+        this.resume();
     }
 
-    /** Whether showers and thick mist come. Switched off, the weather clears up within seconds. */
-    setEnabled(enabled: boolean): void {
-        if (enabled == this.enabled) return;
-        this.enabled = enabled;
-        if (enabled || !this.timeline) return;
-        this.timeline.kill();
+    /** Change the weather. It takes some seconds to clear up, and longer to follow the weather of a town. */
+    setPlan(plan: WeatherPlan): void {
+        if (WEATHER_PREVIEW || SNOW_PREVIEW) return;
+        const same = typeof plan == 'object' && typeof this.plan == 'object' ?
+            JSON.stringify(plan) == JSON.stringify(this.plan) : plan == this.plan;
+        if (same) return;
+        this.plan = plan;
+        this.follow();
+    }
+
+    /** Move on from the weather there is now to the start of the plan. */
+    private follow(): void {
+        const { now, plan } = this;
+        this.timeline?.kill();
         for (const visits of [this.showers, this.mists]) visits.postpone();
-        this.begin(() => undefined).to(this.now, { clouds: 0, rain: 0, mist: THIN_MIST, duration: CLEARING_SECS, ease: 'sine.inOut' });
+        const timeline = this.begin(() => undefined);
+        if (typeof plan != 'object') {
+            timeline.to(now, { clouds: 0, rain: 0, snow: 0, mist: THIN_MIST, duration: CLEARING_SECS, ease: 'sine.inOut' });
+            return;
+        }
+        const { rain, snow } = plan;
+        const wetter = now.rain + now.snow < rain + snow;
+        const mist = Math.max(THIN_MIST, plan.mist);
+        // clouds come before the rain, and leave after it
+        timeline.to(now, { rain, snow, duration: CHANGE_SECS, ease: 'sine.inOut' }, wetter ? CHANGE_SECS / 3 : 0)
+            .to(now, { clouds: rain + snow > 0 ? 1 : 0, mist, duration: CHANGE_SECS, ease: 'sine.inOut' }, wetter ? 0 : CHANGE_SECS / 3);
+    }
+
+    /** Start over, as when the forest shows again. */
+    resume(): void {
+        if (typeof this.plan == 'object') this.follow();
     }
 
     /** Back to thin mist, at once. */
     clear(): void {
         this.timeline?.kill();
         this.timeline = undefined;
-        Object.assign(this.now, { clouds: 0, rain: 0, mist: THIN_MIST });
+        Object.assign(this.now, { clouds: 0, rain: 0, snow: 0, mist: THIN_MIST });
         this.wetness = 0;
+        this.snowCover = 0;
         for (const visits of [this.showers, this.mists]) visits.postpone();
     }
 
@@ -131,19 +181,29 @@ export class ForestWeather {
      * @param turned - how wide the clock looks from the side the camera is on, from 0 to 1
      */
     update(seconds: number, wind: number, night: number, distance: number, turned: number): void {
-        if (this.enabled) {
+        if (this.plan == 'now and then') {
             this.showers.update(seconds);
             this.mists.update(seconds);
         }
-        const { rain, mist } = this.now;
+        const { rain, snow, mist } = this.now;
         const drying = Math.max(0, this.wetness - seconds / DRYING_SECS);
         this.wetness = rain > this.wetness ? Math.min(rain, this.wetness + seconds / 15) : Math.max(rain, drying);
 
+        const lying = typeof this.plan == 'object' ? this.plan.snowCover : 0;
+        if (this.snowCover < lying) this.snowCover = Math.min(lying, this.snowCover + seconds / SETTLING_SECS);
+        else if (snow > 0) this.snowCover = Math.min(1, this.snowCover + seconds * snow / SNOWING_SECS);
+        else {
+            // it goes along with the rest when the weather is switched off
+            const melting = typeof this.plan == 'object' ? MELTING_SECS : CLEARING_SECS;
+            this.snowCover = Math.max(lying, this.snowCover - seconds / melting);
+        }
+
         const { uniforms } = this;
         this.rain.visible = rain > 0;
+        this.flakes.visible = snow > 0;
         this.drips.visible = this.wetness > 0;
-        // starting over keeps the time small enough for a phone to tell the frames apart
-        uniforms.time.value = this.wetness > 0 ? uniforms.time.value + seconds : 0;
+        uniforms.time.value = this.wetness > 0 || snow > 0 ? (uniforms.time.value + seconds) % MAX_TIME : 0;
+        uniforms.snow.value = snow;
         uniforms.rain.value = rain;
         uniforms.wetness.value = this.wetness;
         uniforms.lean.value = 0.05 + 0.22 * wind;
@@ -210,7 +270,7 @@ export class ForestWeather {
             uniforms: this.uniforms,
             vertexShader: `
                 attribute vec4 drop;
-                uniform float time, rain, wetness, lean, zoom, turned, night;
+                uniform float time, rain, snow, wetness, lean, zoom, turned, night;
                 varying vec2 at;
                 varying float ring, opacity;
                 const float GROUND = ${(GROUND_TOP - 0.3).toFixed(2)};
@@ -227,11 +287,12 @@ export class ForestWeather {
                 varying vec2 at;
                 varying float ring, opacity;
                 void main() {
+                    // 0 is a drop, 1 the ring of a splash and 2 a flake of snow
                     // a streak that is thin at the top, or the ring of a splash
                     float streak = (1.0 - abs(at.x)) * smoothstep(1.0, 0.1, at.y) * smoothstep(0.0, 0.08, at.y);
                     float reach = length(vec2(at.x, at.y * 2.0 - 1.0));
                     float ripple = smoothstep(0.55, 0.8, reach) * smoothstep(1.0, 0.85, reach);
-                    float alpha = mix(streak, ripple, ring) * opacity * fade;
+                    float alpha = (ring > 1.5 ? smoothstep(1.0, 0.25, reach) : mix(streak, ripple, ring)) * opacity * fade;
                     gl_FragColor = vec4(color * alpha, alpha);
                 }`,
             depthTest: false, depthWrite: false, transparent: inFront,
@@ -260,6 +321,25 @@ const RAIN = `
         y += position.y * mix(1.1, 2.4, nearness);
         x += position.x * mix(0.05, 0.07, nearness) * mix(1.0, 0.75, night) * zoom + lean * y;
         return vec3(x, y, mix(-8.0, 3.0, nearness));
+    }`;
+
+/** drop: place sideways, place in the fall, nearness, and the least snow it falls in */
+const SNOW = `
+    vec3 placeDrop() {
+        float nearness = drop.z;
+        float bottom = mix(-15.5, -22.0, nearness);
+        float height = ${TOP.toFixed(1)} * zoom - bottom;
+        float fallen = drop.y + time * mix(1.7, 3.6, nearness) * (0.8 + 0.4 * fract(drop.x * 7.0)) / height;
+        float x = (fract(drop.x + floor(fallen) * 0.618) * 2.0 - 1.0) * 62.0 * zoom;
+        float y = bottom + height * (1.0 - fract(fallen));
+        float turn = drop.x * 40.0;
+        x += 0.7 * sin(time * (0.5 + 0.6 * drop.y) + turn) + 2.0 * lean * y;
+        // it fades away on the ground
+        opacity = mix(0.6, 0.9, nearness) * mix(1.0, 0.75, night) * smoothstep(drop.w - 0.08, drop.w, snow)
+            * smoothstep(0.0, 1.5, y - bottom);
+        ring = 2.0;
+        float size = mix(0.09, 0.24, nearness) * (0.7 + 0.6 * fract(drop.y * 13.0)) * mix(1.0, zoom, 0.6);
+        return vec3(x + position.x * size, y + (position.y * 2.0 - 1.0) * size, mix(-8.0, 3.0, nearness));
     }`;
 
 /** drop: place sideways, time of its splash, place on the ground, and the least rain it falls in */
