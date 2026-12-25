@@ -2,7 +2,9 @@ import {
     Camera, Color, DoubleSide, DynamicDrawUsage, Euler, InstancedBufferAttribute, InstancedMesh,
     Matrix4, PlaneGeometry, Quaternion, ShaderMaterial, Sprite, Texture, Vector2, Vector3
 } from "./three-component";
-import { colorAt, leafTint, Theme } from "./themes";
+import { leafStage } from "./leaf-seasons";
+import { colorAt } from "./gradients";
+import { leafColor, Theme } from "./themes";
 import { Breeze } from "./breeze";
 import { MathUtils } from "./util";
 import { gsap } from "gsap";
@@ -14,6 +16,12 @@ const FLURRY_CHANCE = 0.04;               // how often a fall is a small flurry 
 const FLURRY_LEAFS = [6, 14];
 const FLURRY_SECS = 2;
 const REGROW_DELAY_SECS = [30, 420];      // from a leaf letting go until a new one buds in its place
+
+// the seasons
+const MIN_FULLNESS = 0.2;                 // leafs fall at least at this share of the full rate, however bare the clock is
+const JUMP_MONTHS = 0.2;                  // a larger step, as when the town or the theme changes, shows right away
+const JUMP_SECS = [0.5, 4];
+const KEEPS_COLOR = 0.55;                 // how much of its gold or red a leaf keeps on the pile
 
 // how leafs fall
 const FALL_SPEED = [2.5, 4.5];            // units per second
@@ -146,7 +154,7 @@ type FallenLeaf = {
 };
 
 /** A leaf on a vine, and how to put it back after it falls. */
-type VineLeaf = { waving: WavingLeaf, x: number, y: number, scale: number, opacity: number };
+type VineLeaf = { waving: WavingLeaf, x: number, y: number, scale: number, opacity: number, seed: number };
 
 /** A leaf on the clock that waves in the wind. */
 type WavingLeaf = {
@@ -189,6 +197,9 @@ export class LeafFall {
     onKick?: (count: number) => void;
 
     private vineLeafs = new Array<VineLeaf>();
+    private resting = new Array<VineLeaf>(); // off the vines until spring
+    private month?: number;                 // see leafMonth()
+    private fullness = 1;                   // how leafy the clock is at this time of year, from 0 to 1
     private wavingLeafs = new Array<WavingLeaf>();
     private moving = new Set<FallenLeaf>();
     private stacks: FallenLeaf[][] = Array.from({ length: COLUMNS * ROWS }, () => []);
@@ -252,10 +263,14 @@ export class LeafFall {
         }
     }
 
-    /** Let a leaf on a vine fall and grow back. Call once its look is final, before it is animated. */
-    addVineLeaf(sprite: Sprite, opacity: number): void {
+    /**
+     * Let a leaf on a vine fall and grow back. Call once its look is final, before it is animated.
+     *
+     * @param seed - sets when it buds and falls, see leaf-seasons.ts
+     */
+    addVineLeaf(sprite: Sprite, opacity: number, seed: number): void {
         this.vineLeafs.push({
-            waving: this.addWavingLeaf(sprite), opacity, x: sprite.position.x, y: sprite.position.y, scale: sprite.scale.x
+            waving: this.addWavingLeaf(sprite), opacity, seed, x: sprite.position.x, y: sprite.position.y, scale: sprite.scale.x
         });
     }
 
@@ -268,27 +283,80 @@ export class LeafFall {
         return leaf;
     }
 
-    /** Color the leafs that fell and the ones still to fall. Leafs on a vine are colored by the clock. */
+    /**
+     * Have as many leafs on the vines as fit the season. They change slowly while the clock runs, but
+     * right away after a large step in time.
+     *
+     * @param month - see leafMonth(). Without it the clock is in full leaf
+     */
+    setSeason(month?: number): void {
+        const apart = Math.abs((month ?? 6) - (this.month ?? 6));
+        const jumps = Math.min(apart, 12 - apart) > JUMP_MONTHS;
+        this.month = month;
+
+        const leafs = [...this.vineLeafs, ...this.resting];
+        if (leafs.length) this.fullness = leafs.reduce((sum, leaf) => sum + this.sizeOf(leaf), 0) / leafs.length;
+
+        const waiting = this.resting;
+        this.resting = [];
+        for (const leaf of waiting) {
+            if (!this.sizeOf(leaf)) this.resting.push(leaf);
+            else if (this.running) this.regrow(leaf, jumps ? randomIn(JUMP_SECS) : undefined);
+            else {
+                // the clock still grows, and will fade it in
+                leaf.waving.sprite.visible = true;
+                this.vineLeafs.push(leaf);
+            }
+        }
+        this.vineLeafs = this.vineLeafs.filter(leaf => {
+            const { sprite } = leaf.waving;
+            const size = this.sizeOf(leaf);
+            if (size) {
+                const scale = leaf.scale * size;
+                if (this.running) gsap.to(sprite.scale, { duration: 2, x: scale, y: scale });
+                else sprite.scale.set(scale, scale, 1);
+                return true;
+            }
+            if (this.running && !jumps) return true; // it will fall before long
+            this.resting.push(leaf);
+            if (!this.running) sprite.visible = false;
+            else gsap.to(sprite.material, {
+                duration: randomIn(JUMP_SECS), opacity: 0, onComplete: () => { sprite.visible = false; }
+            });
+            return false;
+        });
+    }
+
+    /** The size of a leaf in this season as a share of a full one, or 0 if it is off the vine. */
+    private sizeOf(leaf: VineLeaf): number {
+        return leafStage(this.month, leaf.seed).size;
+    }
+
+    /** Color the leafs that fell and the ones still to fall. Leafs on a vine are colored by the clock before this. */
     setTheme(theme?: Theme): void {
         this.theme = theme;
         for (let slot = 0; slot < MAX_LEAFS; slot++) {
-            this.newLeafColor().toArray(this.leafColor.array, slot * 3);
-            this.oldLeafColor().toArray(this.autumnColor.array, slot * 3);
+            const like = this.randomVineLeaf();
+            like.waving.sprite.material.color.toArray(this.leafColor.array, slot * 3);
+            this.oldLeafColor(like).toArray(this.autumnColor.array, slot * 3);
         }
         this.leafColor.needsUpdate = this.autumnColor.needsUpdate = true;
     }
 
-    /** A random color for a leaf that just fell. */
-    private newLeafColor(): Color {
-        return this.theme ?
-            leafTint(colorAt(this.theme.leafs, Math.random())) : new Color(1.0, MathUtils.random(0.6, 1), 0);
+    /** Some are always there, also in winter. */
+    private randomVineLeaf(): VineLeaf {
+        return this.vineLeafs[Math.floor(Math.random() * this.vineLeafs.length)];
     }
 
-    /** A random color for a leaf that has lain for a while. */
-    private oldLeafColor(): Color {
+    /** A random color for a leaf that has lain for a while. A gold or red one stays a little like it was on the vine. */
+    private oldLeafColor(leaf?: VineLeaf): Color {
         const color = this.theme ?
             colorAt(this.theme.fallenLeafs, Math.random()) :
             AUTUMN_COLORS[Math.floor(Math.random() * AUTUMN_COLORS.length)].clone();
+        if (leaf && !this.theme) {
+            const { turned } = leafStage(this.month, leaf.seed);
+            color.lerp(leafColor(leaf.waving.sprite.material.color), KEEPS_COLOR * turned);
+        }
         return color.multiplyScalar(MathUtils.random(0.85, 1.25));
     }
 
@@ -415,7 +483,12 @@ export class LeafFall {
 
     // random waits with the average FALL_INTERVAL_SECS
     private nextInterval(): number {
-        return -Math.log(1 - Math.random()) * FALL_INTERVAL_SECS;
+        return -Math.log(1 - Math.random()) * FALL_INTERVAL_SECS / this.fallRate();
+    }
+
+    /** Fewer leafs fall when few are left, and buds hardly do. */
+    private fallRate(): number {
+        return Math.max(MIN_FULLNESS, this.fullness);
     }
 
     /** Shake some leafs loose from the vines within reach of a point. */
@@ -439,7 +512,7 @@ export class LeafFall {
         this.vineLeafs.pop();
 
         const sprite = vineLeaf.waving.sprite;
-        const leaf = this.createLeaf(sprite.material.color, sprite.scale.x);
+        const leaf = this.createLeaf(sprite.material.color, sprite.scale.x, vineLeaf);
         sprite.getWorldPosition(leaf.from);
         leaf.fromRotation.copy(this.camera.quaternion)
             .multiply(new Quaternion().setFromAxisAngle(Z_AXIS, sprite.material.rotation));
@@ -455,12 +528,19 @@ export class LeafFall {
         this.regrow(vineLeaf);
     }
 
-    private regrow(vineLeaf: VineLeaf): void {
-        const { waving, scale } = vineLeaf;
+    /** Grow a leaf after some time, unless it is off the vine in this season. */
+    private regrow(vineLeaf: VineLeaf, delay = randomIn(REGROW_DELAY_SECS) / this.pace): void {
+        const { waving } = vineLeaf;
         const sprite = waving.sprite;
         sprite.material.opacity = 0;
         sprite.visible = false;
-        gsap.delayedCall(randomIn(REGROW_DELAY_SECS) / this.pace, () => {
+        gsap.killTweensOf([sprite.material, sprite.scale]);
+        gsap.delayedCall(delay, () => {
+            const scale = vineLeaf.scale * this.sizeOf(vineLeaf);
+            if (!scale) {
+                this.resting.push(vineLeaf);
+                return;
+            }
             sprite.visible = true;
             this.turnLeaf(waving, 0);
             sprite.position.x = vineLeaf.x + MathUtils.random(-0.3, 0.3);
@@ -477,10 +557,11 @@ export class LeafFall {
         });
     }
 
-    private createLeaf(color: Color, scale: number): FallenLeaf {
+    /** @param from - the leaf on a vine that it was, if any */
+    private createLeaf(color: Color, scale: number, from?: VineLeaf): FallenLeaf {
         const slot = this.freeSlots.pop();
         color.toArray(this.leafColor.array, slot * 3);
-        this.oldLeafColor().toArray(this.autumnColor.array, slot * 3);
+        this.oldLeafColor(from).toArray(this.autumnColor.array, slot * 3);
         this.landedAt.setX(slot, NEVER);
         this.leafColor.needsUpdate = this.autumnColor.needsUpdate = this.landedAt.needsUpdate = true;
 
@@ -800,10 +881,12 @@ export class LeafFall {
     private catchUp(seconds: number): void {
         const start = this.now;
         this.now += seconds;
-        const interval = FALL_INTERVAL_SECS /
+        const interval = FALL_INTERVAL_SECS / this.fallRate() /
             (1 + FLURRY_CHANCE * ((FLURRY_LEAFS[0] + FLURRY_LEAFS[1]) / 2 - 1));
         for (let time = start; time < this.now && this.freeSlots.length; time += interval) {
-            const leaf = this.createLeaf(this.newLeafColor(), MathUtils.random(0.5, 1.0));
+            const like = this.randomVineLeaf();
+            const { material, scale } = like.waving.sprite;
+            const leaf = this.createLeaf(material.color, scale.x, like);
             const angle = MathUtils.random(0, 2 * Math.PI);
             leaf.to.copy(this.landingPoint(this.sourceRadius * Math.cos(angle)));
             this.place(leaf);

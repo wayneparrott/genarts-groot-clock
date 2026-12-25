@@ -16,8 +16,19 @@ The artist's initials, *WP*, grow in the bottom left corner of the picture.
 ### Falling leaves
 
 Once the clock has grown, leaves fall from the vines and pile up on the ground, and new leaves grow in their place. 
+The leaves of the clock and the trees [follow the seasons](#the-seasons). 
 When the pile gets tall, a run of light gusts gradually blows about half of it away. The first gusts come after about 40 minutes, 
-or in about a minute in the [sped-up version](https://wayneparrott.github.io/genarts-groot-clock/?leaf-pace=60).
+or in about a minute in the [sped-up version](https://wayneparrott.github.io/genarts-groot-clock/?leaf-pace=60). In winter fewer leaves fall, so it takes longer.
+
+### The seasons
+
+The leaves turn gold and red from the middle of September, and most have fallen by the end of November. A few brown ones hang on through the winter. 
+Buds open from March, pale green at first, and by May the clock is in full leaf. See it in 
+[April](https://wayneparrott.github.io/genarts-groot-clock/?month=4), [July](https://wayneparrott.github.io/genarts-groot-clock/?month=7), 
+[October](https://wayneparrott.github.io/genarts-groot-clock/?month=10) or [January](https://wayneparrott.github.io/genarts-groot-clock/?month=1).
+
+Enter your town in the forest clearing to get its seasons: they are half a year later in the southern half of the world, and in the tropics the leaves stay green. 
+Themes with leaf colors of their own keep them all year.
 
 ### Visitors
 
@@ -34,7 +45,7 @@ The clock starts in a forest clearing, where it hangs from the branch of an old 
 
 - **Light:** it follows the time of day, from pink mist at dawn to moonbeams at night, when the numbers and hands turn silver. On a warm, dry night in firefly season in your town, a few fireflies come out one by one.
 - **Moon:** it shows tonight's real phase, as a crescent, a half or a full moon. The fuller it is, the brighter its beams and the woods, and the fainter the stars. Around new moon it is gone, and the night is at its darkest. In the southern half of the world it hangs the other way up.
-- **Seasons:** wildflowers grow by the tree, except in winter and in snow. The butterflies come and go with them.
+- **Seasons:** the trees turn, go bare and bud along with the clock. Wildflowers grow by the tree, except in winter and in snow. The butterflies come and go with them.
 - **Weather:** enter your town in the panel and the rain, snow and mist follow its real weather. Snow settles on the branch, the grass and the clock, and lies there as long as it does in your town. The wind is real too: branches sway and leaves blow the way it blows in your town, seen as on a map with north at the top, and in a storm many are carried off. During a thunderstorm there, lightning flickers far behind the trees. [See a thunderstorm right away](https://wayneparrott.github.io/genarts-groot-clock/?storm). Without a town, the mist thickens now and then, or a light shower passes and leaves the branch dripping. You can also choose that, or no weather at all, in the panel.
 - **Thermometer:** switch it on in the panel, and a vine climbs past the numbers carved around the trunk, as high as it is warm outside. In the cold it has small frosted leaves and a closed bud, on a hot day it is lush and in bloom. You need a wide window to see the tree.
 

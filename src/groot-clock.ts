@@ -12,6 +12,7 @@ import { AnimalLight } from "./animal-light";
 import { Moonlight } from "./moonlight";
 import { Parade, Visits } from "./visits";
 import { ClockSound } from "./clock-sound";
+import { leafMonth } from "./leaf-seasons";
 import { Theme, ThemePainter } from "./themes";
 import { DialName } from "./dial-name";
 import { AuthorMark } from "./author-mark";
@@ -126,6 +127,8 @@ export class GrootClock extends ThreeComponent {
     private dialName: DialName;
     private authorMark: AuthorMark;
     private theme?: Theme;
+    private latitude?: number;
+    private month?: number;               // see leafMonth()
     private leafFall: LeafFall;
     private aardvark: Aardvark;
     private bird: Bird;
@@ -348,8 +351,8 @@ export class GrootClock extends ThreeComponent {
 
                 const opacity = MathUtils.random(0.1, 0.9);
                 this.face.add(leaf);
-                this.painter.addLeaf(leaf, 'leafs', FACE_RADIUS);
-                this.leafFall.addVineLeaf(leaf, opacity);
+                const seed = this.painter.addLeaf(leaf, 'leafs', FACE_RADIUS);
+                this.leafFall.addVineLeaf(leaf, opacity, seed);
                 this.timeline.to(
                     leaf.material,
                     { duration: MathUtils.random(2, 6), opacity },
@@ -723,9 +726,11 @@ export class GrootClock extends ThreeComponent {
         this.forest?.setWeather(plan);
     }
 
-    /** Tell the forest where the town is, as that sets the season. */
+    /** Tell the clock where the town is, as that sets the season. */
     setLatitude(latitude?: number): void {
+        this.latitude = latitude;
         this.forest?.setLatitude(latitude);
+        this.updateSeason();
     }
 
     /** Tell the forest whether the weather of the town is known to be right for fireflies. */
@@ -736,9 +741,21 @@ export class GrootClock extends ThreeComponent {
     /** Color the clock and its leafs. Without a theme they get their own colors back. */
     setTheme(theme?: Theme): void {
         this.theme = theme;
-        this.painter.paint(theme);
+        this.painter.paint(theme, this.month);
         this.dialName.setColors(theme?.numbers[0], theme?.numbers[theme.numbers.length - 1]);
         this.leafFall?.setTheme(theme);
+        this.leafFall?.setSeason(theme ? undefined : this.month);
+    }
+
+    /** Let the leafs follow the season. A theme with its own colors is in full leaf all year. */
+    private updateSeason(): void {
+        if (!this.forest) return;
+        const month = leafMonth(this.forest.time(), this.latitude);
+        if (month === this.month) return;
+        this.month = month;
+        this.painter.paint(this.theme, month);
+        if (!this.theme) this.leafFall.setSeason(month);
+        this.forest.setSeason(month);
     }
 
     start() {
@@ -766,6 +783,7 @@ export class GrootClock extends ThreeComponent {
         //if (this.controls) this.controls.update();
         if (this.tic) {
             this.updateHandPositions();
+            this.updateSeason();
             this.tic = false;
         }
 

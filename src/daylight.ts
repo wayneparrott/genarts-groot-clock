@@ -81,6 +81,11 @@ export function guessLatitude(year: number): number {
     return january < july ? -LATITUDE : LATITUDE;
 }
 
+/** The tropics have no winter, and no fall. */
+export function isTropical(latitude: number): boolean {
+    return Math.abs(latitude) < SUN_TILT;
+}
+
 /**
  * Whether it is winter by the calendar: from December to February, or from June to August in the
  * southern half of the world. The tropics have none.
@@ -88,7 +93,7 @@ export function guessLatitude(year: number): number {
  * @param latitude - estimated from the clock if it is not known
  */
 export function isWinter(time: Date, latitude = guessLatitude(time.getFullYear())): boolean {
-    if (Math.abs(latitude) < SUN_TILT) return false;
+    if (isTropical(latitude)) return false;
     const month = time.getMonth();
     return latitude > 0 ? month == 11 || month < 2 : month >= 5 && month < 8;
 }

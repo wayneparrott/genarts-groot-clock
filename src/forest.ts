@@ -5,7 +5,7 @@ import {
 } from "./three-component";
 import {
     Area, BRANCH_SHAPE, FERNS_AREA, GROUND_AREA, GROUND_TILE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
-    branchShape, paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods, paintWoodsFloor
+    LeafyPicture, branchShape, paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods, paintWoodsFloor
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
 import { BLOSSOMS, FLOWERS_AREA, paintFlowers } from "./forest-flowers-art";
@@ -13,6 +13,8 @@ import { BRANCH_SNOW_AREA, WOODS_SNOW_AREA, paintBranchSnow, paintGroundSnow, pa
 import { ForestWeather, WeatherPlan } from "./forest-weather";
 import { Light, isFireflySeason, isWinter, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
+import { seasonColor } from "./leaf-seasons";
+import { leafColor, leafTint } from "./themes";
 import { Lightning } from "./lightning";
 import { moonPhaseAt } from "./moon-phase";
 import { Moonlight } from "./moonlight";
@@ -125,7 +127,7 @@ type Strand = { radius: number, turns: number, start: number };
 type Rope = {
     side: number,                         // -1 left, 1 right
     strands: Strand[],
-    leafs: { sprite: Sprite, share: number, aside: number, size: number }[]
+    leafs: { sprite: Sprite, green: Color, seed: number, share: number, aside: number, size: number }[]
 };
 
 /**
@@ -169,6 +171,8 @@ export class Forest extends Object3D {
     private flowers: ShaderMaterial;
     private flowering?: number;           // how much the flowers show. Unknown until the first frame
     private latitude?: number;
+    private month?: number;               // that the leaves live by, see leafMonth()
+    private leafy = new Array<LeafyPicture>(); // the pictures that change with it
     private thermometer?: Thermometer;
     private temperature: { celsius?: number, unit: TemperatureUnit } = { unit: 'fahrenheit' };
     private squirrel: Squirrel;
@@ -233,6 +237,13 @@ export class Forest extends Object3D {
     /** Tell where the town is, as that sets the season. Without it the clock guesses. Call at any time. */
     setLatitude(latitude?: number): void {
         this.latitude = latitude;
+    }
+
+    /** Give the trees and the ropes the leaves of a month, see leafMonth(). Call at any time. */
+    setSeason(month?: number): void {
+        this.month = month;
+        for (const picture of this.leafy) picture.paint(month);
+        this.colorRopeLeafs();
     }
 
     /** Tell whether the weather of the town is known to be right for fireflies. Call at any time. */
@@ -313,8 +324,8 @@ export class Forest extends Object3D {
         }
     }
 
-    /** The time that sets the light. */
-    protected time(): Date {
+    /** The time that sets the light and the season. */
+    time(): Date {
         const time = new Date();
         if (FIXED_MONTH >= 1 && FIXED_MONTH <= 12) time.setMonth(FIXED_MONTH - 1, 15);
         if (FIXED_HOUR) time.setHours(0, Number(FIXED_HOUR) * 60, 0);
@@ -381,7 +392,7 @@ export class Forest extends Object3D {
             if (i == MOON_ROW) this.createMoon(order++);
             if (i == DEER_ROW) this.createDeer(order++);
             const scale = (PAINTED_FROM + WOODS_DEPTHS[i]) / PAINTED_FROM;
-            const trees = this.addPicture(paintWoods(row), WOODS_AREA, order++, WOODS_TILE);
+            const trees = this.addPicture(this.addLeafy(paintWoods(row)), WOODS_AREA, order++, WOODS_TILE);
             trees.material.uniforms.light = this.woodsLight;
             trees.material.uniforms.cleared.value = CLEARED[i];
             this.bend(trees.material, WOODS_BEND[i], row.base, WOODS_AREA.top);
@@ -428,7 +439,7 @@ export class Forest extends Object3D {
         ringSnow.material.side = DoubleSide;
         this.add(ringSnow); // it belongs to the clock, not to the scenery
         nearby.push(
-            foliage[0] = this.addPicture(paintFoliage(), TREE_AREA, order++),
+            foliage[0] = this.addPicture(this.addLeafy(paintFoliage()), TREE_AREA, order++),
             foliage[1] = this.addPicture(paintFerns(), FERNS_AREA, IN_FRONT),
             foliage[2] = this.addPicture(paintFlowers(), FLOWERS_AREA, IN_FRONT + 0.1)
         );
@@ -447,6 +458,13 @@ export class Forest extends Object3D {
         this.scheduleVisits();
         this.createRopes();
         this.createFireflies();
+    }
+
+    /** Have a picture follow the season. */
+    private addLeafy(picture: LeafyPicture): Texture {
+        picture.paint(this.month);
+        this.leafy.push(picture);
+        return picture.texture;
     }
 
     /** Let what grows in a picture lean with the wind, from its roots up. @param reach - how far, at the top */
@@ -857,10 +875,11 @@ export class Forest extends Object3D {
                 }));
                 this.add(sprite);
                 this.addWavingLeaf(sprite);
-                return { sprite, share: MathUtils.random(0.12, 0.95), aside: MathUtils.random(-0.3, 0.3), size: MathUtils.random(0.45, 0.8) };
+                return { sprite, green: leafColor(sprite.material.color), seed: Math.random(), share: MathUtils.random(0.12, 0.95), aside: MathUtils.random(-0.3, 0.3), size: MathUtils.random(0.45, 0.8) };
             });
             this.ropes.push({ side, strands, leafs });
         }
+        this.colorRopeLeafs();
 
         const points = this.ropes.length * ROPE_STRANDS * ROPE_SEGMENTS * 2;
         const geometry = new BufferGeometry();
@@ -874,6 +893,12 @@ export class Forest extends Object3D {
         this.ropeLines = new LineSegments(geometry, new LineBasicMaterial({ vertexColors: true }));
         this.ropeLines.frustumCulled = false;
         this.add(this.ropeLines);
+    }
+
+    private colorRopeLeafs(): void {
+        for (const { leafs } of this.ropes) {
+            for (const { sprite, green, seed, share } of leafs) sprite.material.color.copy(leafTint(seasonColor(green, this.month, seed, share)));
+        }
     }
 
     /** Stretch the ropes from the branch to the ring. */
