@@ -145,6 +145,11 @@
             margin-top: 10px;
         }
 
+        #sound-panel button:disabled {
+            opacity: 0.6;
+            cursor: default;
+        }
+
         #sound-controls {
             margin-top: 18px;
         }
@@ -185,6 +190,7 @@
                 <option value="cyan">Pale cyan</option>
             </select>
         </label>
+        <button id="call-aardvark" type="button">Call the aardvark</button>
         <button id="sound-toggle" type="button">Turn sound on</button>
         <div id="sound-controls" hidden>
             <label>Background sound

@@ -89,6 +89,16 @@ export class ClockSound {
         if (this.isPlaying()) this.wood.flutter();
     }
 
+    /** Click the tongue of the aardvark some times. */
+    click(count: number, seconds: number): void {
+        if (this.isPlaying()) this.wood.click(count, seconds);
+    }
+
+    closePanel(): void {
+        this.showPanel(false);
+        this.button.focus({ preventScroll: true });
+    }
+
     private isPlaying(): boolean {
         return this.settings.on && this.context?.state == 'running';
     }

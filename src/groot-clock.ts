@@ -54,7 +54,6 @@ const LEAF_FALL_START_SECS = 26;          // once the clock has grown
 const LEAF_PACE = Math.min(200, Math.max(1, Number(new URLSearchParams(location.search).get('leaf-pace')) || 1));
 
 const VISIT_WAIT_SECS = [30 * 60, 60 * 60]; // from one visit of the aardvark to the next
-const VISIT_PILE_HEIGHT = 2.5;            // it only comes to play in a pile this tall
 const VISIT_RETRY_SECS = 60;              // when there is no such pile yet, or it is windy
 
 const BIRD_WAIT_SECS = [8 * 60, 25 * 60]; // from one visit of the bird to the next
@@ -123,6 +122,8 @@ export class GrootClock extends ThreeComponent {
     private aardvark: Aardvark;
     private bird: Bird;
     private visits = new Array<Visits>();
+    private aardvarkVisits?: Visits;
+    private aardvarkCalled = false;
     private prevFrameTime = 0;
 
     private loader = new TextureLoader();
@@ -155,7 +156,7 @@ export class GrootClock extends ThreeComponent {
         console.log(REVISION);
     }
 
-    /** Let the sound follow the leafs and the bird, and a few leafs fall with the chime. */
+    /** Bind the panel, let the sound follow the leafs and creatures, and a few leafs fall with the chime. */
     private addSound(): void {
         const sound = new ClockSound(() => this.leafFall?.startFlurry());
         if (!this.leafFall) return;
@@ -163,6 +164,11 @@ export class GrootClock extends ThreeComponent {
         this.leafFall.onKick = count => sound.crunch(count);
         this.bird.onSing = () => sound.sing();
         this.bird.onFlutter = () => sound.flutter();
+        this.aardvark.onClick = (count, seconds) => sound.click(count, seconds);
+        document.getElementById('call-aardvark').addEventListener('click', () => {
+            sound.closePanel(); // it may cover the aardvark
+            this.callAardvark();
+        });
     }
 
     protected populateScene(): void {
@@ -389,16 +395,38 @@ export class GrootClock extends ThreeComponent {
     /** Let the creatures come by now and then. Call once the clock has grown. */
     private scheduleVisits(): void {
         this.visits = [
-            // the aardvark needs a pile to play in
-            new Visits(
+            // on its own the aardvark comes only if there is a pile to play in
+            this.aardvarkVisits = new Visits(
                 () => AARDVARK_PREVIEW ? PREVIEW_WAIT_SECS : randomIn(VISIT_WAIT_SECS),
-                () => this.leafFall.pileHeight() >= VISIT_PILE_HEIGHT && !this.leafFall.isWindy(),
-                VISIT_RETRY_SECS, onLeft => this.aardvark.visit(onLeft)),
+                () => this.aardvark.hasPile() && !this.leafFall.isWindy(),
+                VISIT_RETRY_SECS, (onLeft, called) => {
+                    this.showAardvark('here');
+                    this.aardvark.visit(() => {
+                        this.showAardvark('away');
+                        onLeft();
+                    }, called);
+                }),
             new Visits(
                 () => BIRD_PREVIEW ? PREVIEW_WAIT_SECS : randomIn(BIRD_WAIT_SECS),
                 () => !this.leafFall.isWindy(),
                 BIRD_RETRY_SECS, onLeft => this.bird.visit(onLeft))
         ];
+        if (this.aardvarkCalled) this.aardvarkVisits.call();
+    }
+
+    /** Have the aardvark come right away, or once the clock has grown. */
+    private callAardvark(): void {
+        this.aardvarkCalled = true;
+        this.showAardvark('coming');
+        this.aardvarkVisits?.call();
+    }
+
+    /** Let the button that calls the aardvark show where it is. */
+    private showAardvark(place: 'away' | 'coming' | 'here'): void {
+        const button = document.getElementById('call-aardvark') as HTMLButtonElement;
+        button.disabled = place != 'away';
+        button.textContent = place == 'away' ? 'Call the aardvark' :
+            place == 'coming' ? 'The aardvark is on its way' : 'The aardvark is here';
     }
 
     private updateCreatures(seconds: number): void {

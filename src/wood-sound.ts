@@ -249,6 +249,32 @@ export class WoodSound {
         }
     }
 
+    /**
+     * Click a tongue in a cheek. Only heard along with a background.
+     *
+     * @param count - how many clicks
+     * @param seconds - from one to the next
+     */
+    click(count: number, seconds: number): void {
+        if (!this.background) return;
+        const { input } = this.background.air;
+        const pitch = randomIn([950, 1150]);
+        for (let i = 0; i < count; i++) {
+            const t = this.context.currentTime + 0.02 + i * seconds;
+            const loud = randomIn([0.8, 1]);
+            // the cheek lets go of the tongue
+            this.playNoise(this.filter('bandpass', 2600, 1.2, input), this.pink, t, 0.002, 0.022, 0.28 * loud);
+            // and the mouth rings, hollow and for a moment only
+            const end = t + 0.07;
+            for (const [ratio, share] of [[1, 1], [2.3, 0.35]]) {
+                const tone = this.createTone(t, end);
+                tone.frequency.setValueAtTime(pitch * ratio * 1.5, t);
+                tone.frequency.exponentialRampToValueAtTime(pitch * ratio, t + 0.025);
+                tone.connect(this.createFade(input, t + 0.004, 0.002, 0.045, 0.09 * share * loud));
+            }
+        }
+    }
+
     // ---- chimes
 
     /**
