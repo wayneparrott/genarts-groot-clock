@@ -22,13 +22,16 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/vine-tube.ts` draws a bendable tube of thin vines, used for the parts of the aardvark and the legs of the bird.
 - `src/vine-strands.ts` draws thick, stiff vines, which the rest of the bird is woven from.
 - `src/wood-sound.ts` makes all the sounds live from noise and sine waves: backgrounds, chimes, gusts, crunching leaves, rain and the animals.
-- `src/clock-sound.ts` is the leaf button and its panel, the saved settings and the timing of the hourly chime. The panel's markup and styles are in `src/index.html`.
+- `src/clock-sound.ts` is the leaf button, the Sound tab of its panel with the saved settings, and the timing of the hourly chime. The panel's markup and styles are in `src/index.html`.
+- `src/scene-panel.ts` switches between the tabs of the panel, and has the settings of the forest in the Scene tab: rain and mist, and the thermometer with its town.
 - `src/themes.ts` holds the colors of each theme, and `ThemePainter` gives them to the vines and leaves.
 - `src/theme-picker.ts` switches the theme from the panel and saves the choice.
 - `src/forest.ts` is the forest clearing: flat pictures around the clock that always face the camera, and the ropes the clock hangs from. `src/forest-art.ts` paints the pictures. `src/daylight.ts` has the colors of its light through the day, and estimates sunrise and sunset from the date. `src/moonlight.ts` turns the vines of the clock silver at night.
 - `src/forest-flowers-art.ts` paints the wildflowers of the forest. `BLOSSOMS` tells the butterflies where they can sit down.
 - `src/forest-animals.ts` has the squirrel, the deer, the owl and the butterflies of the forest. Each is made of flat pictures, painted in `src/forest-animals-art.ts`, that turn around their joints: a GSAP timeline in `plan()` moves its `pose`, and `movePose()` moves the parts to match. `Forest.scheduleVisits()` sets how often they come, and at what time of day.
 - `src/forest-weather.ts` is the weather of the forest: mist that thickens now and then, showers, and drips from the branch and the clock after them. Timelines move `now`, which `Forest.updateLight()` also uses to darken the scene. The shaders place each drop from the time, so nothing is moved per frame.
+- `src/thermometer.ts` is the thermometer on the trunk: a carved scale, and a vine that is painted anew whenever its height or the warmth changes. `TRUNK` in `src/forest-art.ts` has the shape of the trunk.
+- `src/local-weather.ts` looks up towns and their temperature at Open-Meteo, every 15 minutes while the thermometer shows.
 - `src/animal-light.ts` lets the light of the forest fall on the aardvark, the bird and the leaf pile, and turns the pink vines of the aardvark brown there. `Forest.updateLight()` sets it.
 - `src/util.ts` has the wobbly line, circle and gradient helpers.
 - `src/lines.ts`, `src/circles.ts` and `src/crooked-lines-example.ts` are standalone demos.
@@ -49,13 +52,15 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - Add `?aardvark` to the address to grow the clock quickly and see the aardvark visit again and again, or `?bird` for the bird. `?aardvark&bird` shows both. The bird flies off when the aardvark digs or a gust blows.
 - Add `?wildlife` to the address to see the animals of the forest again and again. Together with `?hour=12` it shows the squirrel, the deer and the butterflies, and with `?hour=23` the owl and the deer.
 - Add `?weather` to the address to see a shower within seconds, and again and again. `Forest.onRain` passes how hard it rains on to the sound.
+- Add `?temperature=88` to the address to see that temperature, in Fahrenheit, on the tree without asking the weather service. Check a cold, a warm and a night view, and Celsius with its numbers below 0.
+- The clock contacts no other server until someone turns on the thermometer and enters a town. Keep it that way. The coordinates sent are rounded. The free service is for non-commercial use, and its license asks for the link in the panel.
 - Leaves on the vines are sprites. Fallen leaves are instances in one `InstancedMesh` with its own shader, so a deep pile stays cheap.
 - In a gust the leaves on the clock swing from their stems and falling leaves drift. A new leaf on the clock needs `LeafFall.addVineLeaf()` if it can fall, or else `addWavingLeaf()`, to wave.
 - The page stops drawing while its tab is hidden. `LeafFall.catchUp()` adds the leaves that fell in the meantime.
 - Sound starts only after a click or key press, as browsers require. `ClockSound` plans the chime up to 90 seconds ahead on the audio clock, since timers slow down in a hidden tab, and plans it again if the two clocks drift apart. To check it, load the page with a faked `Date` just before an hour.
 - Scene sounds hang on callbacks such as `LeafFall.onKick`, `Bird.onSing` and `Aardvark.onClick`, connected in `GrootClock.addSound()`. They play only along with a background.
 - The hour hand creeps half a degree each minute.
-- `NUMBERS` in `src/groot-clock.ts` lists the hours that get a number. `DIGITS` holds the strokes each digit is drawn with. A digit grows from the stroke point nearest to the ring, where its tendril ends, and the rest of its strokes branch from there.
+- `NUMBERS` in `src/groot-clock.ts` lists the hours that get a number. `DIGITS` in `src/digits.ts` holds the strokes each digit is drawn with, also on the thermometer. A digit grows from the stroke point nearest to the ring, where its tendril ends, and the rest of its strokes branch from there.
 - `SCRIPT` and `CAPITALS` in `src/dial-name.ts` hold only the letters in use. Add the missing ones before changing the words, and check that the lettering stays clear of the numbers.
 
 ## Deployment

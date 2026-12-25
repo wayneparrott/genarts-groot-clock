@@ -22,6 +22,10 @@ export const ROPE_Y = 17.7;
 const BRANCH: Point[] = [
     [31.9, 8], [26.7, 13.6], [17.5, 16.6], [7.4, 17.8], [-2.8, 17.6], [-12, 18.8], [-19.4, 17.5], [-25.3, 18.6]
 ];
+
+/** The trunk of the old tree, from the ground up. */
+export const TRUNK: Point[] = [[35, -23], [32.3, -14.7], [31.1, -2.8], [32.3, 10.1], [33.5, 24], [32.5, 38]];
+export const trunkWidth = (share: number) => 5.9 - 4.4 * share + 7.8 * (1 - share) ** 11;
 const branchWidth = (share: number) => 3.2 * (1 - share) ** 0.8 + 0.3;
 
 export const MOON_SHINE = 2.6;             // how far the moon shines, in times its radius
@@ -293,9 +297,7 @@ export function paintTree(): CanvasTexture {
     context.clip();
     for (const { points, width } of branches) paintLimb(context, points, tapering(width), BARK, width * 16, strandColor);
     paintLimb(context, BRANCH, branchWidth, BARK, 80, strandColor);
-    paintLimb(context,
-        [[35, -23], [32.3, -14.7], [31.1, -2.8], [32.3, 10.1], [33.5, 24], [32.5, 38]],
-        share => 5.9 - 4.4 * share + 7.8 * (1 - share) ** 11, BARK, 190, strandColor);
+    paintLimb(context, TRUNK, trunkWidth, BARK, 190, strandColor);
 
     // the vines of the clock are wound around the branch
     for (const side of [-1, 1]) {

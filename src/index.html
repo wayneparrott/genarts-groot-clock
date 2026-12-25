@@ -161,6 +161,7 @@
 
         #sound-panel select,
         #sound-panel input[type=range],
+        #sound-panel input[type=text],
         #sound-panel button {
             display: block;
             box-sizing: border-box;
@@ -180,6 +181,7 @@
         }
 
         #sound-panel select,
+        #sound-panel input[type=text],
         #sound-panel button {
             min-height: 40px;
             padding: 6px 10px;
@@ -196,6 +198,68 @@
         #sound-panel button:disabled {
             opacity: 0.6;
             cursor: default;
+        }
+
+        #sound-panel input[type=text] {
+            cursor: text;
+        }
+
+        #sound-panel #panel-tabs {
+            display: flex;
+            margin-bottom: 16px;
+            border-bottom: 1px solid #b9d3ae;
+        }
+
+        #sound-panel [role=tab] {
+            margin: 0 0 -1px;
+            border: 0;
+            border-bottom: 3px solid transparent;
+            border-radius: 0;
+            background: none;
+        }
+
+        #sound-panel [role=tab][aria-selected=true] {
+            border-bottom-color: #2f7d1c;
+            color: #25651a;
+            font-weight: bold;
+        }
+
+        #temperature-settings {
+            margin: 0 0 14px 8px;
+            padding-left: 17px;
+            border-left: 2px solid #b9d3ae;
+        }
+
+        #temperature-settings label[for=town] {
+            margin: 0;
+        }
+
+        #town-search {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        #town-search #town {
+            flex: 1;
+            min-width: 0;
+        }
+
+        #sound-panel #town-find {
+            width: auto;
+            margin-top: 4px;
+        }
+
+        #sound-panel p {
+            margin: 0 0 8px;
+        }
+
+        #sound-panel .note {
+            font-size: 13px;
+        }
+
+        #sound-panel a {
+            color: #25651a;
         }
 
         #sound-controls {
@@ -231,52 +295,80 @@
         </svg>
     </button>
     <form id="sound-panel" aria-label="Settings" hidden>
-        <label>Theme
-            <select name="backdrop">
-                <optgroup label="Soft">
-                    <option value="parchment">Warm parchment</option>
-                    <option value="woods">Misty woods</option>
-                    <option value="cyan">Pale cyan</option>
-                </optgroup>
-                <optgroup label="Bold">
-                    <option value="ember">Midnight ember</option>
-                    <option value="neon">Neon jungle</option>
-                    <option value="cobalt">Cobalt and gold</option>
-                </optgroup>
-                <optgroup label="Gradient">
-                    <option value="sunset">Sunset</option>
-                    <option value="aurora">Northern lights</option>
-                    <option value="wheel">Color wheel</option>
-                </optgroup>
-                <optgroup label="Scene">
-                    <option value="forest" selected>Forest clearing</option>
-                </optgroup>
-            </select>
-        </label>
-        <button id="call-animals" type="button">Call the animals</button>
-        <button id="sound-toggle" type="button">Turn sound on</button>
-        <div id="sound-controls" hidden>
-            <label>Background sound
-                <select name="background">
-                    <option value="kalimba">Kalimba in the breeze</option>
-                    <option value="flute">Far-off flute</option>
-                    <option value="woods">Only the woods</option>
-                    <option value="off">Off</option>
+        <div id="panel-tabs" role="tablist" aria-label="Settings">
+            <button id="scene-tab" type="button" role="tab" aria-selected="true" aria-controls="scene-settings">Scene</button>
+            <button id="sound-tab" type="button" role="tab" aria-selected="false" aria-controls="sound-settings" tabindex="-1">Sound</button>
+        </div>
+        <div id="scene-settings" role="tabpanel" aria-labelledby="scene-tab">
+            <label>Theme
+                <select name="backdrop">
+                    <optgroup label="Soft">
+                        <option value="parchment">Warm parchment</option>
+                        <option value="woods">Misty woods</option>
+                        <option value="cyan">Pale cyan</option>
+                    </optgroup>
+                    <optgroup label="Bold">
+                        <option value="ember">Midnight ember</option>
+                        <option value="neon">Neon jungle</option>
+                        <option value="cobalt">Cobalt and gold</option>
+                    </optgroup>
+                    <optgroup label="Gradient">
+                        <option value="sunset">Sunset</option>
+                        <option value="aurora">Northern lights</option>
+                        <option value="wheel">Color wheel</option>
+                    </optgroup>
+                    <optgroup label="Scene">
+                        <option value="forest" selected>Forest clearing</option>
+                    </optgroup>
                 </select>
             </label>
-            <label>Background volume <input name="backgroundVolume" type="range" min="0" max="100"></label>
-            <label>Hourly chime
-                <select name="chime">
-                    <option value="marimba">Marimba</option>
-                    <option value="bamboo">Bamboo wind chime</option>
-                    <option value="log">Hollow log</option>
-                    <option value="off">Off</option>
-                </select>
-            </label>
-            <label>Chime volume <input name="chimeVolume" type="range" min="0" max="100"></label>
-            <label><input name="count" type="checkbox">Knock once for each hour</label>
-            <label><input name="quietNights" type="checkbox">No chime from 10 pm to 6 am</label>
-            <button id="sound-play" type="button">Play the chime now</button>
+            <div id="forest-settings" hidden>
+                <label><input name="weather" type="checkbox">Rain and mist</label>
+                <label><input name="thermometer" type="checkbox">Thermometer on the tree</label>
+                <div id="temperature-settings" hidden>
+                    <label for="town">Your town</label>
+                    <div id="town-search">
+                        <input id="town" name="town" type="text" autocomplete="address-level2" maxlength="80" placeholder="Austin, Texas">
+                        <button id="town-find" type="button">Find</button>
+                    </div>
+                    <label id="town-choices" hidden>Not that one? <select name="townChoice"></select></label>
+                    <label>Degrees
+                        <select name="unit">
+                            <option value="fahrenheit">Fahrenheit</option>
+                            <option value="celsius">Celsius</option>
+                        </select>
+                    </label>
+                    <p id="temperature-status" role="status"></p>
+                    <p class="note">Your town goes to <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, which provides the weather.</p>
+                </div>
+            </div>
+            <button id="call-animals" type="button">Call the animals</button>
+        </div>
+        <div id="sound-settings" role="tabpanel" aria-labelledby="sound-tab" hidden>
+            <button id="sound-toggle" type="button">Turn sound on</button>
+            <div id="sound-controls" hidden>
+                <label>Background sound
+                    <select name="background">
+                        <option value="kalimba">Kalimba in the breeze</option>
+                        <option value="flute">Far-off flute</option>
+                        <option value="woods">Only the woods</option>
+                        <option value="off">Off</option>
+                    </select>
+                </label>
+                <label>Background volume <input name="backgroundVolume" type="range" min="0" max="100"></label>
+                <label>Hourly chime
+                    <select name="chime">
+                        <option value="marimba">Marimba</option>
+                        <option value="bamboo">Bamboo wind chime</option>
+                        <option value="log">Hollow log</option>
+                        <option value="off">Off</option>
+                    </select>
+                </label>
+                <label>Chime volume <input name="chimeVolume" type="range" min="0" max="100"></label>
+                <label><input name="count" type="checkbox">Knock once for each hour</label>
+                <label><input name="quietNights" type="checkbox">No chime from 10 pm to 6 am</label>
+                <button id="sound-play" type="button">Play the chime now</button>
+            </div>
         </div>
     </form>
     <script src="index.js"></script>

@@ -33,7 +33,7 @@ type PlannedChime = { hour: Date, chime: Chime, announced: boolean };
  * @remarks
  * Browsers keep a page silent until someone clicks or types. So the sound starts out off, and
  * when it was left on last time it comes back with the first click anywhere on the page.
- * The panel also holds the choice of background, so opening it does not turn the sound on.
+ * The panel also has the settings of the scene, see scene-panel.ts, so opening it does not turn the sound on.
  *
  * It has a timer of its own, as a hidden page does not draw but should still chime.
  */
@@ -175,7 +175,7 @@ export class ClockSound {
         const playing = this.isPlaying();
         this.button.classList.toggle('on', playing);
         this.button.setAttribute('aria-label', playing ? 'Settings, sound is on' : 'Settings, sound is off');
-        this.button.title = 'Background and sound';
+        this.button.title = 'Scene and sound';
         this.toggle.textContent = this.settings.on ? 'Turn sound off' : 'Turn sound on';
         document.getElementById('sound-controls').hidden = !this.settings.on;
     }
