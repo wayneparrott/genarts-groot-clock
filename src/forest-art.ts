@@ -6,20 +6,27 @@ import { MathUtils } from "./util";
  * the clock, with y up and the clock center at 0,0, as they look from where the camera starts.
  */
 
-/** The part of the view that a picture covers. */
+/** The part of the view that a picture covers. Its 0,0 is what the picture turns around. */
 export type Area = { left: number, right: number, bottom: number, top: number };
 
-type Point = [number, number];
-type Context = CanvasRenderingContext2D;
+export type Point = [number, number];
+export type Context = CanvasRenderingContext2D;
 
 export const GROUND_TOP = -19;            // a little behind the pile of leaves
 export const WOODS_TILE = 90;             // the far woods repeat after this
 export const GROUND_TILE = 100;
 export const ROPE_X = 4.3;                // the clock hangs from the branch here, on both sides
 export const ROPE_Y = 17.7;
+
+/** The branch that the clock hangs from, from the trunk to its tip. */
+const BRANCH: Point[] = [
+    [31.9, 8], [26.7, 13.6], [17.5, 16.6], [7.4, 17.8], [-2.8, 17.6], [-12, 18.8], [-19.4, 17.5], [-25.3, 18.6]
+];
+const branchWidth = (share: number) => 3.2 * (1 - share) ** 0.8 + 0.3;
+
 export const MOON_SHINE = 2.6;             // how far the moon shines, in times its radius
 
-const MIST = '#eef0d8';
+export const MIST = '#eef0d8';
 const LEAF_COLORS = ['#3f7434', '#4f8a34', '#5b9440', '#6aa63c', '#8dbb4a', '#a9c552'];
 const BARK = '#5c5139';
 const VINE_COLORS = ['#6b5a35', '#4f6b35', '#7f8a45'];
@@ -40,7 +47,7 @@ export const FERNS_AREA: Area = { left: -70, right: 70, bottom: -30, top: -13 };
 const random = MathUtils.random;
 const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
 
-function mix(from: string, to: string, share: number): string {
+export function mix(from: string, to: string, share: number): string {
     return '#' + new Color(from).lerp(new Color(to), share).getHexString();
 }
 
@@ -50,7 +57,7 @@ function withAlpha(color: string, alpha: number): string {
 }
 
 /** @param detail - pixels for each unit */
-function createCanvas(area: Area, detail: number): Context {
+export function createCanvas(area: Area, detail: number): Context {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round((area.right - area.left) * detail);
     canvas.height = Math.round((area.top - area.bottom) * detail);
@@ -61,19 +68,19 @@ function createCanvas(area: Area, detail: number): Context {
     return context;
 }
 
-function toTexture(context: Context, repeat = false): CanvasTexture {
+export function toTexture(context: Context, repeat = false): CanvasTexture {
     const texture = new CanvasTexture(context.canvas);
     texture.premultiplyAlpha = true;      // or the edges of a picture would get dark fringes
     texture.wrapS = repeat ? RepeatWrapping : ClampToEdgeWrapping;
     return texture;
 }
 
-function trace(context: Context, points: Point[]): void {
+export function trace(context: Context, points: Point[]): void {
     context.beginPath();
     for (const [x, y] of points) context.lineTo(x, y);
 }
 
-function smooth(points: Point[]): Point[] {
+export function smooth(points: Point[]): Point[] {
     return new CatmullRomCurve3(points.map(([x, y]) => new Vector3(x, y, 0)))
         .getPoints(points.length * 12)
         .map(({ x, y }) => [x, y] as Point);
@@ -85,7 +92,7 @@ function smooth(points: Point[]): Point[] {
  * @param widthAt - the width at a share from 0 to 1 of its length
  * @param strands - number of vines
  */
-function paintLimb(context: Context, points: Point[], widthAt: (share: number) => number, color: string,
+export function paintLimb(context: Context, points: Point[], widthAt: (share: number) => number, color: string,
     strands = 0, strandColor?: () => string): void {
     const path = smooth(points);
     const across = path.map((_, i): Point => {
@@ -285,9 +292,7 @@ export function paintTree(): CanvasTexture {
     context.lineTo(TREE_AREA.right, TREE_AREA.top);
     context.clip();
     for (const { points, width } of branches) paintLimb(context, points, tapering(width), BARK, width * 16, strandColor);
-    paintLimb(context,
-        [[31.9, 8], [26.7, 13.6], [17.5, 16.6], [7.4, 17.8], [-2.8, 17.6], [-12, 18.8], [-19.4, 17.5], [-25.3, 18.6]],
-        share => 3.2 * (1 - share) ** 0.8 + 0.3, BARK, 80, strandColor);
+    paintLimb(context, BRANCH, branchWidth, BARK, 80, strandColor);
     paintLimb(context,
         [[35, -23], [32.3, -14.7], [31.1, -2.8], [32.3, 10.1], [33.5, 24], [32.5, 38]],
         share => 5.9 - 4.4 * share + 7.8 * (1 - share) ** 11, BARK, 190, strandColor);
@@ -441,4 +446,15 @@ export function paintMoon(): CanvasTexture {
         }
     }
     return toTexture(context);
+}
+
+/** @returns the height of the upper side of the branch at x, and its slope */
+export function branchTop(x: number): { y: number, slope: number } {
+    const path = smooth(BRANCH);
+    const next = Math.min(path.length - 1, Math.max(1, path.findIndex(point => point[0] <= x)));
+    const [fromX, fromY] = path[next];
+    const [toX, toY] = path[next - 1];
+    const slope = (toY - fromY) / (toX - fromX);
+    const thickness = branchWidth(next / (path.length - 1)) / 2 * Math.hypot(1, slope);
+    return { y: fromY + (x - fromX) * slope + thickness, slope };
 }
