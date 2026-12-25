@@ -30,7 +30,7 @@ If there is no pile yet, the aardvark looks up at the clock until a few leaves c
 
 ### The forest clearing
 
-The clock starts in a forest clearing, where it hangs from the branch of an old tree.
+The clock starts in a forest clearing, where it hangs from the branch of an old tree. The trees open up behind the clock, so its face is easy to read.
 
 - **Light:** it follows the time of day, from pink mist at dawn to moonbeams at night, when the numbers and hands turn silver. On a warm, dry night in firefly season in your town, a few fireflies come out one by one.
 - **Seasons:** wildflowers grow by the tree, except in winter and in snow. The butterflies come and go with them.

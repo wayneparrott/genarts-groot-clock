@@ -53,6 +53,7 @@ export const WOODS: { base: number, trees: number, width: number, color: string,
     { base: -18.7, trees: 5, width: 2.1, color: mix(MIST, '#4f7058', 0.56), mist: 0.36, detail: 20 }
 ];
 export const WOODS_AREA: Area = { left: 0, right: WOODS_TILE, bottom: -26, top: 40 };
+export const WOODS_FLOOR_AREA: Area = { ...WOODS_AREA, top: -4 };
 export const TREE_AREA: Area = { left: -44, right: 60, bottom: -25, top: 48 };
 export const GROUND_AREA: Area = { left: 0, right: GROUND_TILE, bottom: -44, top: GROUND_TOP + 1 };
 export const FERNS_AREA: Area = { left: -70, right: 70, bottom: -30, top: -13 };
@@ -185,8 +186,8 @@ function paintTwigs(context: Context, x: number, y: number, angle: number, lengt
     }
 }
 
-/** Paint one row of far trees. It repeats sideways. */
-export function paintWoods({ base, trees, width, color, mist, detail }: typeof WOODS[number]): CanvasTexture {
+/** Paint one row of far trees, without the ground. It repeats sideways. */
+export function paintWoods({ base, trees, width, color, detail }: typeof WOODS[number]): CanvasTexture {
     const margin = 16;                    // trees reach over the sides of the tile
     const wide = createCanvas({ ...WOODS_AREA, left: -margin, right: WOODS_TILE + margin }, detail);
     const colors = [color, mix(color, '#8fae5a', 0.35), mix(color, MIST, 0.25)];
@@ -218,6 +219,12 @@ export function paintWoods({ base, trees, width, color, mist, detail }: typeof W
         context.drawImage(wide.canvas, 0, 0);
         context.restore();
     }
+    return toTexture(context, true);
+}
+
+/** Paint the ground that a row of far trees stands on, and the mist over it. They are apart, as trees fade behind the clock. */
+export function paintWoodsFloor({ base, mist, detail }: typeof WOODS[number]): CanvasTexture {
+    const context = createCanvas(WOODS_FLOOR_AREA, detail);
     context.fillStyle = mix(MIST, '#8ea35c', 0.1 + 0.5 * (1 - mist));
     context.beginPath();
     context.moveTo(0, WOODS_AREA.bottom);
