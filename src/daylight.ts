@@ -1,4 +1,4 @@
-import { Color } from "./three-component";
+import { Color, MathUtils } from "./three-component";
 
 
 /** How the forest looks at one moment of the day. */
@@ -15,7 +15,10 @@ export type Light = {
     beamStrength: number,
     moon: number,                         // the rest go from 0, not there, to 1
     stars: number,
-    fireflies: number
+    fireflies: number,
+
+    /** Whether the vines of the clock are silver, on a dark dial, or have their own colors on a bright one. */
+    silver: number
 };
 
 const LATITUDE = 40;                      // where most people live, roughly. The page can't ask for the real one
@@ -24,17 +27,17 @@ const NOON = 12.2;                        // on average within a time zone, in s
 const RAD_PER_DEG = Math.PI / 180;
 
 const light = (skyTop: string, skyMiddle: string, skyLow: string, woods: number[], near: number[], beams: number[],
-    beamStrength: number, moon: number, stars: number, fireflies: number): Light => ({
+    beamStrength: number, moon: number, stars: number, fireflies: number, silver: number): Light => ({
         skyTop: new Color(skyTop), skyMiddle: new Color(skyMiddle), skyLow: new Color(skyLow),
         woods: new Color(...woods), near: new Color(...near), beams: new Color(...beams),
-        beamStrength, moon, stars, fireflies
+        beamStrength, moon, stars, fireflies, silver
     });
 
-const NIGHT = light('#050d2b', '#132c58', '#2f6284', [0.23, 0.38, 0.56], [0.2, 0.3, 0.44], [0.55, 0.75, 1], 0.1, 1, 1, 1);
-const DAWN = light('#8488b8', '#e9a9ac', '#fde0c4', [1, 0.79, 0.79], [0.84, 0.72, 0.76], [1, 0.86, 0.8], 0.55, 0, 0, 0);
-const DAY = light('#8fb092', '#bdd1ae', '#f0efd6', [1, 1, 1], [1, 1, 1], [1, 1, 1], 1, 0, 0, 0);
-const SUNSET = light('#77789c', '#f0a058', '#ffd68a', [1, 0.77, 0.5], [0.98, 0.78, 0.58], [1, 0.82, 0.48], 1.25, 0, 0, 0);
-const DUSK = light('#272a5a', '#74558a', '#d08579', [0.55, 0.46, 0.63], [0.47, 0.41, 0.55], [1, 0.7, 0.6], 0.1, 0.35, 0.25, 0.4);
+const NIGHT = light('#050d2b', '#132c58', '#2f6284', [0.23, 0.38, 0.56], [0.2, 0.3, 0.44], [0.4, 0.6, 0.85], 0.7, 1, 1, 1, 1);
+const DAWN = light('#8488b8', '#e9a9ac', '#fde0c4', [1, 0.79, 0.79], [0.84, 0.72, 0.76], [1, 0.86, 0.8], 0.55, 0, 0, 0, 0);
+const DAY = light('#8fb092', '#bdd1ae', '#f0efd6', [1, 1, 1], [1, 1, 1], [1, 1, 1], 1, 0, 0, 0, 0);
+const SUNSET = light('#77789c', '#f0a058', '#ffd68a', [1, 0.77, 0.5], [0.98, 0.78, 0.58], [1, 0.82, 0.48], 1.25, 0, 0, 0, 0);
+const DUSK = light('#20234f', '#5b4478', '#b56f70', [0.44, 0.38, 0.55], [0.39, 0.35, 0.5], [1, 0.7, 0.6], 0.1, 0.35, 0.25, 0.4, 1);
 
 /** The light around sunrise and sunset, by the hours since then. */
 const MORNING: [number, Light][] = [[-1.4, NIGHT], [-0.7, DUSK], [0.1, DAWN], [0.7, DAWN], [2, DAY]];
@@ -65,6 +68,9 @@ function lightBetween(steps: [number, Light][], hour: number): Light {
         const b = to[key];
         mixed[key] = a instanceof Color ? a.clone().lerp(b as Color, share) : a + ((b as number) - a) * share;
     }
+    // halfway to silver the vines are hard to tell from the dial. So that change takes only a few
+    // minutes, once it is dark enough
+    mixed.silver = MathUtils.smoothstep(mixed.silver as number, 0.72, 0.8);
     return mixed as Light;
 }
 

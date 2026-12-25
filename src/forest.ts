@@ -1,6 +1,6 @@
 import {
-    AddEquation, AdditiveBlending, BufferAttribute, BufferGeometry, Camera, Color, CustomBlending, DynamicDrawUsage, Group, LineBasicMaterial,
-    LineSegments, Mesh, Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Points, ShaderMaterial, Sprite,
+    AddEquation, AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DynamicDrawUsage, Group, LineBasicMaterial,
+    LineSegments, MathUtils as ThreeMath, Mesh, Object3D, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, PlaneGeometry, Points, ShaderMaterial, Sprite,
     SpriteMaterial, Texture, Vector2, Vector3
 } from "./three-component";
 import {
@@ -8,6 +8,7 @@ import {
     paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods
 } from "./forest-art";
 import { lightAt } from "./daylight";
+import { Moonlight } from "./moonlight";
 import { MathUtils } from "./util";
 import { gsap } from "gsap";
 
@@ -27,8 +28,11 @@ const BEAM_LEAN = 0.43;                   // in radians
 const BEAM_LENGTH = 50;
 const BEAM_SECS = [9, 17];                // to grow brighter and fainter again
 
-const MOON_RADIUS = 15.9;                 // right behind the clock, so that the hands stay easy to read at night
-const MOON_Y = 1.4;
+const MOON_RADIUS = 5;
+const MOON_X = [-7.5, -24.5];             // up and to the left of the clock, closer to it in a narrow view
+const MOON_Y = [13, 9.3];
+const MOON_ROW = 2;                       // of WOODS. The farthest trees would hide too much of it
+const DIAL_GLOW = 0.85;                   // behind the clock by day
 const FIREFLIES = 90;
 
 const SWAY = 0.05;                        // how far leaves move, in still air and in a gust
@@ -84,7 +88,8 @@ export class Forest extends Object3D {
     private woodsLight = { value: new Color() };
     private nearLight = { value: new Color() };
     private beamLight = { value: new Color() };
-    private moonLight = { value: 0 };
+    private moon: Mesh<PlaneGeometry, ShaderMaterial>;
+    private dialGlow: ShaderMaterial;
     private sky: ShaderMaterial;
     private fireflies: ShaderMaterial;
     private beams = new Array<{ material: ShaderMaterial, glow: { value: number } }>();
@@ -98,10 +103,11 @@ export class Forest extends Object3D {
      * @param leafTexture - for the leafs on the ropes
      * @param ringRadius - of the clock
      * @param camera - the forest always faces it
+     * @param moonlight - turns the vines of the clock silver at night
      * @param addWavingLeaf - lets a leaf wave in the wind
      */
-    constructor(private leafTexture: Texture, private ringRadius: number, private camera: Camera,
-        private addWavingLeaf: (leaf: Sprite) => void) {
+    constructor(private leafTexture: Texture, private ringRadius: number, private camera: PerspectiveCamera,
+        private moonlight: Moonlight, private addWavingLeaf: (leaf: Sprite) => void) {
         super();
         this.visible = false;
     }
@@ -117,6 +123,7 @@ export class Forest extends Object3D {
 
     hide(): void {
         gsap.killTweensOf([this.fade, this]);
+        this.moonlight.set(0);
         this.visible = false;
     }
 
@@ -134,6 +141,8 @@ export class Forest extends Object3D {
         }
 
         this.updateLight();
+        const width = ThreeMath.clamp((this.camera.aspect - 0.5) / 0.9, 0, 1);
+        this.moon.position.set(ThreeMath.lerp(MOON_X[0], MOON_X[1], width), ThreeMath.lerp(MOON_Y[0], MOON_Y[1], width), 0);
 
         // face the camera. The clock looks flatter from above, and so does the forest
         this.scenery.quaternion.copy(this.camera.quaternion);
@@ -158,7 +167,9 @@ export class Forest extends Object3D {
         this.woodsLight.value.copy(light.woods);
         this.nearLight.value.copy(light.near);
         this.beamLight.value.copy(light.beams);
-        this.moonLight.value = light.moon;
+        this.moon.material.uniforms.strength.value = light.moon;
+        this.dialGlow.uniforms.strength.value = DIAL_GLOW * (1 - light.silver);
+        this.moonlight.set(light.silver * this.fade.value);
         this.sky.uniforms.skyTop.value.copy(light.skyTop);
         this.sky.uniforms.skyMiddle.value.copy(light.skyMiddle);
         this.sky.uniforms.skyLow.value.copy(light.skyLow);
@@ -174,11 +185,8 @@ export class Forest extends Object3D {
 
         let order = BEHIND;
         this.createSky(order++);
-        const shine = MOON_RADIUS * MOON_SHINE;
-        const moon = this.addPicture(paintMoon(), { left: -shine, right: shine, bottom: -shine, top: shine }, order++);
-        moon.position.y = MOON_Y;
-        moon.material.uniforms.strength = this.moonLight;
         WOODS.forEach((row, i) => {
+            if (i == MOON_ROW) this.createMoon(order++);
             const scale = (START_DISTANCE + WOODS_DEPTHS[i]) / START_DISTANCE;
             const mesh = this.addPicture(paintWoods(row), WOODS_AREA, order++, WOODS_TILE);
             mesh.scale.set(scale, scale, 1);
@@ -203,11 +211,9 @@ export class Forest extends Object3D {
             }).seek(MathUtils.random(0, 30));
         }
 
-        // a bright face keeps the numbers easy to read, whatever is behind them
+        // By day a bright face keeps the numbers easy to read, whatever is behind them. At night they are silver.
         const glow = this.ringRadius * 1.45;
-        const face = { left: -glow, right: glow, bottom: -glow, top: glow };
-        this.addPicture(paintGlow(0.6), face, order++).material.uniforms.strength.value = 0.85;
-        this.addPicture(paintGlow(0.97), face, order++).material.uniforms.strength = this.moonLight;
+        this.dialGlow = this.addPicture(paintGlow(), { left: -glow, right: glow, bottom: -glow, top: glow }, order++).material;
         const foliage = [];
         const nearby = [
             this.addPicture(paintGround(), GROUND_AREA, order++, GROUND_TILE),
@@ -219,6 +225,11 @@ export class Forest extends Object3D {
         this.swaying.push(...foliage.map(({ material }) => material));
         this.createRopes();
         this.createFireflies();
+    }
+
+    private createMoon(renderOrder: number): void {
+        const shine = MOON_RADIUS * MOON_SHINE;
+        this.moon = this.addPicture(paintMoon(), { left: -shine, right: shine, bottom: -shine, top: shine }, renderOrder);
     }
 
     /** The sky fills the view, however it is turned or zoomed. */
