@@ -6,6 +6,8 @@ from a growth of branches and leaves. The project is named Groot Clock after the
 **[See the live demo](https://wayneparrott.github.io/genarts-groot-clock/)**. The clock takes about 25 seconds to grow in, 
 then keeps your local time. Drag to orbit and scroll to zoom.
 
+Like any proper timepiece it carries its maker's name on the dial, *Groot Works*, written in vines. The small line above the 6 vouches for its *Vine Movement*.
+
 Once it has grown, leaves fall from the vines and pile up on the ground, and new leaves grow in their place. 
 When the pile gets tall, a run of light gusts gradually blows about half of it away. The first gusts come after about 40 minutes, 
 or in about a minute in the [sped-up version](https://wayneparrott.github.io/genarts-groot-clock/?leaf-pace=60).
