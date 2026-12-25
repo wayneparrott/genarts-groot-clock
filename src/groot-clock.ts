@@ -9,6 +9,7 @@ import { Aardvark } from "./aardvark";
 import { Bird } from "./bird";
 import { Visits } from "./visits";
 import { ClockSound } from "./clock-sound";
+import { DialName } from "./dial-name";
 import { gsap } from "gsap";
 
 
@@ -44,6 +45,10 @@ const NUMBER_LEAFS = 2;                   // leafs at the tip of each stroke
 const NUMBER_INSET = INSET + 0.7;         // a little behind the hands
 const NUMBER_START_SECS = 7;
 const NUMBER_GROW_SECS = [4, 13];          // all numbers start together, each grows at its own random rate
+
+const NAME_START_SECS = 11;               // the maker's name on the dial
+const NAME_GROW_SECS = 13;
+const NAME_LEAFS = 3;                     // at the end of its tail
 
 const GROUND_Y = -20;                     // leaves a gap for leafs to fall, even above a full pile
 const GROUND_LINES = 28;
@@ -118,6 +123,7 @@ export class GrootClock extends ThreeComponent {
     private secondHand = new Object3D();
 
     private timeline = gsap.timeline();
+    private dialName: DialName;
     private leafFall: LeafFall;
     private aardvark: Aardvark;
     private bird: Bird;
@@ -389,6 +395,35 @@ export class GrootClock extends ThreeComponent {
         for (const hour of NUMBERS) {
             this.scene.add(this.createNumber(hour, material, NUMBER_START_SECS,
                 MathUtils.random(NUMBER_GROW_SECS[0], NUMBER_GROW_SECS[1])));
+        }
+
+        this.addDialName();
+    }
+
+    /** Write the maker's name on the dial, behind the hands. */
+    private addDialName(): void {
+        this.dialName = new DialName(this.timeline, NAME_START_SECS, NAME_GROW_SECS);
+        this.dialName.position.z = -NUMBER_INSET;
+        this.scene.add(this.dialName);
+
+        if (!INCLUDE_LEAFS) return;
+        const { tip } = this.dialName;
+        for (let i = 0; i < NAME_LEAFS; i++) {
+            const leaf = this.createLeaf(
+                tip.x + MathUtils.random(-0.08, 0.08),
+                tip.y + MathUtils.random(-0.05, 0.05),
+                new Color(1.0, 0.6 + MathUtils.random(0, 0.4), 0));
+            const scale = MathUtils.random(0.2, 0.3);
+            leaf.scale.set(scale, scale, 1);
+            leaf.material.rotation = MathUtils.random(0, TWO_PI);
+            leaf.material.opacity = 0;
+
+            this.dialName.add(leaf);
+            this.leafFall.addWavingLeaf(leaf);
+            this.timeline.to(
+                leaf.material,
+                { duration: 2, opacity: MathUtils.random(0.5, 0.9) },
+                NAME_START_SECS + NAME_GROW_SECS * MathUtils.random(0.8, 0.95));
         }
     }
 
