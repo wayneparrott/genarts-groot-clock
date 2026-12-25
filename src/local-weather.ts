@@ -29,8 +29,15 @@ async function ask(url: string, query: { [name: string]: string | number }): Pro
 /** @param name - of a town, or its postal code. A state or country can follow after a comma */
 export async function findTowns(name: string): Promise<Town[]> {
     const { results } = await ask(TOWNS_URL, { name, count: MAX_TOWNS, language: 'en' });
+    const found: { [key: string]: any }[] = results ?? [];
+    if (/\d/.test(name)) {
+        // several countries can share a postal code. The one of the visitor goes first
+        const home = /-([A-Z]{2})$/i.exec(navigator.language)?.[1].toUpperCase();
+        const isAway = (town: { [key: string]: any }) => Number(town.country_code != home);
+        found.sort((a, b) => isAway(a) - isAway(b));
+    }
     const round = (degrees: number) => Math.round(degrees * 100) / 100;
-    return (results ?? []).map(({ name, admin1, country, latitude, longitude }: { [key: string]: any }) => ({
+    return found.map(({ name, admin1, country, latitude, longitude }) => ({
         name: [name, admin1 ?? country].filter((part, i, all) => part && all.indexOf(part) == i).join(', '),
         country,
         latitude: round(latitude), longitude: round(longitude)
