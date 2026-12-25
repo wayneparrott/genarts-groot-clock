@@ -4,8 +4,8 @@ import {
     SpriteMaterial, Texture, Vector2, Vector3
 } from "./three-component";
 import {
-    Area, FERNS_AREA, GROUND_AREA, GROUND_TILE, MOON_SHINE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_TILE,
-    paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods
+    Area, FERNS_AREA, GROUND_AREA, GROUND_TILE, MOON_SHINE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
+    paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods, paintWoodsFloor
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
 import { BLOSSOMS, FLOWERS_AREA, paintFlowers } from "./forest-flowers-art";
@@ -27,6 +27,8 @@ const START_DISTANCE = 30;                // of the camera. The pictures are pai
 
 const WOODS_DEPTHS = [26, 17, 9, 4];      // behind the clock, for each of WOODS
 const PAN = 1.6;                          // how far the woods move when the clock is turned
+const CLEARED = [0.6, 1, 1, 1];           // how much the trees of each of WOODS fade behind the clock
+const CLEARING_EDGE = 1.9;                // the woods are dense again from here on, in times the radius of the ring
 const MIN_TILT = 0.2;                     // the least height left of the scene when seen from above
 
 const BEAMS = [                           // where they cross the top of the view, width and strength
@@ -120,7 +122,8 @@ type Rope = {
 export class Forest extends Object3D {
 
     private scenery?: Group;              // painted when the forest is first shown
-    private woods = new Array<{ row: number, material: ShaderMaterial, turns: number }>(); // the trees, and the snow under them
+    private woods = new Array<{ row: number, material: ShaderMaterial, turns: number }>(); // the trees, and the ground and snow under them
+    private clearings = new Array<{ depth: number, material: ShaderMaterial }>(); // the trees that make room for the clock
     private swaying = new Array<ShaderMaterial>();
     private fade = { value: 0 };
     private swayTime = { value: 0 };
@@ -250,6 +253,11 @@ export class Forest extends Object3D {
         this.scenery.scale.y = Math.max(MIN_TILT, level);
         const turn = level > 1e-4 ? Math.atan2(-view.x, -view.z) / (2 * Math.PI) : 0;
         for (const { material, turns } of this.woods) material.uniforms.shift.value = -turn * turns;
+        // the clearing is as large as the ring looks, also when zoomed
+        const distance = this.camera.position.length();
+        for (const { depth, material } of this.clearings) {
+            material.uniforms.clearing.value = this.ringRadius * (1 + depth / distance) / (1 + depth / START_DISTANCE);
+        }
         this.thermometer.update(this.light.moon);
         this.updateAnimals(seconds);
         this.weather.update(seconds, this.wind, this.light.moon, this.camera.position.length() / START_DISTANCE,
@@ -321,17 +329,20 @@ export class Forest extends Object3D {
             if (i == MOON_ROW) this.createMoon(order++);
             if (i == DEER_ROW) this.createDeer(order++);
             const scale = (START_DISTANCE + WOODS_DEPTHS[i]) / START_DISTANCE;
-            const mesh = this.addPicture(paintWoods(row), WOODS_AREA, order++, WOODS_TILE);
-            mesh.scale.set(scale, scale, 1);
-            mesh.position.z = -WOODS_DEPTHS[i];
-            mesh.material.uniforms.light = this.woodsLight;
+            const trees = this.addPicture(paintWoods(row), WOODS_AREA, order++, WOODS_TILE);
+            trees.material.uniforms.light = this.woodsLight;
+            trees.material.uniforms.cleared.value = CLEARED[i];
+            this.clearings.push({ depth: WOODS_DEPTHS[i], material: trees.material });
+            const floor = this.addPicture(paintWoodsFloor(row), WOODS_FLOOR_AREA, order++, WOODS_TILE);
+            floor.material.uniforms.light = this.woodsLight;
+            const snow = this.addSnow(paintWoodsSnow(row), WOODS_SNOW_AREA, order++, WOODS_TILE);
             // a full turn moves the woods by whole tiles, so that they end up where they started
             const turns = Math.max(1, Math.round(PAN * WOODS_DEPTHS[i] * 2 * Math.PI / (WOODS_TILE * scale)));
-            this.woods.push({ row: i, material: mesh.material, turns });
-            const snow = this.addSnow(paintWoodsSnow(row), WOODS_SNOW_AREA, order++, WOODS_TILE);
-            snow.scale.copy(mesh.scale);
-            snow.position.copy(mesh.position);
-            this.woods.push({ row: i, material: snow.material, turns });
+            for (const mesh of [trees, floor, snow]) {
+                mesh.scale.set(scale, scale, 1);
+                mesh.position.z = -WOODS_DEPTHS[i];
+                this.woods.push({ row: i, material: mesh.material, turns });
+            }
             if (i > 0) addMist(order++, -21, 3 + 4 * i, 0.35 * (i % 2 ? 1 : -1.4), 0.9);
         });
         const rainOrder = order++;
@@ -630,20 +641,23 @@ export class Forest extends Object3D {
                 shift: { value: 0 },
                 sway: { value: 0 },
                 frost: { value: 0 },
+                clearing: { value: 1 },       // radius of the ring
+                cleared: { value: 0 },        // how much the picture fades behind the clock
                 size: { value: new Vector2(area.right - area.left, area.top - area.bottom) }
             },
             vertexShader: `
-                varying vec2 vUv;
+                varying vec2 vUv, vPlace;
                 void main() {
                     vUv = uv;
+                    vPlace = position.xy;
                     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
                 }`,
             fragmentShader: `
                 uniform sampler2D picture;
-                uniform float fade, time, strength, shift, sway, frost;
+                uniform float fade, time, strength, shift, sway, frost, clearing, cleared;
                 uniform vec2 size;
                 uniform vec3 light;
-                varying vec2 vUv;
+                varying vec2 vUv, vPlace;
                 void main() {
                     vec2 uv = vUv + vec2(shift, 0.0);
                     if (sway > 0.0) {
@@ -654,8 +668,15 @@ export class Forest extends Object3D {
                     }
                     vec4 color = texture2D(picture, uv);
                     color.rgb = mix(color.rgb, vec3(0.95, 0.97, 1.0) * color.a, frost);
+                    if (cleared > 0.0) {
+                        // the clearing reaches down to the ground, so that no trunks are cut off under the clock
+                        float away = length(vec2(vPlace.x, vPlace.y * (vPlace.y < 0.0 ? 0.55 : 1.0))) / clearing;
+                        float open = 1.0 - smoothstep(1.0, CLEARING_EDGE, away);
+                        color *= 1.0 - cleared * open;
+                    }
                     gl_FragColor = color * vec4(light, 1.0) * strength * fade;
                 }`,
+            defines: { CLEARING_EDGE },
             depthTest: false,
             depthWrite: false,
             transparent: inFront,
