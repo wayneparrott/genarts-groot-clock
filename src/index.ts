@@ -9,10 +9,9 @@ import { Lines } from "./lines";
 // the #cover element is optional, see index.html
 gsap.config({ nullTargetWarn: false });
 
-bindBackdrop();
-
 const clock = new GrootClock();
 clock.start();
+bindBackdrop();
 
 // (new CrookedLinesExample()).start();
 // (new Circles()).start();
