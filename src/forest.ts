@@ -1,12 +1,13 @@
 import {
-    AddEquation, BufferAttribute, BufferGeometry, Camera, Color, CustomBlending, DynamicDrawUsage, Group, LineBasicMaterial,
-    LineSegments, Mesh, Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Sprite,
+    AddEquation, AdditiveBlending, BufferAttribute, BufferGeometry, Camera, Color, CustomBlending, DynamicDrawUsage, Group, LineBasicMaterial,
+    LineSegments, Mesh, Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Points, ShaderMaterial, Sprite,
     SpriteMaterial, Texture, Vector2, Vector3
 } from "./three-component";
 import {
-    Area, FERNS_AREA, GROUND_AREA, GROUND_TILE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_TILE,
-    paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintTree, paintWoods
+    Area, FERNS_AREA, GROUND_AREA, GROUND_TILE, MOON_SHINE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_TILE,
+    paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods
 } from "./forest-art";
+import { lightAt } from "./daylight";
 import { MathUtils } from "./util";
 import { gsap } from "gsap";
 
@@ -26,6 +27,10 @@ const BEAM_LEAN = 0.43;                   // in radians
 const BEAM_LENGTH = 50;
 const BEAM_SECS = [9, 17];                // to grow brighter and fainter again
 
+const MOON_RADIUS = 15.9;                 // right behind the clock, so that the hands stay easy to read at night
+const MOON_Y = 1.4;
+const FIREFLIES = 90;
+
 const SWAY = 0.05;                        // how far leaves move, in still air and in a gust
 const GUST_SWAY = 0.3;
 
@@ -38,6 +43,18 @@ const ROPE_COLORS = ['#6b5a35', '#4f6b35', '#7f8a45', '#8a6a48', '#5d4a2c'];
 
 const BEHIND = -100;                      // render orders. The clock itself has 0
 const IN_FRONT = 100;
+
+// Add ?hour=21.5 to the page address to see the forest at that hour, whatever the clock says.
+const FIXED_HOUR = new URLSearchParams(location.search).get('hour');
+
+/**
+ * Blending for a picture that is already multiplied by its alpha. What is behind the clock has to be
+ * drawn before its vines, which three.js draws as opaque. With this a picture can count as opaque too,
+ * and still blend with what is there.
+ */
+const BLEND_OVER = {
+    blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor
+} as const;
 
 /** A vine of a rope that winds around the others. */
 type Strand = { radius: number, turns: number, start: number };
@@ -52,7 +69,8 @@ type Rope = {
  * A misty forest clearing around the clock, which hangs from the branch of an old tree.
  *
  * It is a stack of flat pictures that always face the camera, so it holds up from every side. When
- * the clock is turned, the woods pan past behind it and the ropes twist.
+ * the clock is turned, the woods pan past behind it and the ropes twist. The light follows the time
+ * of day, see daylight.ts.
  *
  * Call update() before each frame.
  */
@@ -63,6 +81,13 @@ export class Forest extends Object3D {
     private swaying = new Array<ShaderMaterial>();
     private fade = { value: 0 };
     private swayTime = { value: 0 };
+    private woodsLight = { value: new Color() };
+    private nearLight = { value: new Color() };
+    private beamLight = { value: new Color() };
+    private moonLight = { value: 0 };
+    private sky: ShaderMaterial;
+    private fireflies: ShaderMaterial;
+    private beams = new Array<{ material: ShaderMaterial, glow: { value: number } }>();
     private wind = 0;
 
     private ropes = new Array<Rope>();
@@ -108,6 +133,8 @@ export class Forest extends Object3D {
             material.uniforms.sway.value = SWAY + (GUST_SWAY - SWAY) * this.wind;
         }
 
+        this.updateLight();
+
         // face the camera. The clock looks flatter from above, and so does the forest
         this.scenery.quaternion.copy(this.camera.quaternion);
         const view = this.camera.getWorldDirection(new Vector3());
@@ -119,19 +146,47 @@ export class Forest extends Object3D {
         this.updateRopes();
     }
 
+    /** The time that sets the light. */
+    protected time(): Date {
+        const time = new Date();
+        if (FIXED_HOUR) time.setHours(0, Number(FIXED_HOUR) * 60, 0);
+        return time;
+    }
+
+    private updateLight(): void {
+        const light = lightAt(this.time());
+        this.woodsLight.value.copy(light.woods);
+        this.nearLight.value.copy(light.near);
+        this.beamLight.value.copy(light.beams);
+        this.moonLight.value = light.moon;
+        this.sky.uniforms.skyTop.value.copy(light.skyTop);
+        this.sky.uniforms.skyMiddle.value.copy(light.skyMiddle);
+        this.sky.uniforms.skyLow.value.copy(light.skyLow);
+        this.sky.uniforms.stars.value = light.stars;
+        this.fireflies.uniforms.glow.value = light.fireflies;
+        (this.ropeLines.material as LineBasicMaterial).color.copy(light.near);
+        for (const { material, glow } of this.beams) material.uniforms.strength.value = glow.value * light.beamStrength;
+    }
+
     private create(): void {
         this.scenery = new Group();
         this.add(this.scenery);
 
         let order = BEHIND;
+        this.createSky(order++);
+        const shine = MOON_RADIUS * MOON_SHINE;
+        const moon = this.addPicture(paintMoon(), { left: -shine, right: shine, bottom: -shine, top: shine }, order++);
+        moon.position.y = MOON_Y;
+        moon.material.uniforms.strength = this.moonLight;
         WOODS.forEach((row, i) => {
             const scale = (START_DISTANCE + WOODS_DEPTHS[i]) / START_DISTANCE;
             const mesh = this.addPicture(paintWoods(row), WOODS_AREA, order++, WOODS_TILE);
             mesh.scale.set(scale, scale, 1);
             mesh.position.z = -WOODS_DEPTHS[i];
+            mesh.material.uniforms.light = this.woodsLight;
             // a full turn moves the woods by whole tiles, so that they end up where they started
             const turns = Math.max(1, Math.round(PAN * WOODS_DEPTHS[i] * 2 * Math.PI / (WOODS_TILE * scale)));
-            this.woods.push({ material: mesh.material as ShaderMaterial, turns });
+            this.woods.push({ material: mesh.material, turns });
         });
 
         const beam = paintBeam();
@@ -139,8 +194,10 @@ export class Forest extends Object3D {
             const mesh = this.addPicture(beam, { left: -width / 2, right: width / 2, bottom: -BEAM_LENGTH, top: 0 }, order++);
             mesh.position.set(x, 27, 0);
             mesh.rotation.z = BEAM_LEAN;
-            const { strength: brightness } = (mesh.material as ShaderMaterial).uniforms;
-            gsap.fromTo(brightness, { value: strength }, {
+            mesh.material.uniforms.light = this.beamLight;
+            const beamGlow = { value: strength };
+            this.beams.push({ material: mesh.material, glow: beamGlow });
+            gsap.fromTo(beamGlow, { value: strength }, {
                 value: strength * 0.35, duration: MathUtils.random(BEAM_SECS[0], BEAM_SECS[1]) / 2,
                 ease: 'sine.inOut', repeat: -1, yoyo: true
             }).seek(MathUtils.random(0, 30));
@@ -148,13 +205,120 @@ export class Forest extends Object3D {
 
         // a bright face keeps the numbers easy to read, whatever is behind them
         const glow = this.ringRadius * 1.45;
-        this.addPicture(paintGlow(), { left: -glow, right: glow, bottom: -glow, top: glow }, order++)
-            .material.uniforms.strength.value = 0.85;
-        this.addPicture(paintGround(), GROUND_AREA, order++, GROUND_TILE);
-        this.addPicture(paintTree(), TREE_AREA, order++);
-        this.swaying.push(this.addPicture(paintFoliage(), TREE_AREA, order++).material);
-        this.swaying.push(this.addPicture(paintFerns(), FERNS_AREA, IN_FRONT).material);
+        const face = { left: -glow, right: glow, bottom: -glow, top: glow };
+        this.addPicture(paintGlow(0.6), face, order++).material.uniforms.strength.value = 0.85;
+        this.addPicture(paintGlow(0.97), face, order++).material.uniforms.strength = this.moonLight;
+        const foliage = [];
+        const nearby = [
+            this.addPicture(paintGround(), GROUND_AREA, order++, GROUND_TILE),
+            this.addPicture(paintTree(), TREE_AREA, order++),
+            foliage[0] = this.addPicture(paintFoliage(), TREE_AREA, order++),
+            foliage[1] = this.addPicture(paintFerns(), FERNS_AREA, IN_FRONT)
+        ];
+        for (const { material } of nearby) material.uniforms.light = this.nearLight;
+        this.swaying.push(...foliage.map(({ material }) => material));
         this.createRopes();
+        this.createFireflies();
+    }
+
+    /** The sky fills the view, however it is turned or zoomed. */
+    private createSky(renderOrder: number): void {
+        this.sky = new ShaderMaterial({
+            uniforms: {
+                fade: this.fade, time: this.swayTime, stars: { value: 0 },
+                skyTop: { value: new Color() }, skyMiddle: { value: new Color() }, skyLow: { value: new Color() }
+            },
+            vertexShader: `
+                varying vec2 vUv;
+                void main() {
+                    vUv = uv;
+                    gl_Position = vec4(position.xy, 0.0, 1.0);
+                }`,
+            fragmentShader: `
+                uniform vec3 skyTop, skyMiddle, skyLow;
+                uniform float fade, time, stars;
+                varying vec2 vUv;
+                float random(vec2 cell) {
+                    return fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+                }
+                void main() {
+                    vec3 color = vUv.y > 0.6 ?
+                        mix(skyMiddle, skyTop, (vUv.y - 0.6) / 0.4) :
+                        mix(skyLow, skyMiddle, smoothstep(0.25, 0.6, vUv.y));
+                    // a grid with a star in some of its cells
+                    vec2 grid = gl_FragCoord.xy / 26.0;
+                    vec2 cell = floor(grid);
+                    vec2 star = 0.2 + 0.6 * vec2(random(cell + 3.1), random(cell + 7.7));
+                    float size = 0.03 + 0.05 * random(cell + 1.3);
+                    float shine = step(0.6, random(cell)) * (1.0 - smoothstep(size * 0.4, size, distance(fract(grid), star)));
+                    shine *= 0.65 + 0.35 * sin(time * (0.5 + 2.0 * random(cell + 5.9)) + 6.3 * random(cell + 9.2));
+                    color += vec3(0.85, 0.9, 1.0) * shine * stars * smoothstep(0.35, 0.8, vUv.y);
+                    // a little noise hides bands in the gradient
+                    color += (random(gl_FragCoord.xy) - 0.5) / 100.0;
+                    gl_FragColor = vec4(color, 1.0) * fade;
+                }`,
+            depthTest: false,
+            depthWrite: false,
+            ...BLEND_OVER
+        });
+        const mesh = new Mesh(new PlaneGeometry(2, 2), this.sky);
+        mesh.renderOrder = renderOrder;
+        mesh.frustumCulled = false;
+        this.scenery.add(mesh);
+    }
+
+    /** Fireflies drift low over the grass, and leave the clock face alone. */
+    private createFireflies(): void {
+        const places = new Float32Array(FIREFLIES * 3);
+        const seeds = new Float32Array(FIREFLIES);
+        for (let i = 0; i < FIREFLIES; i++) {
+            const x = MathUtils.random(-55, 55);
+            const top = Math.abs(x) < 17 ? -14 : -1;
+            places.set([x, MathUtils.random(-22, top), MathUtils.random(-2, 4)], i * 3);
+            seeds[i] = Math.random();
+        }
+        const geometry = new BufferGeometry();
+        geometry.setAttribute('position', new BufferAttribute(places, 3));
+        geometry.setAttribute('seed', new BufferAttribute(seeds, 1));
+        this.fireflies = new ShaderMaterial({
+            uniforms: { fade: this.fade, time: this.swayTime, glow: { value: 0 }, pixels: { value: 0 } },
+            vertexShader: `
+                attribute float seed;
+                uniform float time, fade, glow, pixels;
+                varying float shine;
+                void main() {
+                    float turn = seed * 6.283;
+                    vec3 at = position + vec3(
+                        1.6 * sin(time * (0.16 + 0.2 * seed) + turn) + 0.5 * sin(time * 0.71 + turn * 3.0),
+                        0.8 * sin(time * (0.23 + 0.15 * seed) + turn * 2.0) + 0.3 * sin(time * 0.93 + turn * 5.0),
+                        0.0);
+                    // each lights up and goes dark in its own rhythm
+                    shine = fade * glow * smoothstep(-0.25, 0.7, sin(time * (0.7 + 0.7 * seed) + turn * 7.0));
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
+                    gl_PointSize = (1.6 + 1.2 * fract(seed * 7.0)) * pixels / gl_Position.w;
+                }`,
+            fragmentShader: `
+                varying float shine;
+                void main() {
+                    float reach = 2.0 * distance(gl_PointCoord, vec2(0.5));
+                    float halo = pow(max(0.0, 1.0 - reach), 2.2) * 0.75;
+                    float heart = 1.0 - smoothstep(0.08, 0.2, reach);
+                    gl_FragColor = vec4(mix(vec3(0.78, 0.91, 0.3), vec3(1.0, 1.0, 0.85), heart), (halo + heart) * shine);
+                }`,
+            transparent: true,
+            depthTest: false,
+            depthWrite: false,
+            blending: AdditiveBlending
+        });
+        const points = new Points(geometry, this.fireflies);
+        points.renderOrder = IN_FRONT + 1;
+        points.frustumCulled = false;
+        // a point is sized in pixels, so it needs the height of the picture to match the rest
+        points.onBeforeRender = renderer => {
+            this.fireflies.uniforms.pixels.value =
+                renderer.domElement.height / 2 * this.camera.projectionMatrix.elements[5];
+        };
+        this.scenery.add(points);
     }
 
     /**
@@ -183,6 +347,7 @@ export class Forest extends Object3D {
                 fade: this.fade,
                 time: this.swayTime,
                 strength: { value: 1 },
+                light: { value: new Color(0xffffff) },
                 shift: { value: 0 },
                 sway: { value: 0 },
                 size: { value: new Vector2(area.right - area.left, area.top - area.bottom) }
@@ -197,6 +362,7 @@ export class Forest extends Object3D {
                 uniform sampler2D picture;
                 uniform float fade, time, strength, shift, sway;
                 uniform vec2 size;
+                uniform vec3 light;
                 varying vec2 vUv;
                 void main() {
                     vec2 uv = vUv + vec2(shift, 0.0);
@@ -206,17 +372,12 @@ export class Forest extends Object3D {
                             sin(time * 1.1 + at.x * 0.35 + at.y * 0.5) + 0.5 * sin(time * 2.3 + at.x * 1.1 - at.y * 0.8),
                             0.6 * sin(time * 1.4 + at.x * 0.6));
                     }
-                    gl_FragColor = texture2D(picture, uv) * strength * fade;
+                    gl_FragColor = texture2D(picture, uv) * vec4(light, 1.0) * strength * fade;
                 }`,
             depthTest: false,
             depthWrite: false,
-            // What is behind the clock has to be drawn before its vines, which three.js draws as
-            // opaque. So this counts as opaque too, and blends with what is there all the same.
             transparent: inFront,
-            blending: CustomBlending,
-            blendEquation: AddEquation,
-            blendSrc: OneFactor,
-            blendDst: OneMinusSrcAlphaFactor
+            ...BLEND_OVER
         });
         const mesh = new Mesh(geometry, material);
         mesh.renderOrder = renderOrder;

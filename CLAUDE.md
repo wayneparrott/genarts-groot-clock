@@ -23,7 +23,7 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/wood-sound.ts` makes all the sounds live from noise and sine waves: backgrounds, chimes, gusts, crunching leaves, and the bird and aardvark.
 - `src/clock-sound.ts` is the leaf button and its panel, the saved settings and the timing of the hourly chime. The panel's markup and styles are in `src/index.html`.
 - `src/backdrop.ts` switches the background behind the clock and saves the choice.
-- `src/forest.ts` is the forest clearing: flat pictures around the clock that always face the camera, and the ropes the clock hangs from. `src/forest-art.ts` paints the pictures.
+- `src/forest.ts` is the forest clearing: flat pictures around the clock that always face the camera, and the ropes the clock hangs from. `src/forest-art.ts` paints the pictures. `src/daylight.ts` has the colors of its light through the day, and estimates sunrise and sunset from the date.
 - `src/util.ts` has the wobbly line, circle and gradient helpers.
 - `src/lines.ts`, `src/circles.ts` and `src/crooked-lines-example.ts` are standalone demos.
 - `src/three-component.ts` is the base class with the scene, camera, controls and render loop. It also re-exports three.js, so import three.js classes from it.
@@ -33,7 +33,8 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/three-component.ts` turns off three.js color management so colors render as written. Turning it on changes the look of the vines and leaves.
 - After upgrading three.js or GSAP, compare the clock before and after in a browser, including dragging and zooming, and run `npm audit`.
 - The backgrounds are CSS on `body` in `src/index.html`, seen through the transparent canvas. They stay put when the clock is dragged or zoomed. To add one, add its styles and an option in the panel's `backdrop` select.
-- The forest clearing is the one backdrop that is part of the three.js scene. `GrootClock.setBackdrop()` shows it, and only its sky is CSS. It hides the ground vines, as it has grass. It stands still when the clock is dragged, apart from the far woods, which pan. It zooms along with the clock, so check it zoomed all the way out, turned to the back and seen from above.
+- The forest clearing is the one backdrop that is part of the three.js scene. `GrootClock.setBackdrop()` shows it, and draws its own sky. It hides the ground vines, as it has grass. It stands still when the clock is dragged, apart from the far woods, which pan. It zooms along with the clock, so check it zoomed all the way out, turned to the back and seen from above.
+- The forest pictures are painted as by day, and their shader tints them. A new picture needs `woodsLight` or `nearLight` as its `light`. Add `?hour=21.5` to the address to see the forest at that hour, and check that the hands are easy to read at dawn, noon, sunset, dusk and night.
 - What is drawn behind the clock has to count as opaque and use `CustomBlending`, as in `Forest.addPicture()`. three.js draws transparent things after the opaque vines, so they would cover the clock.
 - Vines are drawn in by growing `dashSize` on a `LineDashedMaterial`, so each line needs its own material and `computeLineDistances()`.
 - Hands rotate clockwise with negative angles. They never tween across 12: they tween to just short of a full turn, then reset to 0.

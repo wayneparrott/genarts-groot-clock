@@ -17,6 +17,7 @@ export const WOODS_TILE = 90;             // the far woods repeat after this
 export const GROUND_TILE = 100;
 export const ROPE_X = 4.3;                // the clock hangs from the branch here, on both sides
 export const ROPE_Y = 17.7;
+export const MOON_SHINE = 2.6;             // how far the moon shines, in times its radius
 
 const MIST = '#eef0d8';
 const LEAF_COLORS = ['#3f7434', '#4f8a34', '#5b9440', '#6aa63c', '#8dbb4a', '#a9c552'];
@@ -393,14 +394,51 @@ export function paintBeam(): CanvasTexture {
     return toTexture(context);
 }
 
-/** Paint a round glow. */
-export function paintGlow(): CanvasTexture {
+/** Paint a round glow. @param middle - how strong it still is halfway to its edge */
+export function paintGlow(middle: number): CanvasTexture {
     const context = createCanvas({ left: -1, right: 1, bottom: -1, top: 1 }, 64);
     const gradient = context.createRadialGradient(0, 0, 0, 0, 0, 1);
     gradient.addColorStop(0, 'rgba(255, 253, 236, 1)');
-    gradient.addColorStop(0.5, 'rgba(255, 253, 236, 0.6)');
+    gradient.addColorStop(0.5, `rgba(255, 253, 236, ${middle})`);
     gradient.addColorStop(1, 'rgba(255, 253, 236, 0)');
     context.fillStyle = gradient;
     context.fillRect(-1, -1, 2, 2);
+    return toTexture(context);
+}
+
+/** Paint a full moon, 1 in radius, and the shine around it. */
+export function paintMoon(): CanvasTexture {
+    const area = { left: -MOON_SHINE, right: MOON_SHINE, bottom: -MOON_SHINE, top: MOON_SHINE };
+    const context = createCanvas(area, 256);
+    const shine = context.createRadialGradient(0, 0, 0.95, 0, 0, MOON_SHINE);
+    shine.addColorStop(0, 'rgba(160, 200, 232, 0.6)');
+    shine.addColorStop(0.35, 'rgba(120, 170, 215, 0.25)');
+    shine.addColorStop(1, 'rgba(110, 160, 210, 0)');
+    context.fillStyle = shine;
+    context.fillRect(area.left, area.bottom, 2 * MOON_SHINE, 2 * MOON_SHINE);
+
+    context.beginPath();
+    context.arc(0, 0, 1, 0, 2 * Math.PI);
+    context.clip();
+    const face = context.createRadialGradient(-0.2, 0.26, 0.1, 0, 0, 1);
+    face.addColorStop(0, '#fffbe9');
+    face.addColorStop(0.7, '#f1efdc');
+    face.addColorStop(1, '#cbd8dc');
+    context.fillStyle = face;
+    context.fillRect(-1, -1, 2, 2);
+    // the dark plains of the moon. The clock covers the middle, so they are near the edge
+    for (const [x, y, radius] of [[-0.55, 0.5, 0.34], [-0.2, 0.78, 0.2], [0.55, 0.55, 0.3], [0.8, 0.1, 0.22],
+        [-0.84, -0.05, 0.22], [-0.5, -0.65, 0.26], [0.25, -0.82, 0.24], [0.7, -0.5, 0.18]]) {
+        for (let i = 0; i < 6; i++) {
+            const offset = MathUtils.randomPointInCircle(radius * 0.4);
+            const size = radius * random(0.5, 1);
+            const plain = context.createRadialGradient(x + offset.x, y + offset.y, 0, x + offset.x, y + offset.y, size);
+            plain.addColorStop(0, 'rgba(134, 158, 176, 0.13)');
+            plain.addColorStop(0.6, 'rgba(134, 158, 176, 0.1)');
+            plain.addColorStop(1, 'rgba(134, 158, 176, 0)');
+            context.fillStyle = plain;
+            context.fillRect(-1, -1, 2, 2);
+        }
+    }
     return toTexture(context);
 }
