@@ -15,6 +15,7 @@ import { ClockSound } from "./clock-sound";
 import { Theme, ThemePainter } from "./themes";
 import { DialName } from "./dial-name";
 import { DIGITS } from "./digits";
+import { WeatherPlan } from "./forest-weather";
 import { TemperatureUnit } from "./thermometer";
 import { gsap } from "gsap";
 
@@ -683,9 +684,9 @@ export class GrootClock extends ThreeComponent {
         this.forest?.setTemperature(celsius, unit);
     }
 
-    /** Whether the forest gets showers and thick mist. */
-    setWeather(on: boolean): void {
-        this.forest?.setWeather(on);
+    /** Choose the showers and mist of the forest. */
+    setWeather(plan: WeatherPlan): void {
+        this.forest?.setWeather(plan);
     }
 
     /** Color the clock and its leafs. Without a theme they get their own colors back. */

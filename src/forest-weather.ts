@@ -14,6 +14,7 @@ const MIST_WAIT_SECS = [12 * 60, 30 * 60];
 const MIST_SECS = [2 * 60, 4 * 60];
 const THIN_MIST = 0.16;                   // on a clear day
 const CLEARING_SECS = 8;                  // when the weather is switched off
+const CHANGE_SECS = 30;                   // when the weather of a town changes
 const DRYING_SECS = 100;                  // it drips for this long after a shower
 const TOP = 27;                           // rain falls from above the view
 
@@ -29,6 +30,11 @@ const NIGHT_DROPS = new Color('#c3d8ee');
 
 // Add ?weather to the page address to see showers and mist soon and again and again.
 const WEATHER_PREVIEW = new URLSearchParams(location.search).has('weather');
+
+/**
+ * Showers and mist that come now and then, or none, or steady ones. Rain and mist are from 0 to 1.
+ */
+export type WeatherPlan = 'now and then' | 'off' | { rain: number, mist: number };
 
 /** Adds a picture to the forest that repeats sideways, see Forest.addPicture(). */
 type AddPicture = (texture: Texture, area: Area, renderOrder: number, tile: number) => Mesh<any, ShaderMaterial>;
@@ -46,7 +52,7 @@ export class ForestWeather {
     /** From 0 to 1. The scene is darker under clouds. */
     readonly now = { clouds: 0, rain: 0, mist: THIN_MIST };
 
-    private enabled = true;
+    private plan: WeatherPlan = 'now and then';
     private wetness = 0;
     private timeline?: gsap.core.Timeline;
     private showers: Visits;
@@ -104,14 +110,36 @@ export class ForestWeather {
         this.scenery.add(this.rain, this.drips);
     }
 
-    /** Whether showers and thick mist come. Switched off, the weather clears up within seconds. */
-    setEnabled(enabled: boolean): void {
-        if (enabled == this.enabled) return;
-        this.enabled = enabled;
-        if (enabled || !this.timeline) return;
-        this.timeline.kill();
+    /** Change the weather. It takes some seconds to clear up, and longer to follow the weather of a town. */
+    setPlan(plan: WeatherPlan): void {
+        if (WEATHER_PREVIEW) return;
+        const same = typeof plan == 'object' && typeof this.plan == 'object' ?
+            plan.rain == this.plan.rain && plan.mist == this.plan.mist : plan == this.plan;
+        if (same) return;
+        this.plan = plan;
+        this.follow();
+    }
+
+    /** Move on from the weather there is now to the start of the plan. */
+    private follow(): void {
+        const { now, plan } = this;
+        this.timeline?.kill();
         for (const visits of [this.showers, this.mists]) visits.postpone();
-        this.begin(() => undefined).to(this.now, { clouds: 0, rain: 0, mist: THIN_MIST, duration: CLEARING_SECS, ease: 'sine.inOut' });
+        const timeline = this.begin(() => undefined);
+        if (typeof plan != 'object') {
+            timeline.to(now, { clouds: 0, rain: 0, mist: THIN_MIST, duration: CLEARING_SECS, ease: 'sine.inOut' });
+            return;
+        }
+        const { rain } = plan;
+        const mist = Math.max(THIN_MIST, plan.mist);
+        // clouds come before the rain, and leave after it
+        timeline.to(now, { rain, duration: CHANGE_SECS, ease: 'sine.inOut' }, now.rain < rain ? CHANGE_SECS / 3 : 0)
+            .to(now, { clouds: rain > 0 ? 1 : 0, mist, duration: CHANGE_SECS, ease: 'sine.inOut' }, now.rain < rain ? 0 : CHANGE_SECS / 3);
+    }
+
+    /** Start over, as when the forest shows again. */
+    resume(): void {
+        if (typeof this.plan == 'object') this.follow();
     }
 
     /** Back to thin mist, at once. */
@@ -131,7 +159,7 @@ export class ForestWeather {
      * @param turned - how wide the clock looks from the side the camera is on, from 0 to 1
      */
     update(seconds: number, wind: number, night: number, distance: number, turned: number): void {
-        if (this.enabled) {
+        if (this.plan == 'now and then') {
             this.showers.update(seconds);
             this.mists.update(seconds);
         }

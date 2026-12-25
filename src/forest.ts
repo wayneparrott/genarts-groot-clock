@@ -9,7 +9,7 @@ import {
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
 import { BLOSSOMS, FLOWERS_AREA, paintFlowers } from "./forest-flowers-art";
-import { ForestWeather } from "./forest-weather";
+import { ForestWeather, WeatherPlan } from "./forest-weather";
 import { Light, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
 import { Moonlight } from "./moonlight";
@@ -118,7 +118,7 @@ export class Forest extends Object3D {
 
     private light: Light;
     private weather: ForestWeather;
-    private weatherOn = true;
+    private weatherPlan: WeatherPlan = 'now and then';
     private thermometer?: Thermometer;
     private temperature: { celsius?: number, unit: TemperatureUnit } = { unit: 'fahrenheit' };
     private squirrel: Squirrel;
@@ -155,7 +155,8 @@ export class Forest extends Object3D {
     /** Fade in, and let the ropes grow down to the clock. */
     show(): void {
         if (this.visible) return;
-        if (!this.scenery) this.create();
+        if (this.scenery) this.weather.resume();
+        else this.create();
         this.visible = true;
         gsap.fromTo(this.fade, { value: 0 }, { value: 1, duration: FADE_SECS, ease: 'power1.inOut' });
         gsap.fromTo(this, { ropeGrowth: 0 }, { ropeGrowth: 1, duration: ROPE_GROW_SECS, delay: FADE_SECS * 0.6, ease: 'power1.in' });
@@ -167,10 +168,10 @@ export class Forest extends Object3D {
         this.thermometer?.show(celsius, unit);
     }
 
-    /** Whether showers and thick mist come. Call at any time. */
-    setWeather(on: boolean): void {
-        this.weatherOn = on;
-        this.weather?.setEnabled(on);
+    /** Choose the showers and mist. Call at any time. */
+    setWeather(plan: WeatherPlan): void {
+        this.weatherPlan = plan;
+        this.weather?.setPlan(plan);
     }
 
     hide(): void {
@@ -315,7 +316,7 @@ export class Forest extends Object3D {
         this.createBranchAnimals(order++);
         addMist(IN_FRONT + 2, -25, -13, 0.8, 0.75);
         this.weather.addRain(rainOrder, IN_FRONT + 3);
-        this.weather.setEnabled(this.weatherOn);
+        this.weather.setPlan(this.weatherPlan);
         this.scheduleVisits();
         this.createRopes();
         this.createFireflies();

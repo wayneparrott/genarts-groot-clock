@@ -1,11 +1,12 @@
-import { LocalWeather, Town, findTowns } from "./local-weather";
+import { LocalWeather, Town, Weather, findTowns } from "./local-weather";
+import { WeatherPlan } from "./forest-weather";
 import { TemperatureUnit, toUnit } from "./thermometer";
 
 const STORAGE_KEY = 'groot-clock-scene';
 
 type Settings = {
     thermometer: boolean,
-    weather: boolean,           // showers and mist
+    weather: 'town' | 'random' | 'off', // where showers and mist come from
     unit: TemperatureUnit,
     town?: Town
 };
@@ -13,7 +14,7 @@ type Settings = {
 /** What the panel changes in the scene. */
 type Scene = {
     setTemperature(celsius: number | undefined, unit: TemperatureUnit): void,
-    setWeather(on: boolean): void
+    setWeather(plan: WeatherPlan): void
 };
 
 // Add ?temperature=88 to the page address to see that temperature, in degrees Fahrenheit, without asking for it.
@@ -23,7 +24,7 @@ const FIXED_TEMPERATURE = new URLSearchParams(location.search).get('temperature'
 export class ScenePanel {
 
     private settings: Settings = {
-        thermometer: false, weather: true,
+        thermometer: false, weather: 'town',
         unit: /-(US|LR|BS|BZ|KY|PW|FM|MH)$/i.test(navigator.language) ? 'fahrenheit' : 'celsius'
     };
     private towns: Town[] = [];
@@ -34,8 +35,9 @@ export class ScenePanel {
 
     private panel = document.getElementById('sound-panel') as HTMLFormElement;
     private forestSettings = document.getElementById('forest-settings');
-    private temperatureSettings = document.getElementById('temperature-settings');
-    private status = document.getElementById('temperature-status');
+    private townSettings = document.getElementById('town-settings');
+    private unitSetting = document.getElementById('unit-setting');
+    private status = document.getElementById('town-status');
     private townInput = this.control<HTMLInputElement>('town');
     private townChoice = this.control<HTMLSelectElement>('townChoice');
 
@@ -45,6 +47,8 @@ export class ScenePanel {
         } catch {
             // no saved settings, or no access to them
         }
+        // it used to be only on or off
+        if (typeof this.settings.weather == 'boolean') this.settings.weather = this.settings.weather ? 'town' : 'off';
         this.bindTabs();
         this.bindSettings();
     }
@@ -82,16 +86,16 @@ export class ScenePanel {
     private bindSettings(): void {
         const { settings, townInput, townChoice } = this;
         const thermometer = this.control<HTMLInputElement>('thermometer');
-        const weather = this.control<HTMLInputElement>('weather');
+        const weather = this.control<HTMLSelectElement>('weather');
         const unit = this.control<HTMLSelectElement>('unit');
         thermometer.checked = settings.thermometer;
-        weather.checked = settings.weather;
+        weather.value = settings.weather;
         unit.value = settings.unit;
         townInput.value = settings.town?.name ?? '';
 
         const change = () => {
             settings.thermometer = thermometer.checked;
-            settings.weather = weather.checked;
+            settings.weather = weather.value as Settings['weather'];
             settings.unit = unit.value as TemperatureUnit;
             this.save();
             this.show();
@@ -142,19 +146,35 @@ export class ScenePanel {
     private show(): void {
         const { settings, localWeather } = this;
         const { thermometer, town, unit } = settings;
+        const rainy = settings.weather == 'town';
         this.forestSettings.hidden = !this.inForest;
-        this.temperatureSettings.hidden = !thermometer;
+        this.townSettings.hidden = !thermometer && !rainy;
+        this.unitSetting.hidden = !thermometer;
         document.getElementById('town-choices').hidden = this.towns.length < 2;
 
-        localWeather.follow(this.inForest && thermometer && FIXED_TEMPERATURE === null ? town : undefined);
-        const celsius = FIXED_TEMPERATURE !== null ? (Number(FIXED_TEMPERATURE) - 32) / 1.8 :
-            thermometer ? localWeather.celsius : undefined;
+        const isAsking = thermometer && FIXED_TEMPERATURE === null || rainy;
+        localWeather.follow(this.inForest && isAsking ? town : undefined);
+        const { now, failed } = localWeather;
         this.status.textContent = this.message || (
-            celsius !== undefined ? `${Math.round(toUnit(celsius, unit))}° ${town ? `in ${town.name}` : ''}` :
-                !town ? 'Enter your town to see its temperature.' :
-                    localWeather.failed ? 'The weather service can’t be reached. The clock keeps trying.' : 'Checking the temperature…');
+            now ? this.describe(now) :
+                !town ? thermometer ? 'Enter your town to see its weather here.' : 'Until you enter your town, showers come now and then.' :
+                    failed ? 'The weather service can’t be reached. The clock keeps trying.' : 'Checking the weather…');
+
+        const celsius = FIXED_TEMPERATURE !== null ? (Number(FIXED_TEMPERATURE) - 32) / 1.8 :
+            thermometer ? now?.celsius : undefined;
         this.scene.setTemperature(celsius, unit);
-        this.scene.setWeather(settings.weather);
+        // showers come now and then if there is no telling what the weather is like
+        this.scene.setWeather(!rainy ? settings.weather == 'off' ? 'off' : 'now and then' :
+            now ? { rain: now.rain, mist: now.mist } : town && !failed ? 'off' : 'now and then');
+    }
+
+    private describe({ celsius, sky }: Weather): string {
+        const { thermometer, weather, unit, town } = this.settings;
+        const parts = [];
+        if (thermometer) parts.push(`${Math.round(toUnit(celsius, unit))}°`);
+        if (weather == 'town') parts.push(sky ?? 'no rain');
+        const text = `${parts.join(' and ')} in ${town.name}`;
+        return text[0].toUpperCase() + text.slice(1);
     }
 
     private save(): void {
