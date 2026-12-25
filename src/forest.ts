@@ -11,7 +11,7 @@ import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
 import { BLOSSOMS, FLOWERS_AREA, paintFlowers } from "./forest-flowers-art";
 import { BRANCH_SNOW_AREA, WOODS_SNOW_AREA, paintBranchSnow, paintGroundSnow, paintRingSnow, paintWoodsSnow, ringSnowArea } from "./forest-snow-art";
 import { ForestWeather, WeatherPlan } from "./forest-weather";
-import { Light, isWinter, lightAt } from "./daylight";
+import { Light, isFireflySeason, isWinter, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
 import { Moonlight } from "./moonlight";
 import { MathUtils } from "./util";
@@ -41,7 +41,12 @@ const MOON_X = [-7.5, -24.5];             // up and to the left of the clock, cl
 const MOON_Y = [13, 9.3];
 const MOON_ROW = 2;                       // of WOODS. The farthest trees would hide too much of it
 const DIAL_GLOW = 0.85;                   // behind the clock by day
-const FIREFLIES = 90;
+const FIREFLIES = 6;
+const FIREFLY_SIZE = 0.75;                // across the glow. The light itself is a fifth of it, the size of the insect
+const FIREFLY_WAIT_SECS = 45;             // from one to the next
+const FIREFLY_LEAVE_SECS = 5;             // for each of them
+const FIREFLY_DUSK = 0.15;                // how dark it has to be for the first one, see Light
+const FIREFLY_REACH = 45;                 // to each side, in a wide view
 const FLOWERS_FADE_SECS = 6;
 
 const SWAY = 0.05;                        // how far leaves move, in still air and in a gust
@@ -81,6 +86,9 @@ const FIXED_MONTH = Number(new URLSearchParams(location.search).get('month'));
 // Add ?wildlife to see the animals of that time of day visit again and again.
 const WILDLIFE_PREVIEW = new URLSearchParams(location.search).has('wildlife');
 const PREVIEW_WAIT_SECS = 4;
+
+// Add ?fireflies to see them on any dry night, whatever the season and the town.
+const FIREFLY_PREVIEW = new URLSearchParams(location.search).has('fireflies');
 
 /**
  * Blending for a picture that is already multiplied by its alpha. What is behind the clock has to be
@@ -123,6 +131,8 @@ export class Forest extends Object3D {
     private dialGlow: ShaderMaterial;
     private sky: ShaderMaterial;
     private fireflies: ShaderMaterial;
+    private firefliesOut = 0;             // how many have come out so far
+    private fireflyWeather = false;
     private beams = new Array<{ material: ShaderMaterial, glow: { value: number } }>();
     private wind = 0;
 
@@ -196,12 +206,18 @@ export class Forest extends Object3D {
         this.latitude = latitude;
     }
 
+    /** Tell whether the weather of the town is known to be right for fireflies. Call at any time. */
+    setFireflyWeather(suits: boolean): void {
+        this.fireflyWeather = suits;
+    }
+
     hide(): void {
         gsap.killTweensOf([this.fade, this]);
         this.moonlight.set(0);
         this.animalLight.reset();
         for (const animal of [this.squirrel, this.deer, this.owl, ...this.butterflies]) animal?.leave();
         this.weather?.clear();
+        this.firefliesOut = 0;
         this.onRain?.(0);
         this.visible = false;
     }
@@ -223,6 +239,7 @@ export class Forest extends Object3D {
         this.flowering = ThreeMath.clamp(inFlower, (this.flowering ?? inFlower) - seconds / FLOWERS_FADE_SECS,
             (this.flowering ?? inFlower) + seconds / FLOWERS_FADE_SECS);
         this.updateLight();
+        this.updateFireflies(seconds);
         const width = ThreeMath.clamp((this.camera.aspect - 0.5) / 0.9, 0, 1);
         this.moon.position.set(ThreeMath.lerp(MOON_X[0], MOON_X[1], width), ThreeMath.lerp(MOON_Y[0], MOON_Y[1], width), 0);
 
@@ -287,7 +304,6 @@ export class Forest extends Object3D {
         this.sky.uniforms.skyMiddle.value.copy(light.skyMiddle).multiply(gloom);
         this.sky.uniforms.skyLow.value.copy(light.skyLow).multiply(gloom);
         this.sky.uniforms.stars.value = light.stars * clear;
-        this.fireflies.uniforms.glow.value = light.fireflies * this.weather.calm;
         (this.ropeLines.material as LineBasicMaterial).color.copy(this.nearLight.value);
         for (const { material, glow } of this.beams) material.uniforms.strength.value = glow.value * light.beamStrength * (1 - 0.9 * clouds);
     }
@@ -513,35 +529,52 @@ export class Forest extends Object3D {
         this.scenery.add(mesh);
     }
 
+    /** Fireflies come out one after the other, once the town is known to have the season and the weather for them. */
+    private updateFireflies(seconds: number): void {
+        const isOut = this.light.fireflies > FIREFLY_DUSK && (FIREFLY_PREVIEW ||
+            this.fireflyWeather && this.latitude !== undefined && isFireflySeason(this.time(), this.latitude));
+        const change = isOut ? seconds / (FIREFLY_PREVIEW ? PREVIEW_WAIT_SECS : FIREFLY_WAIT_SECS) : -seconds / FIREFLY_LEAVE_SECS;
+        this.firefliesOut = ThreeMath.clamp(this.firefliesOut + change, 0, FIREFLIES);
+        const { uniforms } = this.fireflies;
+        uniforms.arrived.value = this.firefliesOut;
+        uniforms.glow.value = this.light.fireflies * this.weather.calm;
+        uniforms.width.value = Math.min(FIREFLY_REACH, this.viewWidth() * 0.92);
+    }
+
     /** Fireflies drift low over the grass, and leave the clock face alone. */
     private createFireflies(): void {
-        const places = new Float32Array(FIREFLIES * 3);
-        const seeds = new Float32Array(FIREFLIES);
+        const places = new Float32Array(FIREFLIES * 3); // sideways from -1 to 1, up from 0 to 1, and depth
+        const seeds = new Float32Array(FIREFLIES * 2);  // a random number, and its turn to come out
+        const start = Math.random();
         for (let i = 0; i < FIREFLIES; i++) {
-            const x = MathUtils.random(-55, 55);
-            const top = Math.abs(x) < 17 ? -14 : -1;
-            places.set([x, MathUtils.random(-22, top), MathUtils.random(-2, 4)], i * 3);
-            seeds[i] = Math.random();
+            // steps of the golden ratio keep the few there are apart
+            const aside = (start + i * 0.618) % 1 * 2 - 1;
+            places.set([aside, Math.random(), MathUtils.random(-2, 4)], i * 3);
+            seeds.set([Math.random(), i], i * 2);
         }
         const geometry = new BufferGeometry();
         geometry.setAttribute('position', new BufferAttribute(places, 3));
-        geometry.setAttribute('seed', new BufferAttribute(seeds, 1));
+        geometry.setAttribute('seeds', new BufferAttribute(seeds, 2));
         this.fireflies = new ShaderMaterial({
-            uniforms: { fade: this.fade, time: this.swayTime, glow: { value: 0 }, pixels: { value: 0 } },
+            uniforms: { fade: this.fade, time: this.swayTime, glow: { value: 0 }, arrived: { value: 0 }, width: { value: 0 }, pixels: { value: 0 } },
             vertexShader: `
-                attribute float seed;
-                uniform float time, fade, glow, pixels;
+                attribute vec2 seeds;
+                uniform float time, fade, glow, arrived, width, pixels;
                 varying float shine;
                 void main() {
+                    float seed = seeds.x;
                     float turn = seed * 6.283;
-                    vec3 at = position + vec3(
+                    float aside = position.x * width;
+                    // lower in front of the clock
+                    float top = abs(aside) < 17.0 ? -14.0 : -1.0;
+                    vec3 at = vec3(aside, mix(-21.0, top, position.y), position.z) + vec3(
                         1.6 * sin(time * (0.16 + 0.2 * seed) + turn) + 0.5 * sin(time * 0.71 + turn * 3.0),
                         0.8 * sin(time * (0.23 + 0.15 * seed) + turn * 2.0) + 0.3 * sin(time * 0.93 + turn * 5.0),
                         0.0);
                     // each lights up and goes dark in its own rhythm
-                    shine = fade * glow * smoothstep(-0.25, 0.7, sin(time * (0.7 + 0.7 * seed) + turn * 7.0));
+                    shine = fade * glow * smoothstep(seeds.y, seeds.y + 0.15, arrived) * smoothstep(-0.25, 0.7, sin(time * (0.7 + 0.7 * seed) + turn * 7.0));
                     gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
-                    gl_PointSize = (1.6 + 1.2 * fract(seed * 7.0)) * pixels / gl_Position.w;
+                    gl_PointSize = ${FIREFLY_SIZE.toFixed(2)} * (0.85 + 0.3 * fract(seed * 7.0)) * pixels / gl_Position.w;
                 }`,
             fragmentShader: `
                 varying float shine;
