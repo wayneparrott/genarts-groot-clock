@@ -9,8 +9,8 @@ const NAME_VINES = 4;                     // in each stroke
 const NAME_WOBBLE = [0.005, 0.02];
 const NAME_SLANT = 0.18;
 
-const MOTTO_Y = -5.15;                    // baseline of the small line, above the 6
-const MOTTO_HEIGHT = 0.34;
+const MOTTO_Y = -5.13;                    // baseline of the small line, above the 6
+const MOTTO_HEIGHT = 0.29;
 const MOTTO_VINES = 3;
 const MOTTO_WOBBLE = [0, 0.01];
 
