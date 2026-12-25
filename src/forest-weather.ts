@@ -2,7 +2,9 @@ import {
     BufferAttribute, BufferGeometry, Color, CustomBlending, AddEquation, Group, Mesh, OneFactor,
     OneMinusSrcAlphaFactor, ShaderMaterial, Texture
 } from "./three-component";
-import { Area, GROUND_TOP, branchUnderside, paintMistBank } from "./forest-art";
+import { Area, BRANCH_SHAPE, GROUND_TOP, branchUnderside, paintMistBank } from "./forest-art";
+import { Wind, Breeze } from "./breeze";
+import { windAcross } from "./local-weather";
 import { MathUtils } from "./util";
 import { Visits } from "./visits";
 import { gsap } from "gsap";
@@ -28,10 +30,13 @@ const NEAR_DROPS = 130;
 const FAR_FLAKES = 900;
 const NEAR_FLAKES = 200;
 const SPLASHES = 90;
+const RAIN_REACH = 62;                    // to each side
 const BRANCH_DRIPS = 16;
 const CLOCK_DRIPS = 12;
 
 const MIST_TILE = 64;
+const MIST_BLOWN = 5;                     // how fast a storm carries the mist along, in units per second
+const SNOW_BLOWN = 13;
 const DAY_DROPS = new Color('#ffffff');
 const NIGHT_DROPS = new Color('#c3d8ee');
 const MAX_TIME = 3000;                    // starting over keeps it small enough for a phone to tell the frames apart
@@ -42,13 +47,32 @@ const WEATHER_PREVIEW = new URLSearchParams(location.search).has('weather');
 // Add ?snow to see it snow, on deep snow.
 const SNOW_PREVIEW = new URLSearchParams(location.search).has('snow');
 
+// Add ?storm to see a thunderstorm.
+const STORM_PREVIEW = new URLSearchParams(location.search).has('storm');
+
+// Add ?wind=25 to see a wind of 25 miles per hour, or ?wind=-25 for one to the left.
+const FIXED_WIND = Number(new URLSearchParams(location.search).get('wind')) || (STORM_PREVIEW ? 25 : 0);
+const METERS_PER_SEC = 0.447;             // in a mile per hour
+
+/** The weather to preview, if any. */
+function previewPlan(): SteadyWeather | undefined {
+    if (!SNOW_PREVIEW && !STORM_PREVIEW && !FIXED_WIND) return undefined;
+    const speed = Math.abs(FIXED_WIND) * METERS_PER_SEC;
+    return {
+        ...SNOW_PREVIEW ? { rain: 0, snow: 0.8, mist: 0.5, snowCover: 1 } :
+            STORM_PREVIEW ? { rain: 0.85, snow: 0, mist: 0.6, snowCover: 0 } : { rain: 0, snow: 0, mist: 0, snowCover: 0 },
+        thunder: STORM_PREVIEW ? 1 : 0,
+        ...windAcross(speed, speed * 1.6, FIXED_WIND < 0 ? 90 : 270)
+    };
+}
+
 /**
  * Showers and mist that come now and then, or none, or the steady weather of a town.
  */
 export type WeatherPlan = 'now and then' | 'off' | SteadyWeather;
 
-/** All are from 0 to 1. `snowCover` is the snow that lies already. */
-export type SteadyWeather = { rain: number, snow: number, mist: number, snowCover: number };
+/** All are from 0 to 1, but see Wind. `snowCover` is the snow that lies already. */
+export type SteadyWeather = { rain: number, snow: number, mist: number, snowCover: number, thunder: number } & Wind;
 
 /** Adds a picture to the forest that repeats sideways, see Forest.addPicture(). */
 type AddPicture = (texture: Texture, area: Area, renderOrder: number, tile: number) => Mesh<any, ShaderMaterial>;
@@ -57,14 +81,18 @@ const { random } = MathUtils;
 
 /**
  * Mist that drifts between the trees and thickens now and then, light showers, and snow. Drops fall from
- * the branch and the clock for a while after a shower. Snow piles up slowly, and melts slowly.
+ * the branch and the clock for a while after a shower. Snow piles up slowly, and melts slowly. The wind
+ * and thunderstorms come only from a town.
  *
  * Call update() before each frame.
  */
 export class ForestWeather {
 
     /** From 0 to 1. The scene is darker under clouds. */
-    readonly now = { clouds: 0, rain: 0, snow: 0, mist: THIN_MIST };
+    readonly now = { clouds: 0, rain: 0, snow: 0, mist: THIN_MIST, wind: 0, gusts: 0, thunder: 0 };
+
+    /** Blows with the wind there is now. */
+    readonly breeze = new Breeze();
 
     /** How much snow lies in the forest, from 0 to 1. */
     snowCover = 0;
@@ -79,7 +107,7 @@ export class ForestWeather {
     private flakes = new Group();
     private drips: Mesh;
     private uniforms = {
-        time: { value: 0 }, rain: { value: 0 }, snow: { value: 0 }, wetness: { value: 0 }, lean: { value: 0 }, fade: { value: 0 },
+        time: { value: 0 }, rain: { value: 0 }, snow: { value: 0 }, wetness: { value: 0 }, lean: { value: 0 }, blown: { value: 0 }, branchDip: { value: 0 }, fade: { value: 0 },
         zoom: { value: 1 }, night: { value: 0 }, color: { value: new Color() }
     };
 
@@ -87,14 +115,16 @@ export class ForestWeather {
      * @param scenery - the group with the pictures of the forest
      * @param ringRadius - of the clock
      * @param fade - of the whole forest
+     * @param branchDip - how far the tip of the branch is out of its place
      */
-    constructor(private scenery: Group, private ringRadius: number, fade: { value: number }) {
+    constructor(private scenery: Group, private ringRadius: number, fade: { value: number }, branchDip: { value: number }) {
         this.uniforms.fade = fade;
+        this.uniforms.branchDip = branchDip;
         this.showers = new Visits(() => WEATHER_PREVIEW ? 8 : random(SHOWER_WAIT_SECS[0], SHOWER_WAIT_SECS[1]),
             () => !this.timeline, 60, onLeft => this.shower(onLeft));
         this.mists = new Visits(() => WEATHER_PREVIEW ? 45 : random(MIST_WAIT_SECS[0], MIST_WAIT_SECS[1]),
             () => !this.timeline, 60, onLeft => this.thicken(onLeft));
-        if (SNOW_PREVIEW) this.plan = { rain: 0, snow: 0.8, mist: 0.5, snowCover: 1 };
+        this.plan = previewPlan() ?? this.plan;
     }
 
     /** A bank of mist. @param strength - how much of it shows when the mist is thick */
@@ -121,7 +151,7 @@ export class ForestWeather {
         const sources: number[][] = [];
         for (let i = 0; i < BRANCH_DRIPS; i++) {
             const x = random(-22, 22);
-            sources.push([x, branchUnderside(x), 0, Math.random()]);
+            sources.push([x, branchUnderside(x), 1, Math.random()]);
         }
         for (let i = 0; i < CLOCK_DRIPS; i++) {
             const angle = random(-1, 1);
@@ -142,7 +172,7 @@ export class ForestWeather {
 
     /** Change the weather. It takes some seconds to clear up, and longer to follow the weather of a town. */
     setPlan(plan: WeatherPlan): void {
-        if (WEATHER_PREVIEW || SNOW_PREVIEW) return;
+        if (WEATHER_PREVIEW || previewPlan()) return;
         const same = typeof plan == 'object' && typeof this.plan == 'object' ?
             JSON.stringify(plan) == JSON.stringify(this.plan) : plan == this.plan;
         if (same) return;
@@ -157,15 +187,18 @@ export class ForestWeather {
         for (const visits of [this.showers, this.mists]) visits.postpone();
         const timeline = this.begin(() => undefined);
         if (typeof plan != 'object') {
-            timeline.to(now, { clouds: 0, rain: 0, snow: 0, mist: THIN_MIST, duration: CLEARING_SECS, ease: 'sine.inOut' });
+            timeline.to(now, {
+                clouds: 0, rain: 0, snow: 0, mist: THIN_MIST, wind: 0, gusts: 0, thunder: 0, duration: CLEARING_SECS, ease: 'sine.inOut'
+            });
             return;
         }
-        const { rain, snow } = plan;
+        const { rain, snow, wind, gusts, thunder } = plan;
         const wetter = now.rain + now.snow < rain + snow;
         const mist = Math.max(THIN_MIST, plan.mist);
         // clouds come before the rain, and leave after it
         timeline.to(now, { rain, snow, duration: CHANGE_SECS, ease: 'sine.inOut' }, wetter ? CHANGE_SECS / 3 : 0)
-            .to(now, { clouds: rain + snow > 0 ? 1 : 0, mist, duration: CHANGE_SECS, ease: 'sine.inOut' }, wetter ? 0 : CHANGE_SECS / 3);
+            .to(now, { clouds: rain + snow > 0 ? 1 : 0, mist, duration: CHANGE_SECS, ease: 'sine.inOut' }, wetter ? 0 : CHANGE_SECS / 3)
+            .to(now, { wind, gusts, thunder, duration: CHANGE_SECS, ease: 'sine.inOut' }, 0);
     }
 
     /** Start over, as when the forest shows again. */
@@ -177,7 +210,7 @@ export class ForestWeather {
     clear(): void {
         this.timeline?.kill();
         this.timeline = undefined;
-        Object.assign(this.now, { clouds: 0, rain: 0, snow: 0, mist: THIN_MIST });
+        Object.assign(this.now, { clouds: 0, rain: 0, snow: 0, mist: THIN_MIST, wind: 0, gusts: 0, thunder: 0 });
         this.wetness = 0;
         this.snowCover = 0;
         for (const visits of [this.showers, this.mists]) visits.postpone();
@@ -185,7 +218,7 @@ export class ForestWeather {
 
     /**
      * @param seconds - since the last frame
-     * @param wind - from 0 to 1
+     * @param wind - how hard it blows right now, from -1 to 1. Above 0 it blows to the right
      * @param night - from 0 to 1
      * @param distance - of the camera, in times of where the pictures are painted from
      */
@@ -215,13 +248,14 @@ export class ForestWeather {
         uniforms.snow.value = snow;
         uniforms.rain.value = rain;
         uniforms.wetness.value = this.wetness;
-        uniforms.lean.value = 0.05 + 0.22 * wind;
+        uniforms.lean.value = 0.05 - 0.3 * wind;
         uniforms.zoom.value = Math.max(1, distance);
+        uniforms.blown.value = (uniforms.blown.value + seconds * wind * SNOW_BLOWN / (2 * RAIN_REACH * uniforms.zoom.value) + 1) % 1;
         uniforms.night.value = night;
         uniforms.color.value.copy(DAY_DROPS).lerp(NIGHT_DROPS, night);
 
         for (const { material, drift, strength } of this.banks) {
-            material.uniforms.shift.value = (material.uniforms.shift.value + seconds * drift * (1 + 3 * wind) / MIST_TILE) % 1;
+            material.uniforms.shift.value = (material.uniforms.shift.value + seconds * (drift - MIST_BLOWN * wind) / MIST_TILE) % 1;
             material.uniforms.strength.value = strength * mist;
         }
     }
@@ -278,10 +312,11 @@ export class ForestWeather {
             uniforms: this.uniforms,
             vertexShader: `
                 attribute vec4 drop;
-                uniform float time, rain, snow, wetness, lean, zoom, night;
+                uniform float time, rain, snow, wetness, lean, blown, branchDip, zoom, night;
                 varying vec2 at;
                 varying float ring, opacity;
                 const float GROUND = ${(GROUND_TOP - 0.3).toFixed(2)};
+                ${BRANCH_SHAPE}
                 ${place}
                 void main() {
                     at = position.xy;
@@ -323,7 +358,7 @@ const RAIN = `
         float height = ${TOP.toFixed(1)} * zoom - bottom;
         float fallen = drop.y + time * mix(24.0, 42.0, nearness) / height;
         // it comes down in another place each time
-        float x = (fract(drop.x + floor(fallen) * 0.618) * 2.0 - 1.0) * 62.0 * zoom;
+        float x = (fract(drop.x + floor(fallen) * 0.618) * 2.0 - 1.0) * ${RAIN_REACH.toFixed(1)} * zoom;
         float y = bottom + height * (1.0 - fract(fallen));
         opacity = mix(0.55, 0.8, nearness) * mix(1.0, 0.65, night) * smoothstep(drop.w - 0.08, drop.w, rain);
         y += position.y * mix(1.1, 2.4, nearness);
@@ -338,10 +373,10 @@ const SNOW = `
         float bottom = mix(-15.5, -22.0, nearness);
         float height = ${TOP.toFixed(1)} * zoom - bottom;
         float fallen = drop.y + time * mix(1.7, 3.6, nearness) * (0.8 + 0.4 * fract(drop.x * 7.0)) / height;
-        float x = (fract(drop.x + floor(fallen) * 0.618) * 2.0 - 1.0) * 62.0 * zoom;
+        float x = (fract(drop.x + floor(fallen) * 0.618 + blown) * 2.0 - 1.0) * ${RAIN_REACH.toFixed(1)} * zoom;
         float y = bottom + height * (1.0 - fract(fallen));
         float turn = drop.x * 40.0;
-        x += 0.7 * sin(time * (0.5 + 0.6 * drop.y) + turn) + 2.0 * lean * y;
+        x += 0.7 * sin(time * (0.5 + 0.6 * drop.y) + turn) + 0.1 * y;
         // it fades away on the ground
         opacity = mix(0.6, 0.9, nearness) * mix(1.0, 0.75, night) * smoothstep(drop.w - 0.08, drop.w, snow)
             * smoothstep(0.0, 1.5, y - bottom);
@@ -362,7 +397,7 @@ const SPLASH = `
         return vec3(x + position.x * 0.6 * age, y + (position.y - 0.5) * 0.4 * age, 0.0);
     }`;
 
-/** drop: where it hangs, 0, and the least wetness it falls in */
+/** drop: where it hangs, 1 if that is on the branch, and the least wetness it falls in */
 const DRIP = `
     vec3 placeDrop() {
         float period = mix(2.4, 6.5, drop.w);
@@ -380,6 +415,7 @@ const DRIP = `
         // it grows until it is heavy enough
         float size = smoothstep(-(period - 1.7), -0.2, falling);
         float fallen = 24.0 * pow(max(0.0, falling), 2.0);
-        float y = drop.y - fallen + position.y * (0.32 * size + min(1.3, fallen * 0.25));
+        float y = drop.y - fallen + position.y * (0.32 * size + min(1.3, fallen * 0.25))
+            + drop.z * branchDip * branchShape(x) * (1.0 - smoothstep(0.0, 0.3, falling));
         return vec3(x + position.x * 0.12 * size, y - 0.55 * size, 0.5);
     }`;

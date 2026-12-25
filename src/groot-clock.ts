@@ -181,6 +181,8 @@ export class GrootClock extends ThreeComponent {
         this.forest.onChatter = () => sound.chatter();
         this.forest.onHoot = () => sound.hoot();
         this.forest.onRain = rain => sound.setRain(rain);
+        this.forest.onWind = wind => sound.setWind(wind);
+        this.forest.onThunder = seconds => sound.thunder(seconds);
         document.getElementById('call-animals').addEventListener('click', () => {
             sound.closePanel(); // it may cover the animals
             this.callAnimals();
@@ -772,9 +774,9 @@ export class GrootClock extends ThreeComponent {
 
         const now = performance.now() / 1000;
         const seconds = now - (this.prevFrameTime || now);
-        if (this.leafFall) this.leafFall.update(seconds);
+        if (this.leafFall) this.leafFall.update(seconds, this.forest?.breeze);
         if (this.leafFall) this.updateCreatures(seconds);
-        this.forest?.update(seconds, this.leafFall.isWindy());
+        this.forest?.update(seconds, this.leafFall.spellDirection());
         this.prevFrameTime = now;
     }
 

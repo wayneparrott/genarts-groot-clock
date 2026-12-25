@@ -4,6 +4,7 @@
  */
 
 import { SteadyWeather } from "./forest-weather";
+import { Wind } from "./breeze";
 
 const TOWNS_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast';
@@ -19,8 +20,8 @@ const MINUTE = 60 * 1000;
 /** The coordinates are rounded to about a kilometer. */
 export type Town = { name: string, country?: string, latitude: number, longitude: number };
 
-/** What it is like outside. `sky` names the rain, snow or fog if there is any. */
-export type Weather = SteadyWeather & { celsius: number, sky?: string };
+/** What it is like outside. `sky` names the rain, snow or fog if there is any, and `air` the wind. */
+export type Weather = SteadyWeather & { celsius: number, sky?: string, air?: string };
 
 /** Fireflies fly on a warm and dry night. */
 export function suitsFireflies({ celsius, rain, snow, mist, snowCover }: Weather): boolean {
@@ -37,11 +38,37 @@ const SKIES: { [code: number]: [rain: number, snow: number, mist: number, sky: s
     71: [0, 0.4, 0.4, 'light snow'], 73: [0, 0.7, 0.55, 'snow'], 75: [0, 1, 0.8, 'heavy snow'], 77: [0, 0.3, 0.4, 'snow grains'],
     80: [0.5, 0, 0.5, 'light showers'], 81: [0.75, 0, 0.65, 'showers'], 82: [1, 0, 0.8, 'heavy showers'],
     85: [0, 0.6, 0.5, 'snow showers'], 86: [0, 1, 0.75, 'heavy snow showers'],
-    95: [0.85, 0, 0.75, 'a thunderstorm'], 96: [0.9, 0, 0.8, 'a thunderstorm with hail'], 99: [1, 0, 0.85, 'a thunderstorm with heavy hail']
+    95: [0.85, 0, 0.75, 'a thunderstorm'], 96: [0.9, 0, 0.8, 'a thunderstorm with hail'], 97: [1, 0, 0.85, 'a heavy thunderstorm'],
+    99: [1, 0, 0.85, 'a thunderstorm with heavy hail']
 };
+const THUNDERSTORMS = [95, 96, 97, 99];
+
+/** What a wind is called from some speed on, in meters per second. */
+const WINDS: [speed: number, name: string][] = [
+    [17.2, 'a gale'], [10.8, 'a strong wind'], [8, 'a fresh breeze'], [3.4, 'a light breeze']
+];
+const STILL_AIR = 1.5;                    // in meters per second. Leaves hardly move up to here
+const STORM_WIND = 17;                    // from here on the forest can't look any windier
 const DEEP_SNOW = 0.08;                   // in meters. From here on it covers everything
 const NO_SNOW = 0.005;
 const FIREFLY_CELSIUS = 15.5;             // 60 °F. In the cold they hardly flash
+
+/**
+ * The wind across the view. The forest is seen as on a map, with north at the top: a west wind blows to the right.
+ *
+ * @param speed - in meters per second
+ * @param gusts - how fast the strongest ones are
+ * @param from - where it comes from, in degrees clockwise from north
+ */
+export function windAcross(speed: number, gusts: number, from: number): Wind {
+    // a wind from the north or south has to blow to some side too
+    const side = Math.sin(from * Math.PI / 180) > 0 ? -1 : 1;
+    const strength = (speed: number) => {
+        const share = (speed - STILL_AIR) / (STORM_WIND - STILL_AIR);
+        return side * Math.round(100 * Math.min(1, Math.max(0, share))) / 100;
+    };
+    return { wind: strength(speed), gusts: strength(Math.max(speed, gusts)) };
+}
 
 async function ask(url: string, query: { [name: string]: string | number }): Promise<any> {
     const search = new URLSearchParams(Object.keys(query).map(name => [name, String(query[name])]));
@@ -115,13 +142,21 @@ export class LocalWeather {
         this.asking = town;
         let news: Weather | undefined;
         try {
-            const { current } = await ask(WEATHER_URL,
-                { latitude: town.latitude, longitude: town.longitude, current: 'temperature_2m,weather_code,snow_depth' });
+            const { current } = await ask(WEATHER_URL, {
+                latitude: town.latitude, longitude: town.longitude, wind_speed_unit: 'ms',
+                current: 'temperature_2m,weather_code,snow_depth,wind_speed_10m,wind_gusts_10m,wind_direction_10m'
+            });
             if (typeof current?.temperature_2m == 'number') {
                 const [rain, snow, mist, sky] = SKIES[current.weather_code] ?? [0, 0, 0];
                 const depth = current.snow_depth ?? 0; // not known everywhere
                 const snowCover = depth < NO_SNOW ? 0 : Math.min(1, 0.3 + 0.7 * depth / DEEP_SNOW);
-                news = { celsius: current.temperature_2m, rain, snow, mist, snowCover, sky };
+                const speed = current.wind_speed_10m ?? 0;
+                news = {
+                    celsius: current.temperature_2m, rain, snow, mist, snowCover, sky,
+                    thunder: THUNDERSTORMS.indexOf(current.weather_code) >= 0 ? 1 : 0,
+                    ...windAcross(speed, current.wind_gusts_10m ?? speed, current.wind_direction_10m ?? 270),
+                    air: WINDS.find(([from]) => speed >= from)?.[1]
+                };
             }
         } catch (error) {
             console.warn('No weather', error);

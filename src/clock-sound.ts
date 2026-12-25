@@ -46,6 +46,7 @@ export class ClockSound {
     private planned?: PlannedChime;
     private preview?: Chime;
     private rain = 0;
+    private wind = 0;
 
     private button = document.getElementById('sound-button') as HTMLButtonElement;
     private panel = document.getElementById('sound-panel') as HTMLFormElement;
@@ -92,6 +93,17 @@ export class ClockSound {
     setRain(rain: number): void {
         this.rain = rain;
         this.wood?.setRain(rain);
+    }
+
+    /** Let the wind blow, from 0 for the usual breeze to 1 for a storm. */
+    setWind(wind: number): void {
+        this.wind = wind;
+        if (this.wood) this.wood.wind = wind;
+    }
+
+    /** Roll the thunder of a far-off storm, some seconds from now. */
+    thunder(seconds: number): void {
+        if (this.isPlaying()) this.wood.thunder(seconds);
     }
 
     /** Scold like a squirrel, if the sound is on. */
@@ -200,6 +212,7 @@ export class ClockSound {
             this.context.addEventListener('statechange', () => this.apply());
             this.wood = new WoodSound(this.context);
             this.wood.setRain(this.rain);
+            this.wood.wind = this.wind;
             this.wood.birdsong = this.birdsong;
         }
         this.context.resume();
