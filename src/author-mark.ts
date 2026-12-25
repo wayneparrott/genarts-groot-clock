@@ -100,7 +100,8 @@ export class AuthorMark extends VineLettering {
     place(camera: PerspectiveCamera, width: number, height: number): void {
         const pixel = 2 * DISTANCE * Math.tan(camera.fov * Math.PI / 360) / height;
         const size = Math.min(HEIGHT[1], Math.max(HEIGHT[0], height * SHARE_OF_VIEW));
-        this.position.set((LEFT - width / 2) * pixel, (BOTTOM - height / 2) * pixel, -DISTANCE);
+        const slide = DISTANCE * camera.filmOffset / camera.getFilmWidth(); // of the picture, to the side
+        this.position.set(slide + (LEFT - width / 2) * pixel, (BOTTOM - height / 2) * pixel, -DISTANCE);
         this.scale.setScalar(size * pixel);
     }
 }
