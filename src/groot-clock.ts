@@ -457,7 +457,7 @@ export class GrootClock extends ThreeComponent {
         }
     }
 
-    /** Sign the picture in its bottom right corner. The mark stays there when the clock is turned or zoomed. */
+    /** Sign the picture in its bottom left corner. The mark stays there when the clock is turned or zoomed. */
     private addAuthorMark(): void {
         this.authorMark = new AuthorMark(this.timeline, MARK_START_SECS, MARK_GROW_SECS);
         this.camera.add(this.authorMark);

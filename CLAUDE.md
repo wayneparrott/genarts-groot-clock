@@ -18,7 +18,7 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/aardvark.ts` is the aardvark that digs in the pile: a GSAP timeline in `visit()` moves its `pose`, and `movePose()` bends the body to match. A visit without a pile takes a shorter path through `visit()`.
 - `src/bird.ts` is the bird that perches on the ring. Its parts are stiff and `movePose()` turns them to match `pose`. On the perch `next()` picks one thing to do after another. Add a new one to its list there.
 - `src/dial-name.ts` writes the maker's name and the small line above the 6 in vines. `setColors()` recolors them at any time.
-- `src/author-mark.ts` signs the picture with the author's initials, WP, in its bottom right corner. It hangs on the camera and is sized in pixels, so it stays put next to the leaf button when the clock is turned or zoomed. Its colors are `mark` in `THEMES`, or `FOREST_COLORS`.
+- `src/author-mark.ts` signs the picture with the author's initials, WP, in its bottom left corner. It hangs on the camera and is sized in pixels, so it stays put when the clock is turned or zoomed. Its colors are `mark` in `THEMES`, or `FOREST_COLORS`.
 - `src/vine-lettering.ts` has the handwritten letters, and writes text in vines. The dial name and the author's mark are both made with it.
 - `src/visits.ts` decides when a creature visits. `GrootClock.scheduleVisits()` sets how often. Its `Parade` has all the animals come soon after each other, for the "Call the animals" button in the panel. Add a new animal to `GrootClock.startParade()`, or to `Forest.shuffleAnimals()` if it lives in the forest.
 - `src/vine-tube.ts` draws a bendable tube of thin vines, used for the parts of the aardvark and the legs of the bird.

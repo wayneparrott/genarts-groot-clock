@@ -6,18 +6,18 @@ import { gsap } from "gsap";
 
 
 const MARK = 'WP';
-const MARK_VINES = 7;                     // in each stroke
-const MARK_WOBBLE = [0.01, 0.035];
+const MARK_VINES = 4;                     // in each stroke
+const MARK_WOBBLE = [0.005, 0.025];
 const MARK_SLANT = 0.18;
 
 // A flourish under the letters, from the foot of the P back to the left. x is a share of the mark's width.
 const TAIL = [[0.62, 0.02], [0.56, -0.16], [0.4, -0.2], [0.24, -0.13], [0.08, -0.2], [-0.02, -0.12]];
 
-const SHARE_OF_VIEW = 0.04;               // the height of the capitals. It keeps them under the ground vines
+const SHARE_OF_VIEW = 0.02;               // the height of the capitals. It keeps them under the ground vines
 // in pixels
-const HEIGHT = [26, 38];                  // the least and the most
+const HEIGHT = [13, 19];                  // the least and the most
 const BOTTOM = 15;                        // from the edge of the view to the foot of the letters
-const RIGHT = 80;                         // leaves room for the leaf button in the corner
+const LEFT = 18;                          // from the edge of the view to the letters
 const DISTANCE = 10;                      // from the camera. Any will do, as the size makes up for it
 const RENDER_ORDER = 200;                 // over everything else, like the signature on a painting
 
@@ -44,10 +44,8 @@ export class AuthorMark extends VineLettering {
         super();
         const { width, strokes } = this.layOut(MARK, SCRIPT, SCRIPT_GAP);
         strokes.push(TAIL.map(([x, y]) => [x * width, y]));
-        // the right end is at x = 0
-        const paths = strokes.map(stroke => stroke.map(([x, y]) => new Vector3(x - width + y * MARK_SLANT, y, 0)));
-        this.left = -width;
-        this.right = 0;
+        const paths = strokes.map(stroke => stroke.map(([x, y]) => new Vector3(x + y * MARK_SLANT, y, 0)));
+        this.right = width;
         this.write(paths, MARK_VINES, MARK_WOBBLE, timeline, startTime, growTime);
 
         const tail = paths[paths.length - 1];
@@ -102,7 +100,7 @@ export class AuthorMark extends VineLettering {
     place(camera: PerspectiveCamera, width: number, height: number): void {
         const pixel = 2 * DISTANCE * Math.tan(camera.fov * Math.PI / 360) / height;
         const size = Math.min(HEIGHT[1], Math.max(HEIGHT[0], height * SHARE_OF_VIEW));
-        this.position.set((width / 2 - RIGHT) * pixel, (BOTTOM - height / 2) * pixel, -DISTANCE);
+        this.position.set((LEFT - width / 2) * pixel, (BOTTOM - height / 2) * pixel, -DISTANCE);
         this.scale.setScalar(size * pixel);
     }
 }
