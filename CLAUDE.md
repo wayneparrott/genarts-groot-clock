@@ -18,6 +18,8 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/aardvark.ts` is the aardvark that digs in the pile: a GSAP timeline in `visit()` moves its `pose`, and `movePose()` bends the body to match. A visit without a pile takes a shorter path through `visit()`.
 - `src/bird.ts` is the bird that perches on the ring. Its parts are stiff and `movePose()` turns them to match `pose`. On the perch `next()` picks one thing to do after another. Add a new one to its list there.
 - `src/dial-name.ts` writes the maker's name and the small line above the 6 in vines. `setColors()` recolors them at any time.
+- `src/author-mark.ts` signs the picture with the author's initials, WP, in its bottom right corner. It hangs on the camera and is sized in pixels, so it stays put next to the leaf button when the clock is turned or zoomed. Its colors are `mark` in `THEMES`, or `FOREST_COLORS`.
+- `src/vine-lettering.ts` has the handwritten letters, and writes text in vines. The dial name and the author's mark are both made with it.
 - `src/visits.ts` decides when a creature visits. `GrootClock.scheduleVisits()` sets how often. Its `Parade` has all the animals come soon after each other, for the "Call the animals" button in the panel. Add a new animal to `GrootClock.startParade()`, or to `Forest.shuffleAnimals()` if it lives in the forest.
 - `src/vine-tube.ts` draws a bendable tube of thin vines, used for the parts of the aardvark and the legs of the bird.
 - `src/vine-strands.ts` draws thick, stiff vines, which the rest of the bird is woven from.
@@ -61,7 +63,7 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - Scene sounds hang on callbacks such as `LeafFall.onKick`, `Bird.onSing` and `Aardvark.onClick`, connected in `GrootClock.addSound()`. They play only along with a background.
 - The hour hand creeps half a degree each minute.
 - `NUMBERS` in `src/groot-clock.ts` lists the hours that get a number. `DIGITS` in `src/digits.ts` holds the strokes each digit is drawn with, also on the thermometer. A digit grows from the stroke point nearest to the ring, where its tendril ends, and the rest of its strokes branch from there.
-- `SCRIPT` and `CAPITALS` in `src/dial-name.ts` hold only the letters in use. Add the missing ones before changing the words, and check that the lettering stays clear of the numbers.
+- `SCRIPT` in `src/vine-lettering.ts` and `CAPITALS` in `src/dial-name.ts` hold only the letters in use. Add the missing ones before changing the words, and check that the lettering stays clear of the numbers.
 
 ## Deployment
 
