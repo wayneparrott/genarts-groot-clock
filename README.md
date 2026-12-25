@@ -33,6 +33,7 @@ If there is no pile yet, the aardvark looks up at the clock until a few leaves c
 The clock starts in a forest clearing, where it hangs from the branch of an old tree. The trees open up behind the clock, so its face is easy to read.
 
 - **Light:** it follows the time of day, from pink mist at dawn to moonbeams at night, when the numbers and hands turn silver. On a warm, dry night in firefly season in your town, a few fireflies come out one by one.
+- **Moon:** it shows tonight's real phase, as a crescent, a half or a full moon. The fuller it is, the brighter its beams and the woods, and the fainter the stars. Around new moon it is gone, and the night is at its darkest. In the southern half of the world it hangs the other way up.
 - **Seasons:** wildflowers grow by the tree, except in winter and in snow. The butterflies come and go with them.
 - **Weather:** enter your town in the panel and the rain, snow and mist follow its real weather. Snow settles on the branch, the grass and the clock, and lies there as long as it does in your town. Without a town, the mist thickens now and then, or a light shower passes and leaves the branch dripping. You can also choose that, or no weather at all, in the panel.
 - **Thermometer:** switch it on in the panel, and a vine climbs past the numbers carved around the trunk, as high as it is warm outside. In the cold it has small frosted leaves and a closed bud, on a hot day it is lush and in bloom. You need a wide window to see the tree.
