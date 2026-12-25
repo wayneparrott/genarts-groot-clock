@@ -80,8 +80,7 @@ export const WOODS: { base: number, trees: number, width: number, color: string,
 export const WOODS_AREA: Area = { left: 0, right: WOODS_TILE, bottom: -26, top: 40 };
 export const WOODS_FLOOR_AREA: Area = { ...WOODS_AREA, top: -4 };
 export const TREE_AREA: Area = { left: -44, right: 60, bottom: -25, top: 62 };
-export const GROUND_AREA: Area = { left: 0, right: GROUND_TILE, bottom: -44, top: GROUND_TOP + 1 };
-export const FERNS_AREA: Area = { left: -70, right: 70, bottom: -30, top: -13 };
+export const GROUND_AREA: Area = { left: 0, right: GROUND_TILE, bottom: -82, top: GROUND_TOP + 1 };
 
 const random = MathUtils.random;
 const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
@@ -229,7 +228,7 @@ function paintLeaves(context: Context, leaves: Leaf[], month?: number, clear = 1
     context.globalAlpha = 1;
 }
 
-function wipe(context: Context): void {
+export function wipe(context: Context): void {
     context.save();
     context.resetTransform();
     context.clearRect(0, 0, context.canvas.width, context.canvas.height);
@@ -322,42 +321,6 @@ function paintMist(context: Context, y: number, reach: number, strength: number,
     gradient.addColorStop(1, withAlpha(MIST, 0));
     context.fillStyle = gradient;
     context.fillRect(0, y - reach, width, 2 * reach);
-}
-
-/** Paint the grass under the clock. It repeats sideways, and its lowest row goes on downward. */
-export function paintGround(): CanvasTexture {
-    const context = createCanvas(GROUND_AREA, 20);
-    const { bottom } = GROUND_AREA;
-    const gradient = context.createLinearGradient(0, GROUND_TOP, 0, bottom);
-    gradient.addColorStop(0, '#c3c48c');
-    gradient.addColorStop(0.08, '#a9ad69');
-    gradient.addColorStop(1, '#8b9553');
-    context.fillStyle = gradient;
-    context.beginPath();
-    context.moveTo(0, bottom);
-    for (let x = 0; x <= GROUND_TILE; x++) {
-        context.lineTo(x, GROUND_TOP + 0.15 * Math.sin(x / GROUND_TILE * 10 * Math.PI));
-    }
-    context.lineTo(GROUND_TILE, bottom);
-    context.fill();
-    for (let i = 0; i < 900; i++) {
-        // keep clear of the lowest row, which is stretched
-        paintGrass(context, random(1, GROUND_TILE - 1), random(bottom + 0.5, GROUND_TOP - 3.2));
-    }
-    return toTexture(context, true);
-}
-
-function paintGrass(context: Context, x: number, y: number): void {
-    const height = random(0.6, 1.8);
-    const lean = random(-0.4, 0.4) * height;
-    context.strokeStyle = pick(['#6d8f3e', '#88a54a', '#7c8f46', '#a3b45c']);
-    context.globalAlpha = random(0.4, 0.8);
-    context.lineWidth = random(0.04, 0.09);
-    context.beginPath();
-    context.moveTo(x, y);
-    context.quadraticCurveTo(x + lean * 0.2, y + height * 0.6, x + lean, y + height);
-    context.stroke();
-    context.globalAlpha = 1;
 }
 
 /** Paint the old tree and the branch that the clock hangs from, without leaves. */
@@ -461,43 +424,6 @@ function growTrail(x: number, y: number, length: number): { path: Point[], leave
         seed: Math.random(), shade: Math.random()
     }));
     return { path, leaves };
-}
-
-/** Paint the ferns at the front. They leave the middle free for the pile of leaves. */
-export function paintFerns(): CanvasTexture {
-    const context = createCanvas(FERNS_AREA, 24);
-    const ferns = [[-36, -23, 6], [-31, -24, 6.6], [-24.5, -24.6, 4.6], [24.6, -24.4, 4.8]];
-    for (let x = 42; x < 64; x += random(4, 9)) {
-        ferns.push([x, random(-25, -22.5), random(4.5, 7)], [-x, random(-25, -22.5), random(4.5, 7)]);
-    }
-    for (const [x, y, size] of ferns) paintFern(context, x, y, size);
-    return toTexture(context);
-}
-
-function paintFern(context: Context, x: number, y: number, size: number): void {
-    const colors = ['#4a7534', '#5b8a3c', '#6d9d45', '#7fae4b'];
-    const fronds = 9;
-    for (let i = 0; i < fronds; i++) {
-        const angle = Math.PI / 2 + (i - (fronds - 1) / 2) * 0.29 + random(-0.07, 0.07);
-        const length = size * random(0.85, 1.15);
-        const sideways = Math.cos(angle);
-        const color = pick(colors);
-        const path = smooth([
-            [x, y],
-            [x + length * 0.5 * sideways, y + length * 0.75 * Math.sin(angle)],
-            [x + length * 1.15 * sideways, y + length * (0.8 * Math.sin(angle) - 0.42 * Math.abs(sideways))]
-        ]);
-        context.strokeStyle = color;
-        context.lineWidth = 0.07;
-        trace(context, path);
-        context.stroke();
-        for (let j = 5; j < path.length - 1; j += 2) {
-            const [fromX, fromY] = path[j];
-            const along = Math.atan2(path[j + 1][1] - fromY, path[j + 1][0] - fromX);
-            const leaf = size * 0.24 * Math.sin(Math.PI * Math.min(1, 0.2 + 0.8 * j / path.length)) + 0.12;
-            for (const side of [-1, 1]) paintLeaf(context, fromX, fromY, leaf, along + side * 1.05, color, 0.13);
-        }
-    }
 }
 
 /** Paint a light beam that fades out at its sides and its lower end. */

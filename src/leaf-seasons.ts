@@ -20,6 +20,8 @@ const DROP = 9.5;                         // the first ones fall for good in the
 const DROP_SPREAD = 1.55;
 const HANGS_ON = 0.82;                    // leaves with a higher seed stay on all winter
 const FADE = [10.3, 11];                  // when gold and red turn to brown
+const GRASS_GREENS = [2, 3.4];             // grass turns green in spring, and to straw in fall
+const GRASS_FADES = [9.2, 10.8];
 const SUMMER = 6;
 const WINTER = 0;
 
@@ -61,6 +63,18 @@ export function leafStage(month: number | undefined, seed: number): LeafStage {
         turned: MathUtils.smoothstep(month, turnAt, turnAt + TURNING),
         faded: MathUtils.smoothstep(month, FADE[0], FADE[1])
     };
+}
+
+/**
+ * @param month - see leafMonth()
+ * @param seed - from 0 to 1. Blades with a low one are early
+ * @returns how green the grass is, from 0 for the straw of winter to 1
+ */
+export function grassGreen(month: number | undefined, seed: number): number {
+    if (month === undefined) return 1;
+    const shifted = month - 0.2 * seed;
+    return MathUtils.smoothstep(shifted, GRASS_GREENS[0], GRASS_GREENS[1] - 0.2)
+        * (1 - MathUtils.smoothstep(shifted, GRASS_FADES[0], GRASS_FADES[1] - 0.2));
 }
 
 /**
