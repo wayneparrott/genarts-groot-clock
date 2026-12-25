@@ -13,6 +13,8 @@ const SHOWER_SECS = [2.5 * 60, 5 * 60];
 const MIST_WAIT_SECS = [12 * 60, 30 * 60];
 const MIST_SECS = [2 * 60, 4 * 60];
 const THIN_MIST = 0.16;                   // on a clear day
+// the fireflies are gone from here on. Less than the least that SKIES has of each
+const HIDING = { rain: 0.15, snow: 0.15, mist: 0.35, snowCover: 0.2 };
 const CLEARING_SECS = 8;                  // when the weather is switched off
 const CHANGE_SECS = 30;                   // when the weather of a town changes
 const DRYING_SECS = 100;                  // it drips for this long after a shower
@@ -128,6 +130,14 @@ export class ForestWeather {
         this.drips = this.createDrops(DRIP, inFront, sources);
         this.scenery.add(this.rain, this.flakes, this.drips);
         this.resume();
+    }
+
+    /** From 1 on a dry and clear night to 0 in any rain, snow or fog, or while snow lies. The fireflies come out by it. */
+    get calm(): number {
+        const { rain, snow, mist } = this.now;
+        const most = Math.max(rain / HIDING.rain, snow / HIDING.snow, this.snowCover / HIDING.snowCover,
+            (mist - THIN_MIST) / (HIDING.mist - THIN_MIST));
+        return 1 - Math.min(1, Math.max(0, most));
     }
 
     /** Change the weather. It takes some seconds to clear up, and longer to follow the weather of a town. */
