@@ -48,6 +48,20 @@ export const twigWidth = (width: number) => (share: number) => width * (1 - 0.75
 /** The trunk of the old tree, from the ground up. */
 export const TRUNK: Point[] = [[35, -23], [32.3, -14.7], [31.1, -2.8], [32.3, 10.1], [33.5, 24], [32.5, 38]];
 export const trunkWidth = (share: number) => 5.9 - 4.4 * share + 7.8 * (1 - share) ** 11;
+
+/** The limbs of the crown, in view when zoomed out. The first one carries the trunk on up to the treetop. */
+export const CROWN: { points: Point[], width: number }[] = [
+    { points: [[32.8, 34], [32.4, 38], [31.3, 42.5], [32.6, 47], [31.8, 51.5]], width: 1.75 },
+    { points: [[32.5, 18], [24, 27], [14, 31]], width: 2 },
+    { points: [[33, 20], [42, 27], [50, 30]], width: 2 },
+    { points: [[33, 26], [27, 34], [18.5, 39]], width: 1.6 },
+    { points: [[33.2, 29], [39.5, 36], [49, 40]], width: 1.5 },
+    { points: [[32.6, 36], [28, 41.5], [22, 45.5]], width: 1.1 },
+    { points: [[32, 39], [36.5, 44], [43, 47.5]], width: 1 },
+    { points: [[31.6, 43.5], [29.3, 48], [26.6, 51]], width: 0.7 }
+];
+export const CROWN_BASE = 30;             // the crown leans with the wind from here up
+
 export const branchWidth = (share: number) => 3.2 * (1 - share) ** 0.8 + 0.3;
 
 export const MIST = '#eef0d8';
@@ -65,7 +79,7 @@ export const WOODS: { base: number, trees: number, width: number, color: string,
 ];
 export const WOODS_AREA: Area = { left: 0, right: WOODS_TILE, bottom: -26, top: 40 };
 export const WOODS_FLOOR_AREA: Area = { ...WOODS_AREA, top: -4 };
-export const TREE_AREA: Area = { left: -44, right: 60, bottom: -25, top: 48 };
+export const TREE_AREA: Area = { left: -44, right: 60, bottom: -25, top: 62 };
 export const GROUND_AREA: Area = { left: 0, right: GROUND_TILE, bottom: -44, top: GROUND_TOP + 1 };
 export const FERNS_AREA: Area = { left: -70, right: 70, bottom: -30, top: -13 };
 
@@ -353,10 +367,7 @@ export function paintTree(): CanvasTexture {
         mix('#6f6a45', '#5d7a3c', 0.6) : mix('#4a3a2a', '#8d7a4e', random(0.1, 0.9));
     const branches: { points: Point[], width: number }[] = [
         ...TWIGS,
-        // the crown, in view when zoomed out
-        { points: [[32.5, 18], [24, 27], [14, 31]], width: 2 },
-        { points: [[33, 20], [42, 27], [50, 30]], width: 2 },
-        { points: [[33, 26], [28, 34], [24, 39]], width: 1.6 },
+        ...CROWN,
         // roots
         { points: [[32.3, -18.4], [29.5, -21], [24.9, -22.3]], width: 1.6 },
         { points: [[36, -18.4], [40, -21.2], [44, -22]], width: 1.6 }
@@ -377,9 +388,16 @@ export function paintTree(): CanvasTexture {
     // and long ones past the tip of the branch, or the leaves there would float in the air
     const [tipX, tipY] = BRANCH[BRANCH.length - 1];
     for (const angle of [2.35, 2.75, 3]) paintTwigs(context, tipX + 0.8, tipY - 0.2, angle, random(10, 13), 0.6, BARK, 3);
-    for (const { points } of branches.slice(TWIGS.length, TWIGS.length + 3)) {
+    for (const { points } of CROWN) {
         for (const [x, y] of smooth(points).filter((_, i) => i > 6 && i % 5 == 0)) {
             paintTwigs(context, x, y, Math.PI / 2 + random(-1.1, 1.1), random(4.5, 8), 0.5, BARK, 2);
+        }
+        // each limb ends in a few twigs, or it would look sawn off
+        const [endX, endY] = points[points.length - 1];
+        const [fromX, fromY] = points[points.length - 2];
+        const along = Math.atan2(endY - fromY, endX - fromX);
+        for (const turn of [-0.45, 0.05, 0.5]) {
+            paintTwigs(context, endX, endY, along + turn + random(-0.1, 0.1), random(4, 6), 0.42, BARK, 2);
         }
     }
     for (const { points, width } of branches) paintLimb(context, points, twigWidth(width), BARK, width * 16, strandColor);
@@ -405,7 +423,9 @@ export function paintFoliage(): LeafyPicture {
     const leaves: Leaf[] = [];
     const trails: Point[][] = [];
     for (const [x, y, radiusX, radiusY] of [
-        [14, 30, 10, 6], [25, 35, 11, 8], [37, 38, 12, 8], [47, 30, 11, 7], [2, 27, 9, 4], [-13, 26.5, 8, 4],
+        [14, 30, 10, 6], [25, 35, 11, 8], [37, 38, 12, 8], [47, 30, 11, 7],
+        [19.5, 43, 9, 5.5], [33, 45, 10, 7], [48, 42, 9.5, 6.5], [25.5, 49.5, 9, 5.5], [40.5, 49, 9, 5.5], [32.5, 54, 9, 4.8],
+        [2, 27, 9, 4], [-13, 26.5, 8, 4],
         [-34, 22, 7.8, 5], [-24.9, 20, 8.8, 3.2], [-14.7, 21.2, 6.9, 2.3], [-7.4, 22.1, 5.5, 1.9],
         [9.7, 22.6, 6.9, 2.2], [20.3, 20.3, 7.8, 3], [31.3, 20.7, 8.8, 4.1], [-21.2, 14.5, 3.2, 1.3], [18, 10.4, 3, 1.2]
     ]) {
