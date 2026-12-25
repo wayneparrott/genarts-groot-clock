@@ -1,6 +1,6 @@
 import {
     ThreeComponent, Object3D, Vector3,
-    LineDashedMaterial,
+    Line, LineDashedMaterial, PerspectiveCamera,
     TextureLoader, SpriteMaterial, Sprite, Color, REVISION
 } from "./three-component";
 import { MathUtils, ThreeUtils } from "./util";
@@ -36,6 +36,8 @@ const SEC_HAND_LINES = 2;
 const CENTER_PT_LINES = 12;
 const LINE_WIDTH = 1;
 const RING_START_SECS = [3, 15];          // when the vines of the ring, and of the ground, start to grow
+const RING_MIDDLE = FACE_RADIUS + 0.375;  // the vines wobble around this radius
+const BALANCE_DISTANCE = 17;              // zoomed in this close, both sides of the ring are equally thick
 const INSET = 1.5;
 
 const INCLUDE_LEAFS = true;
@@ -122,6 +124,7 @@ export class GrootClock extends ThreeComponent {
     private secondHand = new Object3D();
     private ground = new Object3D();
 
+    private viewpoint: PerspectiveCamera;     // what the controls move, see placeCamera()
     private timeline = gsap.timeline();
     private painter = new ThemePainter();
     private dialName: DialName;
@@ -204,6 +207,7 @@ export class GrootClock extends ThreeComponent {
         })
 
         // draw clock face
+        let balance = 0;
         for (let i = 0; i < CIRCLE_LINES; i++) {
             const circle = ThreeUtils.createCircleLine2D(
                 new Vector3(),
@@ -220,6 +224,7 @@ export class GrootClock extends ThreeComponent {
             //circle.position.z = random(0, 5);
             circle.rotateX(MathUtils.random(-0.2,0.2));
             circle.rotateY(MathUtils.random(-0.2,0.2));
+            balance = this.balanceRing(circle, balance);
             this.face.add(circle);
             this.painter.addVine(circle, 'ring', FACE_RADIUS);
             this.timeline.to(circle.material, { duration: MathUtils.random(2, 6), dashSize: CIRCUMFERENCE }, MathUtils.random(RING_START_SECS[0], RING_START_SECS[1]));
@@ -703,6 +708,33 @@ export class GrootClock extends ThreeComponent {
             MathUtils.random(0.3, 0.85), MathUtils.random(0.75, 1), MathUtils.random(0.25, 0.42));
     }
 
+    /**
+     * Give a vine of the ring half a turn if that evens out the left and right side of the ring.
+     * The vines are random, so without this one side can end up clearly thicker than the other.
+     *
+     * @param balance - of the vines before it: above 0 the right side is thicker
+     * @returns the balance with this vine
+     */
+    private balanceRing(vine: Line, balance: number): number {
+        vine.updateMatrix();
+        const points = vine.geometry.getAttribute('position');
+        const point = new Vector3();
+        const [asIs, turned] = [1, -1].map(turn => {
+            let sum = balance;
+            for (let i = 0; i < points.count; i++) {
+                point.fromBufferAttribute(points, i);
+                point.set(turn * point.x, turn * point.y, point.z).applyMatrix4(vine.matrix);
+                // how far it strays from the middle of the ring, as seen when zoomed in
+                const stray = Math.hypot(point.x, point.y) / (1 - point.z / BALANCE_DISTANCE) - RING_MIDDLE;
+                sum += stray * stray * point.x / FACE_RADIUS;
+            }
+            return sum;
+        });
+        if (Math.abs(asIs) <= Math.abs(turned)) return asIs;
+        vine.geometry.rotateZ(Math.PI);
+        return turned;
+    }
+
     /** Put the clock in a scene. The other choices are only a background, which is in index.html. */
     setBackdrop(name: string): void {
         const inForest = name == 'forest';
@@ -776,6 +808,21 @@ export class GrootClock extends ThreeComponent {
         this.controls.enableRotate = false; // the clock always faces the viewer
         // the clock has always zoomed faster than the three.js default
         this.controls.zoomSpeed = 2;
+
+        this.viewpoint = new PerspectiveCamera().copy(this.camera, false);
+        this.controls.object = this.viewpoint;
+    }
+
+    /**
+     * Show the clock from where the controls are. The camera itself stays right in front of the
+     * clock, and a slide to the side only shifts its picture. Seen from the side, the near half
+     * of the ring would look thicker than the other, most of all when zoomed in.
+     */
+    private placeCamera(): void {
+        const { x, z } = this.viewpoint.position;
+        this.camera.position.z = z;
+        this.camera.filmOffset = this.camera.getFilmWidth() * x / Math.max(z, this.camera.near);
+        this.camera.updateProjectionMatrix();
     }
 
     animate() {
@@ -788,6 +835,7 @@ export class GrootClock extends ThreeComponent {
         }
 
         this.controls.update();
+        this.placeCamera();
         this.authorMark.place(this.camera, this.canvas.width, this.canvas.height);
 
         const now = performance.now() / 1000;
