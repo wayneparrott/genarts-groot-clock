@@ -4,7 +4,7 @@ import {
     SpriteMaterial, Texture, Vector2, Vector3
 } from "./three-component";
 import {
-    Area, FERNS_AREA, GROUND_AREA, GROUND_TILE, MOON_SHINE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
+    Area, FERNS_AREA, GROUND_AREA, GROUND_TILE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
     LeafyPicture, paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods, paintWoodsFloor
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
@@ -15,6 +15,7 @@ import { Light, isFireflySeason, isWinter, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
 import { seasonColor } from "./leaf-seasons";
 import { leafColor, leafTint } from "./themes";
+import { moonPhaseAt } from "./moon-phase";
 import { Moonlight } from "./moonlight";
 import { MathUtils } from "./util";
 import { TemperatureUnit, Thermometer } from "./thermometer";
@@ -43,6 +44,11 @@ const MOON_RADIUS = 5;
 const MOON_X = [-7.5, -24.5];             // up and to the left of the clock, closer to it in a narrow view
 const MOON_Y = [13, 9.3];
 const MOON_ROW = 2;                       // of WOODS. The farthest trees would hide too much of it
+const MOON_SHINE = 2.6;                   // how far it shines, in times its radius
+// what changes from a new to a full moon, in times what it is on average
+const MOON_BEAMS = [0.08, 1.7];
+const MOON_BRIGHTENS = [0.85, 1.15];      // the woods and what is close by
+const MOON_STARS = [1.25, 0.7];
 const DIAL_GLOW = 0.85;                   // behind the clock by day
 const FIREFLIES = 6;
 const FIREFLY_SIZE = 0.75;                // across the glow. The light itself is a fifth of it, the size of the insect
@@ -284,13 +290,17 @@ export class Forest extends Object3D {
     }
 
     private updateLight(): void {
-        const light = this.light = lightAt(this.time());
+        const time = this.time();
+        const light = this.light = lightAt(time);
+        const phase = moonPhaseAt(time, this.latitude);
+        // a half moon gives much less than half the light of a full one
+        const byMoon = ([atNew, atFull]: number[]) => ThreeMath.lerp(1, ThreeMath.lerp(atNew, atFull, phase.lit ** 1.5), light.moon);
         const { clouds, rain, snow } = this.weather.now;
         const { snowCover } = this.weather;
         const clear = 1 - clouds;
         const gloom = WHITE.clone().lerp(RAIN_GLOOM.clone().lerp(SNOW_GLOOM, snow / (rain + snow || 1)), clouds);
-        this.woodsLight.value.copy(light.woods).multiply(gloom);
-        this.nearLight.value.copy(light.near).multiply(gloom);
+        this.woodsLight.value.copy(light.woods).multiply(gloom).multiplyScalar(byMoon(MOON_BRIGHTENS));
+        this.nearLight.value.copy(light.near).multiply(gloom).multiplyScalar(byMoon(MOON_BRIGHTENS));
         // clouds make it less gray than the rest
         this.snowLight.value.copy(light.near).multiply(gloom.clone().lerp(WHITE, 0.6));
         this.ringSnowLight.value.copy(this.snowLight.value).lerp(ANIMAL_MOONLIGHT, SNOW_MOONLIGHT[1] * light.moon);
@@ -304,15 +314,20 @@ export class Forest extends Object3D {
             .lerp(WHITE, 0.25 * (1 - light.moon)) // so that the aardvark stands out from the pile at sunset
             .lerp(WHITE, 1 - this.fade.value);
         this.animalLight.earth.value = this.fade.value;
-        this.moon.material.uniforms.strength.value = light.moon * (1 - 0.65 * clouds);
+        const moon = this.moon.material.uniforms;
+        moon.strength.value = light.moon * (1 - 0.65 * clouds);
+        moon.lit.value = phase.lit;
+        moon.sun.value.set(Math.sin(phase.angle), -Math.cos(phase.angle));
+        this.moon.rotation.z = phase.turn;
         this.dialGlow.uniforms.strength.value = DIAL_GLOW * (1 - light.silver);
         this.moonlight.set(light.silver * this.fade.value);
         this.sky.uniforms.skyTop.value.copy(light.skyTop).multiply(gloom);
         this.sky.uniforms.skyMiddle.value.copy(light.skyMiddle).multiply(gloom);
         this.sky.uniforms.skyLow.value.copy(light.skyLow).multiply(gloom);
-        this.sky.uniforms.stars.value = light.stars * clear;
+        this.sky.uniforms.stars.value = light.stars * clear * byMoon(MOON_STARS);
         (this.ropeLines.material as LineBasicMaterial).color.copy(this.nearLight.value);
-        for (const { material, glow } of this.beams) material.uniforms.strength.value = glow.value * light.beamStrength * (1 - 0.9 * clouds);
+        const beamStrength = light.beamStrength * byMoon(MOON_BEAMS) * (1 - 0.9 * clouds);
+        for (const { material, glow } of this.beams) material.uniforms.strength.value = glow.value * beamStrength;
     }
 
     private create(): void {
@@ -492,9 +507,56 @@ export class Forest extends Object3D {
         ];
     }
 
+    /** The sun lights the moon from the side, which gives its phase. updateLight() sets where from. */
     private createMoon(renderOrder: number): void {
-        const shine = MOON_RADIUS * MOON_SHINE;
-        this.moon = this.addPicture(paintMoon(), { left: -shine, right: shine, bottom: -shine, top: shine }, renderOrder);
+        const material = new ShaderMaterial({
+            uniforms: {
+                face: { value: paintMoon() }, fade: this.fade, strength: { value: 0 }, lit: { value: 1 },
+                sun: { value: new Vector2(0, 1) } // to the right, and towards the viewer
+            },
+            vertexShader: `
+                varying vec2 vPlace;
+                void main() {
+                    vPlace = position.xy;
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                }`,
+            fragmentShader: `
+                uniform sampler2D face;
+                uniform float fade, strength, lit;
+                uniform vec2 sun;
+                varying vec2 vPlace;
+                void main() {
+                    float away = length(vPlace);
+                    // the shine is on the lit side only, unless the moon is nearly full
+                    float beyond = max(0.0, away - 0.95) / (MOON_SHINE - 0.95);
+                    float glow = beyond < 0.35 ? mix(0.6, 0.25, beyond / 0.35) : mix(0.25, 0.0, min(1.0, (beyond - 0.35) / 0.65));
+                    float side = 0.5 + 0.5 * vPlace.x / max(away, 0.01) * sign(sun.x);
+                    glow *= mix(side * side, 1.0, smoothstep(0.3, 1.0, lit)) * smoothstep(0.0, 0.7, lit);
+                    vec4 color = vec4(0.5, 0.7, 0.86, 1.0) * glow;
+
+                    float edge = fwidth(away);
+                    float inside = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, away);
+                    if (inside > 0.0) {
+                        vec4 full = texture2D(face, vPlace * 0.5 + 0.5);
+                        // not down to 0 at the edge, or a full moon would get a dark rim
+                        float height = max(0.2 * lit, sqrt(max(0.0, 1.0 - away * away)));
+                        float day = smoothstep(0.0, 0.2, dot(vec2(vPlace.x, height), sun));
+                        // the earth lights the dark side a little. A new moon can't be seen at all
+                        vec4 dark = vec4(full.rgb * vec3(0.1, 0.18, 0.36), 1.0) * smoothstep(0.0, 0.2, lit);
+                        color = mix(color, mix(dark, vec4(full.rgb, 1.0), day), inside);
+                    }
+                    gl_FragColor = color * strength * fade;
+                }`,
+            defines: { MOON_SHINE },
+            depthTest: false,
+            depthWrite: false,
+            ...BLEND_OVER
+        });
+        this.moon = new Mesh(new PlaneGeometry(2 * MOON_SHINE, 2 * MOON_SHINE), material);
+        this.moon.scale.setScalar(MOON_RADIUS);
+        this.moon.renderOrder = renderOrder;
+        this.moon.frustumCulled = false;
+        this.scenery.add(this.moon);
     }
 
     /** The sky fills the view, however the clock is moved or zoomed. */

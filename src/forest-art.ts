@@ -38,8 +38,6 @@ export const TRUNK: Point[] = [[35, -23], [32.3, -14.7], [31.1, -2.8], [32.3, 10
 export const trunkWidth = (share: number) => 5.9 - 4.4 * share + 7.8 * (1 - share) ** 11;
 export const branchWidth = (share: number) => 3.2 * (1 - share) ** 0.8 + 0.3;
 
-export const MOON_SHINE = 2.6;             // how far the moon shines, in times its radius
-
 export const MIST = '#eef0d8';
 const LEAF_COLORS = ['#3f7434', '#4f8a34', '#5b9440', '#6aa63c', '#8dbb4a', '#a9c552'];
 const BARK = '#5c5139';
@@ -502,20 +500,9 @@ export function paintGlow(): CanvasTexture {
     return toTexture(context);
 }
 
-/** Paint a full moon, 1 in radius, and the shine around it. */
+/** Paint the face of a full moon, 1 in radius. The forest adds its phase and the shine around it. */
 export function paintMoon(): CanvasTexture {
-    const area = { left: -MOON_SHINE, right: MOON_SHINE, bottom: -MOON_SHINE, top: MOON_SHINE };
-    const context = createCanvas(area, 128);
-    const shine = context.createRadialGradient(0, 0, 0.95, 0, 0, MOON_SHINE);
-    shine.addColorStop(0, 'rgba(160, 200, 232, 0.6)');
-    shine.addColorStop(0.35, 'rgba(120, 170, 215, 0.25)');
-    shine.addColorStop(1, 'rgba(110, 160, 210, 0)');
-    context.fillStyle = shine;
-    context.fillRect(area.left, area.bottom, 2 * MOON_SHINE, 2 * MOON_SHINE);
-
-    context.beginPath();
-    context.arc(0, 0, 1, 0, 2 * Math.PI);
-    context.clip();
+    const context = createCanvas({ left: -1, right: 1, bottom: -1, top: 1 }, 128);
     const face = context.createRadialGradient(-0.2, 0.26, 0.1, 0, 0, 1);
     face.addColorStop(0, '#fffbe9');
     face.addColorStop(0.7, '#f1efdc');
