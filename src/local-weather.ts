@@ -22,6 +22,11 @@ export type Town = { name: string, country?: string, latitude: number, longitude
 /** What it is like outside. `sky` names the rain, snow or fog if there is any. */
 export type Weather = SteadyWeather & { celsius: number, sky?: string };
 
+/** Fireflies fly on a warm and dry night. */
+export function suitsFireflies({ celsius, rain, snow, mist, snowCover }: Weather): boolean {
+    return celsius >= FIREFLY_CELSIUS && rain + snow + mist + snowCover == 0;
+}
+
 /** The weather codes that show in the forest, with how much rain, snow and mist they bring. All others are dry. */
 const SKIES: { [code: number]: [rain: number, snow: number, mist: number, sky: string] } = {
     45: [0, 0, 1, 'fog'], 48: [0, 0, 1, 'freezing fog'],
@@ -36,6 +41,7 @@ const SKIES: { [code: number]: [rain: number, snow: number, mist: number, sky: s
 };
 const DEEP_SNOW = 0.08;                   // in meters. From here on it covers everything
 const NO_SNOW = 0.005;
+const FIREFLY_CELSIUS = 15.5;             // 60 °F. In the cold they hardly flash
 
 async function ask(url: string, query: { [name: string]: string | number }): Promise<any> {
     const search = new URLSearchParams(Object.keys(query).map(name => [name, String(query[name])]));

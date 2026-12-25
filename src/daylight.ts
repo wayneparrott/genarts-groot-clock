@@ -23,6 +23,7 @@ export type Light = {
 
 const LATITUDE = 40;                      // where most people live, roughly. The page can't ask for the real one
 const SUN_TILT = 23.44;
+const FIREFLIES_END = 62;                 // the latitude from where on summer nights are too light and cool for them
 const NOON = 12.2;                        // on average within a time zone, in standard time
 const RAD_PER_DEG = Math.PI / 180;
 
@@ -90,6 +91,21 @@ export function isWinter(time: Date, latitude = guessLatitude(time.getFullYear()
     if (Math.abs(latitude) < SUN_TILT) return false;
     const month = time.getMonth();
     return latitude > 0 ? month == 11 || month < 2 : month >= 5 && month < 8;
+}
+
+/**
+ * Whether adult fireflies fly at this time of year: from April in the subtropics, from May farther out, and
+ * from June where summers are short, each time until August. The tropics have them all year.
+ *
+ * @param latitude - of the town. In the southern half of the world the season is half a year later
+ */
+export function isFireflySeason(time: Date, latitude: number): boolean {
+    const fromEquator = Math.abs(latitude);
+    if (fromEquator < SUN_TILT) return true;
+    if (fromEquator > FIREFLIES_END) return false;
+    const month = (time.getMonth() + (latitude > 0 ? 0 : 6)) % 12;
+    const first = fromEquator < 33 ? 3 : fromEquator < 41 ? 4 : 5;
+    return month >= first && month <= 7;
 }
 
 /**
