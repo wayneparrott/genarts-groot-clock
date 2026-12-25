@@ -9,7 +9,7 @@ then keeps your local time. Scroll or pinch to zoom.
 ![The clock grows in, hanging from a tree in a misty forest, while a squirrel, a deer and butterflies pass by](screenshot-animated.gif)
 
 Like any proper timepiece it carries its maker's name on the dial, *Groot Works*, written in vines. The small line above the 6 vouches for its *Vine Movement*. 
-The artist's initials, *WP*, grow in the bottom left corner of the picture.
+The artist's initials, *WP*, grow in the bottom left corner of the picture. Click them to visit the artist's LinkedIn page.
 
 ## What to watch for
 

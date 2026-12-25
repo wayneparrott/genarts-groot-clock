@@ -136,6 +136,26 @@
             opacity: 1;
         }
 
+        /* lies over the author's initials, which src/author-mark.ts draws in this corner */
+        #author-link {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 72px;
+            height: 48px;
+            border-radius: 0 16px 0 0;
+            touch-action: none; /* a pinch that starts here should not zoom the page */
+        }
+
+        #author-link:focus-visible {
+            outline: 3px solid #8b4a22;
+            outline-offset: -4px;
+        }
+
+        :is([data-backdrop=forest], [data-backdrop=ember], [data-backdrop=neon], [data-backdrop=cobalt], [data-backdrop=aurora]) #author-link:focus-visible {
+            outline-color: white;
+        }
+
         #sound-button .waves {
             display: none;
         }
@@ -389,6 +409,7 @@
 <body>
     <!-- <div id="cover"></div> -->
     <canvas id="scene"></canvas>
+    <a id="author-link" href="https://www.linkedin.com/in/wparrott/" target="_blank" rel="noopener" title="Wayne Parrott on LinkedIn" aria-label="Wayne Parrott on LinkedIn" hidden></a>
     <button id="sound-button" type="button" aria-expanded="false" aria-controls="sound-panel" hidden>
         <svg viewBox="0 0 32 32" width="32" height="32" fill="none" style="stroke: var(--vein, #2f7d1c)" stroke-width="2" stroke-linecap="round">
             <path d="M3 27C3 14 9 7 20 6c0 11-5 18-14 18M3 27 14 13" style="fill: var(--blade, #d3efc4)" />
