@@ -1,6 +1,6 @@
 import { gsap } from "gsap";
 import { GrootClock } from "./groot-clock";
-import { bindBackdrop } from "./backdrop";
+import { bindThemePicker } from "./theme-picker";
 import { CrookedLinesExample } from "./crooked-lines-example";
 import { Circles } from "./circles";
 import { Lines } from "./lines";
@@ -10,8 +10,11 @@ import { Lines } from "./lines";
 gsap.config({ nullTargetWarn: false });
 
 const clock = new GrootClock();
+bindThemePicker((theme, name) => {
+    clock.setTheme(theme);
+    clock.setBackdrop(name);
+});
 clock.start();
-bindBackdrop(name => clock.setBackdrop(name));
 
 // (new CrookedLinesExample()).start();
 // (new Circles()).start();

@@ -1,17 +1,21 @@
+import { Theme, THEMES } from "./themes";
+
 const STORAGE_KEY = 'groot-clock-backdrop';
 
 /**
- * Let the panel's select change what is behind the clock, and remember the choice. The looks are
- * styles in index.html, picked by the data-backdrop attribute of the page.
+ * Let the panel's select change the theme, and remember the choice. The background of a theme is a
+ * style in index.html, picked by the data-backdrop attribute of the page.
  *
- * @param onShow - called with the value of the choice, right away and after each change
+ * @param paint - gives the clock the colors of a theme. Without a theme it has its own colors.
+ *                It also gets the value of the choice. Called right away with the saved choice,
+ *                and again after each change
  */
-export function bindBackdrop(onShow: (name: string) => void): void {
+export function bindThemePicker(paint: (theme: Theme | undefined, name: string) => void): void {
     const panel = document.getElementById('sound-panel') as HTMLFormElement;
     const select = panel.elements.namedItem('backdrop') as HTMLSelectElement;
     const show = () => {
         document.documentElement.dataset.backdrop = select.value;
-        onShow(select.value);
+        paint(THEMES[select.value], select.value);
     };
 
     try {

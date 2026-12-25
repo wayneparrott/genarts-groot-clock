@@ -11,7 +11,8 @@
         }
 
         /* The background is seen through the transparent canvas. The faint grain hides bands in the
-           gradients. The choices are in the panel below, and src/backdrop.ts sets data-backdrop. */
+           gradients. The choices are in the panel below, and src/theme-picker.ts
+           sets data-backdrop. The colors of the clock itself are in src/themes.ts. */
         html {
             --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .33 0 0 0 0 .18 .16 0 0 0 -.04'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23grain)'/%3E%3C/svg%3E");
         }
@@ -38,6 +39,46 @@
 
         [data-backdrop=cyan] body {
             background: lightcyan;
+        }
+
+        [data-backdrop=ember] body {
+            background: radial-gradient(ellipse 70% 75% at 50% 48%, #3d1206 0%, #230a04 38%, #0d0402 72%, #000 100%);
+        }
+
+        [data-backdrop=neon] body {
+            background: radial-gradient(ellipse 80% 80% at 50% 46%, #2a0f57 0%, #190838 45%, #0a0319 100%);
+        }
+
+        [data-backdrop=cobalt] body {
+            background: radial-gradient(ellipse 85% 85% at 50% 44%, #1d4be0 0%, #1238c4 50%, #0a2391 100%);
+        }
+
+        [data-backdrop=sunset] body {
+            background: linear-gradient(#1f0b45 0%, #4d1467 26%, #8a2069 46%, #c23a5e 62%, #ee6f4b 76%, #ffb357 90%, #ffd98a 100%);
+        }
+
+        [data-backdrop=aurora] body {
+            background:
+                radial-gradient(ellipse 60% 45% at 22% 22%, rgba(38, 214, 150, 0.5), transparent),
+                radial-gradient(ellipse 55% 50% at 78% 30%, rgba(122, 76, 230, 0.55), transparent),
+                radial-gradient(ellipse 70% 35% at 55% 62%, rgba(20, 150, 170, 0.4), transparent),
+                linear-gradient(#071330 0%, #0a2145 55%, #061126 100%);
+        }
+
+        [data-backdrop=wheel] body {
+            background:
+                radial-gradient(circle at 50% 50%, #fff 0%, rgba(255, 255, 255, 0.55) 45%, transparent 90%),
+                conic-gradient(#ffc2d1, #ffd9b0, #fff0b0, #d3f2bd, #b8efe6, #bcdcff, #d9c9ff, #fac6ee, #ffc2d1);
+        }
+
+        /* the leaf button has to stand out from a dark background */
+        :is([data-backdrop=ember], [data-backdrop=neon], [data-backdrop=cobalt], [data-backdrop=aurora]) #sound-button {
+            --vein: #8fdc6e;
+            --blade: #1d4d14;
+        }
+
+        :is([data-backdrop=ember], [data-backdrop=neon], [data-backdrop=cobalt], [data-backdrop=aurora]) #sound-button:focus-visible {
+            outline-color: white;
         }
 
         canvas {
@@ -183,19 +224,33 @@
     <!-- <div id="cover"></div> -->
     <canvas id="scene"></canvas>
     <button id="sound-button" type="button" aria-expanded="false" aria-controls="sound-panel" hidden>
-        <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="#2f7d1c" stroke-width="2" stroke-linecap="round">
-            <path d="M3 27C3 14 9 7 20 6c0 11-5 18-14 18M3 27 14 13" fill="#d3efc4" />
+        <svg viewBox="0 0 32 32" width="32" height="32" fill="none" style="stroke: var(--vein, #2f7d1c)" stroke-width="2" stroke-linecap="round">
+            <path d="M3 27C3 14 9 7 20 6c0 11-5 18-14 18M3 27 14 13" style="fill: var(--blade, #d3efc4)" />
             <path class="waves" d="M22 14q4 4 1 9M26 10q6 8 1 17" />
             <path class="slash" d="M22 17l7 7M29 17l-7 7" />
         </svg>
     </button>
     <form id="sound-panel" aria-label="Settings" hidden>
-        <label>Clock background
+        <label>Theme
             <select name="backdrop">
-                <option value="parchment">Warm parchment</option>
-                <option value="woods">Misty woods</option>
-                <option value="cyan">Pale cyan</option>
-                <option value="forest">Forest clearing</option>
+                <optgroup label="Soft">
+                    <option value="parchment">Warm parchment</option>
+                    <option value="woods">Misty woods</option>
+                    <option value="cyan">Pale cyan</option>
+                </optgroup>
+                <optgroup label="Bold">
+                    <option value="ember">Midnight ember</option>
+                    <option value="neon">Neon jungle</option>
+                    <option value="cobalt">Cobalt and gold</option>
+                </optgroup>
+                <optgroup label="Gradient">
+                    <option value="sunset">Sunset</option>
+                    <option value="aurora">Northern lights</option>
+                    <option value="wheel">Color wheel</option>
+                </optgroup>
+                <optgroup label="Scene">
+                    <option value="forest">Forest clearing</option>
+                </optgroup>
             </select>
         </label>
         <button id="call-aardvark" type="button">Call the aardvark</button>

@@ -11,6 +11,8 @@ import { Forest } from "./forest";
 import { Moonlight } from "./moonlight";
 import { Visits } from "./visits";
 import { ClockSound } from "./clock-sound";
+import { Theme, ThemePainter } from "./themes";
+import { DialName } from "./dial-name";
 import { gsap } from "gsap";
 
 
@@ -46,6 +48,10 @@ const NUMBER_LEAFS = 2;                   // leafs at the tip of each stroke
 const NUMBER_INSET = INSET + 0.7;         // a little behind the hands
 const NUMBER_START_SECS = 7;
 const NUMBER_GROW_SECS = [4, 13];          // all numbers start together, each grows at its own random rate
+
+const NAME_START_SECS = 11;               // the maker's name on the dial
+const NAME_GROW_SECS = 13;
+const NAME_LEAFS = 3;                     // at the end of its tail
 
 const GROUND_Y = -20;                     // leaves a gap for leafs to fall, even above a full pile
 const GROUND_LINES = 28;
@@ -121,6 +127,8 @@ export class GrootClock extends ThreeComponent {
     private ground = new Object3D();
 
     private timeline = gsap.timeline();
+    private painter = new ThemePainter();
+    private dialName: DialName;
     private leafFall: LeafFall;
     private aardvark: Aardvark;
     private bird: Bird;
@@ -205,6 +213,7 @@ export class GrootClock extends ThreeComponent {
             circle.rotateX(MathUtils.random(-0.2,0.2));
             circle.rotateY(MathUtils.random(-0.2,0.2));
             this.face.add(circle);
+            this.painter.addVine(circle, 'ring', FACE_RADIUS);
             this.timeline.to(circle.material, { duration: MathUtils.random(2, 6), dashSize: CIRCUMFERENCE }, MathUtils.random(RING_START_SECS[0], RING_START_SECS[1]));
         }
         this.scene.add(this.face);
@@ -224,6 +233,7 @@ export class GrootClock extends ThreeComponent {
                 }
             );
             this.hourHand.add(line);
+            this.painter.addVine(line, 'hands', HOUR_HAND_LEN);
             this.timeline.to(line.material, { duration: 6, dashSize: HOUR_HAND_LEN }, MathUtils.random(3, 15));
         }
         this.hourHand.position.z = -INSET;
@@ -243,6 +253,7 @@ export class GrootClock extends ThreeComponent {
                     material: material.clone()
                 });
             this.minuteHand.add(line);
+            this.painter.addVine(line, 'hands', MINUTE_HAND_LEN);
             this.timeline.to(line.material, { duration: 6, dashSize: MINUTE_HAND_LEN }, MathUtils.random(3, 15));
         }
         this.minuteHand.position.z = -INSET;
@@ -263,6 +274,7 @@ export class GrootClock extends ThreeComponent {
                     material: material.clone()
                 });
             this.secondHand.add(line);
+            this.painter.addVine(line, 'secondHand', SECOND_HAND_LEN);
             this.timeline.to(line.material, { duration: 6, dashSize: SECOND_HAND_LEN }, MathUtils.random(3, 15));
         }
         this.secondHand.position.z = -INSET;
@@ -281,6 +293,7 @@ export class GrootClock extends ThreeComponent {
                     segmentCount: 25
                 });
             centerPt.add(circle);
+            this.painter.addVine(circle, 'hands', CENTER_PT_LEN);
         }
         centerPt.position.z = -INSET;
         this.scene.add(centerPt);
@@ -327,6 +340,7 @@ export class GrootClock extends ThreeComponent {
 
                 const opacity = MathUtils.random(0.1, 0.9);
                 this.face.add(leaf);
+                this.painter.addLeaf(leaf, 'leafs', FACE_RADIUS);
                 this.leafFall.addVineLeaf(leaf, opacity);
                 this.timeline.to(
                     leaf.material,
@@ -348,6 +362,7 @@ export class GrootClock extends ThreeComponent {
                 leaf.material.opacity = 0;
 
                 this.secondHand.add(leaf);
+                this.painter.addLeaf(leaf, 'handLeafs', SECOND_HAND_LEN);
                 this.leafFall.addWavingLeaf(leaf);
                 this.timeline.to(
                     leaf.material,
@@ -367,6 +382,7 @@ export class GrootClock extends ThreeComponent {
                 leaf.material.opacity = 0;
 
                 this.minuteHand.add(leaf);
+                this.painter.addLeaf(leaf, 'handLeafs', MINUTE_HAND_LEN);
                 this.leafFall.addWavingLeaf(leaf);
                 this.timeline.to(
                     leaf.material,
@@ -386,6 +402,7 @@ export class GrootClock extends ThreeComponent {
                 leaf.material.opacity = 0;
 
                 this.hourHand.add(leaf);
+                this.painter.addLeaf(leaf, 'handLeafs', HOUR_HAND_LEN);
                 this.leafFall.addWavingLeaf(leaf);
                 this.timeline.to(
                     leaf.material,
@@ -401,8 +418,38 @@ export class GrootClock extends ThreeComponent {
             this.scene.add(num);
             this.moonlight.shineOn(num, 1);
         }
-        for (const hand of [this.hourHand, this.minuteHand, this.secondHand]) this.moonlight.shineOn(hand, 1);
+
+        this.addDialName();
+        for (const part of [this.hourHand, this.minuteHand, this.secondHand, this.dialName]) this.moonlight.shineOn(part, 1);
         this.moonlight.shineOn(this.face, 0.45);
+    }
+
+    /** Write the maker's name on the dial, behind the hands. */
+    private addDialName(): void {
+        this.dialName = new DialName(this.timeline, NAME_START_SECS, NAME_GROW_SECS);
+        this.dialName.position.z = -NUMBER_INSET;
+        this.scene.add(this.dialName);
+
+        if (!INCLUDE_LEAFS) return;
+        const { tip } = this.dialName;
+        for (let i = 0; i < NAME_LEAFS; i++) {
+            const leaf = this.createLeaf(
+                tip.x + MathUtils.random(-0.08, 0.08),
+                tip.y + MathUtils.random(-0.05, 0.05),
+                new Color(1.0, 0.6 + MathUtils.random(0, 0.4), 0));
+            const scale = MathUtils.random(0.2, 0.3);
+            leaf.scale.set(scale, scale, 1);
+            leaf.material.rotation = MathUtils.random(0, TWO_PI);
+            leaf.material.opacity = 0;
+
+            this.dialName.add(leaf);
+            this.painter.addLeaf(leaf, 'leafs', FACE_RADIUS);
+            this.leafFall.addWavingLeaf(leaf);
+            this.timeline.to(
+                leaf.material,
+                { duration: 2, opacity: MathUtils.random(0.5, 0.9) },
+                NAME_START_SECS + NAME_GROW_SECS * MathUtils.random(0.8, 0.95));
+        }
     }
 
     /** Let the creatures come by now and then. Call once the clock has grown. */
@@ -469,6 +516,7 @@ export class GrootClock extends ThreeComponent {
                 material: material.clone()
             });
             this.ground.add(line);
+            this.painter.addVine(line, 'ground', GROUND_LINE_LEN);
             const distances = line.geometry.getAttribute('lineDistance');
             // start along with the ring, one vine after the other. Each is slow at first, as most
             // of its length is out of view
@@ -503,6 +551,7 @@ export class GrootClock extends ThreeComponent {
                 material: material.clone()
             });
             num.add(line);
+            this.painter.addVine(line, 'numbers', FACE_RADIUS, num.position);
             const distances = line.geometry.getAttribute('lineDistance');
             this.timeline.to(
                 line.material,
@@ -558,6 +607,7 @@ export class GrootClock extends ThreeComponent {
                     leaf.material.opacity = 0;
 
                     num.add(leaf);
+                    this.painter.addLeaf(leaf, 'leafs', FACE_RADIUS, num.position);
                     this.leafFall.addWavingLeaf(leaf);
                     this.timeline.to(
                         leaf.material,
@@ -615,12 +665,19 @@ export class GrootClock extends ThreeComponent {
             MathUtils.random(0.3, 0.85), MathUtils.random(0.75, 1), MathUtils.random(0.25, 0.42));
     }
 
-    /** Put the clock in a scene. Most backdrops are only a background, which is in index.html. */
+    /** Put the clock in a scene. The other choices are only a background, which is in index.html. */
     setBackdrop(name: string): void {
         const inForest = name == 'forest';
         if (inForest) this.forest?.show();
         else this.forest?.hide();
         this.ground.visible = !inForest; // the forest has grass instead
+    }
+
+    /** Color the clock and its leafs. Without a theme they get their own colors back. */
+    setTheme(theme?: Theme): void {
+        this.painter.paint(theme);
+        this.dialName.setColors(theme?.numbers[0], theme?.numbers[theme.numbers.length - 1]);
+        this.leafFall?.setTheme(theme);
     }
 
     start() {
