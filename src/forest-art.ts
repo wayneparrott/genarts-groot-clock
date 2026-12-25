@@ -1,0 +1,406 @@
+import { CanvasTexture, Color, CatmullRomCurve3, ClampToEdgeWrapping, RepeatWrapping, Vector3 } from "./three-component";
+import { MathUtils } from "./util";
+
+/*
+ * Paints the pictures that the forest in forest.ts is put together from. Lengths are in the units of
+ * the clock, with y up and the clock center at 0,0, as they look from where the camera starts.
+ */
+
+/** The part of the view that a picture covers. */
+export type Area = { left: number, right: number, bottom: number, top: number };
+
+type Point = [number, number];
+type Context = CanvasRenderingContext2D;
+
+export const GROUND_TOP = -19;            // a little behind the ground vines of the clock
+export const WOODS_TILE = 90;             // the far woods repeat after this
+export const GROUND_TILE = 100;
+export const ROPE_X = 4.3;                // the clock hangs from the branch here, on both sides
+export const ROPE_Y = 17.7;
+
+const MIST = '#eef0d8';
+const LEAF_COLORS = ['#3f7434', '#4f8a34', '#5b9440', '#6aa63c', '#8dbb4a', '#a9c552'];
+const BARK = '#5c5139';
+const VINE_COLORS = ['#6b5a35', '#4f6b35', '#7f8a45'];
+const LEAVES_PER_AREA = 3.4;
+
+/** The rows of far trees, from back to front. */
+export const WOODS: { base: number, trees: number, width: number, color: string, mist: number, detail: number }[] = [
+    { base: -13.8, trees: 26, width: 0.5, color: mix(MIST, '#4f7058', 0.16), mist: 0.6, detail: 8 },
+    { base: -15.4, trees: 17, width: 0.9, color: mix(MIST, '#4f7058', 0.26), mist: 0.52, detail: 12 },
+    { base: -17.1, trees: 10, width: 1.4, color: mix(MIST, '#4f7058', 0.39), mist: 0.44, detail: 16 },
+    { base: -18.7, trees: 5, width: 2.1, color: mix(MIST, '#4f7058', 0.56), mist: 0.36, detail: 20 }
+];
+export const WOODS_AREA: Area = { left: 0, right: WOODS_TILE, bottom: -26, top: 40 };
+export const TREE_AREA: Area = { left: -44, right: 60, bottom: -25, top: 48 };
+export const GROUND_AREA: Area = { left: 0, right: GROUND_TILE, bottom: -44, top: GROUND_TOP + 1 };
+export const FERNS_AREA: Area = { left: -70, right: 70, bottom: -30, top: -13 };
+
+const random = MathUtils.random;
+const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
+
+function mix(from: string, to: string, share: number): string {
+    return '#' + new Color(from).lerp(new Color(to), share).getHexString();
+}
+
+function withAlpha(color: string, alpha: number): string {
+    const { r, g, b } = new Color(color);
+    return `rgba(${[r, g, b].map(part => Math.round(part * 255))}, ${alpha})`;
+}
+
+/** @param detail - pixels for each unit */
+function createCanvas(area: Area, detail: number): Context {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round((area.right - area.left) * detail);
+    canvas.height = Math.round((area.top - area.bottom) * detail);
+    const context = canvas.getContext('2d');
+    context.scale(detail, -detail);
+    context.translate(-area.left, -area.top);
+    context.lineCap = context.lineJoin = 'round';
+    return context;
+}
+
+function toTexture(context: Context, repeat = false): CanvasTexture {
+    const texture = new CanvasTexture(context.canvas);
+    texture.premultiplyAlpha = true;      // or the edges of a picture would get dark fringes
+    texture.wrapS = repeat ? RepeatWrapping : ClampToEdgeWrapping;
+    return texture;
+}
+
+function trace(context: Context, points: Point[]): void {
+    context.beginPath();
+    for (const [x, y] of points) context.lineTo(x, y);
+}
+
+function smooth(points: Point[]): Point[] {
+    return new CatmullRomCurve3(points.map(([x, y]) => new Vector3(x, y, 0)))
+        .getPoints(points.length * 12)
+        .map(({ x, y }) => [x, y] as Point);
+}
+
+/**
+ * Paint a trunk or branch, and vines that wander along it as on the clock.
+ *
+ * @param widthAt - the width at a share from 0 to 1 of its length
+ * @param strands - number of vines
+ */
+function paintLimb(context: Context, points: Point[], widthAt: (share: number) => number, color: string,
+    strands = 0, strandColor?: () => string): void {
+    const path = smooth(points);
+    const across = path.map((_, i): Point => {
+        const [fromX, fromY] = path[Math.max(0, i - 1)];
+        const [toX, toY] = path[Math.min(path.length - 1, i + 1)];
+        const length = Math.hypot(toX - fromX, toY - fromY) || 1;
+        return [(fromY - toY) / length, (toX - fromX) / length];
+    });
+    const halfWidths = path.map((_, i) => widthAt(i / (path.length - 1)) / 2);
+    /** The path, moved aside by a share of its half width. */
+    const beside = (shareAt: (i: number) => number) => path.map(([x, y], i): Point => {
+        const shift = shareAt(i) * halfWidths[i];
+        return [x + across[i][0] * shift, y + across[i][1] * shift];
+    });
+
+    context.fillStyle = color;
+    trace(context, beside(() => 1).concat(beside(() => -1).reverse()));
+    context.fill();
+    context.beginPath();
+    context.arc(path[0][0], path[0][1], halfWidths[0], 0, 2 * Math.PI);
+    context.fill();
+
+    for (let i = 0; i < strands; i++) {
+        const middle = random(-0.95, 0.95);
+        const wander = random(0.08, 0.35);
+        const start = random(0, 2 * Math.PI);
+        const turns = random(0.07, 0.3);
+        context.strokeStyle = strandColor();
+        context.globalAlpha = random(0.4, 0.8);
+        context.lineWidth = random(0.045, 0.11);
+        trace(context, beside(at => middle + wander * Math.sin(start + at * turns)));
+        context.stroke();
+    }
+    context.globalAlpha = 1;
+}
+
+function paintLeaf(context: Context, x: number, y: number, size: number, angle: number, color: string, plump = 0.42): void {
+    context.save();
+    context.translate(x, y);
+    context.rotate(angle);
+    context.fillStyle = color;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.quadraticCurveTo(size / 2, -size * plump, size, 0);
+    context.quadraticCurveTo(size / 2, size * plump, 0, 0);
+    context.fill();
+    context.restore();
+}
+
+/** Paint leaves inside an ellipse. The first ones, at the back, get the first colors. */
+function paintLeaves(context: Context, x: number, y: number, radiusX: number, radiusY: number, colors: string[],
+    density = LEAVES_PER_AREA): void {
+    const count = Math.PI * radiusX * radiusY * density;
+    for (let i = 0; i < count; i++) {
+        const offset = MathUtils.randomPointInCircle(1);
+        const color = Math.floor(i / count * colors.length + random(-1.5, 1.5));
+        context.globalAlpha = random(0.55, 0.95);
+        paintLeaf(context, x + offset.x * radiusX, y + offset.y * radiusY, random(0.5, 1.2),
+            random(0, 2 * Math.PI), colors[Math.min(colors.length - 1, Math.max(0, color))]);
+    }
+    context.globalAlpha = 1;
+}
+
+/** Paint a bare branch with twigs. */
+function paintTwigs(context: Context, x: number, y: number, angle: number, length: number, width: number,
+    color: string, forks = 3): void {
+    const endX = x + length * Math.cos(angle);
+    const endY = y + length * Math.sin(angle);
+    const sag = length * 0.07;
+    paintLimb(context, [[x, y], [(x + endX) / 2 + random(-0.08, 0.08) * length, (y + endY) / 2 - sag], [endX, endY]],
+        share => width * (1 - 0.75 * share) + 0.02, color);
+    if (!forks) return;
+    for (let i = 0; i < 3; i++) {
+        const share = random(0.35, 1);
+        paintTwigs(context, x + (endX - x) * share, y + (endY - y) * share - sag * (1 - share),
+            angle + random(-0.75, 0.75), length * random(0.35, 0.6), width * 0.45, color, forks - 1);
+    }
+}
+
+/** Paint one row of far trees. It repeats sideways. */
+export function paintWoods({ base, trees, width, color, mist, detail }: typeof WOODS[number]): CanvasTexture {
+    const margin = 16;                    // trees reach over the sides of the tile
+    const wide = createCanvas({ ...WOODS_AREA, left: -margin, right: WOODS_TILE + margin }, detail);
+    const colors = [color, mix(color, '#8fae5a', 0.35), mix(color, MIST, 0.25)];
+    for (let i = 0; i < trees; i++) {
+        const x = WOODS_TILE * (i + random(0.1, 0.9)) / trees;
+        const height = random(35, 48);
+        const lean = random(-0.05, 0.05) * height;
+        const thickness = width * random(0.7, 1.25);
+        paintLimb(wide,
+            [[x, base], [x + lean * 0.2 + random(-0.3, 0.3), base + height * 0.3],
+            [x + lean * 0.6 + random(-0.4, 0.4), base + height * 0.65], [x + lean, base + height]],
+            share => thickness * (1 - 0.6 * share + 1.1 * (1 - share) ** 14), color);
+        for (let j = 0; j < 6; j++) {
+            const share = random(0.38, 0.9);
+            const upward = random(0.25, 0.95);
+            paintTwigs(wide, x + lean * share * share, base + height * share,
+                Math.random() < 0.5 ? upward : Math.PI - upward, height * random(0.1, 0.24), thickness * 0.3, color);
+        }
+        for (let j = 0; j < 4; j++) {
+            paintLeaves(wide, x + lean + random(-5, 5), base + height * random(0.76, 1), random(3, 6), random(2, 3.5), colors, 2.4);
+        }
+    }
+
+    const context = createCanvas(WOODS_AREA, detail);
+    for (const shift of [-WOODS_TILE, 0, WOODS_TILE]) {
+        context.save();
+        context.translate(shift - margin, WOODS_AREA.top);
+        context.scale(1 / detail, -1 / detail);
+        context.drawImage(wide.canvas, 0, 0);
+        context.restore();
+    }
+    context.fillStyle = mix(MIST, '#8ea35c', 0.1 + 0.5 * (1 - mist));
+    context.beginPath();
+    context.moveTo(0, WOODS_AREA.bottom);
+    for (let x = 0; x <= WOODS_TILE; x++) {
+        context.lineTo(x, base + 0.35 + 0.3 * Math.sin(x / WOODS_TILE * 6 * Math.PI + base));
+    }
+    context.lineTo(WOODS_TILE, WOODS_AREA.bottom);
+    context.fill();
+    paintMist(context, base + 1.8, 7, mist, WOODS_TILE);
+    return toTexture(context, true);
+}
+
+function paintMist(context: Context, y: number, reach: number, strength: number, width: number): void {
+    const gradient = context.createLinearGradient(0, y - reach, 0, y + reach);
+    gradient.addColorStop(0, withAlpha(MIST, 0));
+    gradient.addColorStop(0.5, withAlpha(MIST, strength));
+    gradient.addColorStop(1, withAlpha(MIST, 0));
+    context.fillStyle = gradient;
+    context.fillRect(0, y - reach, width, 2 * reach);
+}
+
+/** Paint the grass under the clock. It repeats sideways, and its lowest row goes on downward. */
+export function paintGround(): CanvasTexture {
+    const context = createCanvas(GROUND_AREA, 20);
+    const { bottom } = GROUND_AREA;
+    const gradient = context.createLinearGradient(0, GROUND_TOP, 0, bottom);
+    gradient.addColorStop(0, '#c3c48c');
+    gradient.addColorStop(0.08, '#a9ad69');
+    gradient.addColorStop(1, '#8b9553');
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.moveTo(0, bottom);
+    for (let x = 0; x <= GROUND_TILE; x++) {
+        context.lineTo(x, GROUND_TOP + 0.15 * Math.sin(x / GROUND_TILE * 10 * Math.PI));
+    }
+    context.lineTo(GROUND_TILE, bottom);
+    context.fill();
+    for (let i = 0; i < 900; i++) {
+        // keep clear of the lowest row, which is stretched
+        paintGrass(context, random(1, GROUND_TILE - 1), random(bottom + 0.5, GROUND_TOP - 3.2));
+    }
+    return toTexture(context, true);
+}
+
+function paintGrass(context: Context, x: number, y: number): void {
+    const height = random(0.6, 1.8);
+    const lean = random(-0.4, 0.4) * height;
+    context.strokeStyle = pick(['#6d8f3e', '#88a54a', '#7c8f46', '#a3b45c']);
+    context.globalAlpha = random(0.4, 0.8);
+    context.lineWidth = random(0.04, 0.09);
+    context.beginPath();
+    context.moveTo(x, y);
+    context.quadraticCurveTo(x + lean * 0.2, y + height * 0.6, x + lean, y + height);
+    context.stroke();
+    context.globalAlpha = 1;
+}
+
+/** Paint the old tree and the branch that the clock hangs from, without leaves. */
+export function paintTree(): CanvasTexture {
+    const context = createCanvas(TREE_AREA, 24);
+    const strandColor = () => Math.random() < 0.25 ?
+        mix('#6f6a45', '#5d7a3c', 0.6) : mix('#4a3a2a', '#8d7a4e', random(0.1, 0.9));
+    const tapering = (width: number) => (share: number) => width * (1 - 0.75 * share) + 0.05;
+    const branches: { points: Point[], width: number }[] = [
+        // off the branch that the clock hangs from
+        { points: [[17.5, 16.4], [12.9, 19.8], [9.7, 24], [8, 28]], width: 1.1 },
+        { points: [[-4.6, 17.7], [-8.3, 20.7], [-9.7, 24], [-12, 27]], width: 0.7 },
+        { points: [[-13.8, 18.4], [-17, 15.7], [-21.2, 14.3]], width: 0.5 },
+        { points: [[24.4, 14.3], [21.7, 11.5], [18, 10.4]], width: 0.65 },
+        // the crown, in view when zoomed out
+        { points: [[32.5, 18], [24, 27], [14, 31]], width: 2 },
+        { points: [[33, 20], [42, 27], [50, 30]], width: 2 },
+        { points: [[33, 26], [28, 34], [24, 39]], width: 1.6 },
+        // roots
+        { points: [[32.3, -18.4], [29.5, -21], [24.9, -22.3]], width: 1.6 },
+        { points: [[36, -18.4], [40, -21.2], [44, -22]], width: 1.6 }
+    ];
+    // blades of grass hide the foot of the tree
+    context.beginPath();
+    context.moveTo(TREE_AREA.left, TREE_AREA.top);
+    for (let x = TREE_AREA.left; x < TREE_AREA.right; x += 0.3) {
+        context.lineTo(x, -22.3 + random(-0.1, 0.1));
+        context.lineTo(x + random(0, 0.3), -22.3 + random(0.3, 1.3));
+    }
+    context.lineTo(TREE_AREA.right, TREE_AREA.top);
+    context.clip();
+    for (const { points, width } of branches) paintLimb(context, points, tapering(width), BARK, width * 16, strandColor);
+    paintLimb(context,
+        [[31.9, 8], [26.7, 13.6], [17.5, 16.6], [7.4, 17.8], [-2.8, 17.6], [-12, 18.8], [-19.4, 17.5], [-25.3, 18.6]],
+        share => 3.2 * (1 - share) ** 0.8 + 0.3, BARK, 80, strandColor);
+    paintLimb(context,
+        [[35, -23], [32.3, -14.7], [31.1, -2.8], [32.3, 10.1], [33.5, 24], [32.5, 38]],
+        share => 5.9 - 4.4 * share + 7.8 * (1 - share) ** 11, BARK, 190, strandColor);
+
+    // the vines of the clock are wound around the branch
+    for (const side of [-1, 1]) {
+        for (let i = 0; i < 9; i++) {
+            context.strokeStyle = pick(VINE_COLORS);
+            context.lineWidth = random(0.06, 0.11);
+            context.beginPath();
+            context.ellipse(side * ROPE_X + random(-0.45, 0.45), ROPE_Y, random(0.25, 0.4), 1.25, random(-0.25, 0.25), 0, 2 * Math.PI);
+            context.stroke();
+        }
+    }
+    return toTexture(context);
+}
+
+/** Paint the leaves of the old tree. They are apart from the wood, so that they can sway. */
+export function paintFoliage(): CanvasTexture {
+    const context = createCanvas(TREE_AREA, 24);
+    for (const [x, y, radiusX, radiusY] of [
+        [14, 30, 10, 6], [25, 35, 11, 8], [37, 38, 12, 8], [47, 30, 11, 7], [2, 27, 9, 4], [-13, 26.5, 8, 4],
+        [-34, 22, 7.8, 5], [-24.9, 20, 8.8, 3.2], [-14.7, 21.2, 6.9, 2.3], [-7.4, 22.1, 5.5, 1.9],
+        [9.7, 22.6, 6.9, 2.2], [20.3, 20.3, 7.8, 3], [31.3, 20.7, 8.8, 4.1], [-21.2, 14.5, 3.2, 1.3], [18, 10.4, 3, 1.2]
+    ]) {
+        paintLeaves(context, x, y, radiusX, radiusY, LEAF_COLORS);
+    }
+    for (const [x, y] of [[-23, 17.7], [-20, 14.4], [-17, 17.7], [-11, 18], [13.4, 16.6], [18, 10.7], [22.6, 14.3], [28.6, 11.4]]) {
+        paintTrail(context, x, y, random(3.7, 8.5));
+    }
+    return toTexture(context);
+}
+
+/** Paint a leafy vine that hangs down. */
+function paintTrail(context: Context, x: number, y: number, length: number): void {
+    const drift = random(-1.1, 1.1);
+    const path = smooth([[x, y], [x + random(-0.4, 0.4), y - length * 0.35], [x + drift * 0.6, y - length * 0.7], [x + drift, y - length]]);
+    context.strokeStyle = '#5b6d35';
+    context.lineWidth = 0.06;
+    trace(context, path);
+    context.stroke();
+    path.forEach(([leafX, leafY], i) => {
+        if (Math.random() < 0.7) {
+            paintLeaf(context, leafX, leafY, random(0.4, 0.75) * (1 - 0.4 * i / path.length),
+                -Math.PI / 2 + random(-1.2, 1.2), pick(LEAF_COLORS));
+        }
+    });
+}
+
+/** Paint the ferns at the front. They leave the middle free for the pile of leaves. */
+export function paintFerns(): CanvasTexture {
+    const context = createCanvas(FERNS_AREA, 24);
+    const ferns = [[-36, -23, 6], [-31, -24, 6.6], [-24.5, -24.6, 4.6], [24.6, -24.4, 4.8]];
+    for (let x = 42; x < 64; x += random(4, 9)) {
+        ferns.push([x, random(-25, -22.5), random(4.5, 7)], [-x, random(-25, -22.5), random(4.5, 7)]);
+    }
+    for (const [x, y, size] of ferns) paintFern(context, x, y, size);
+    return toTexture(context);
+}
+
+function paintFern(context: Context, x: number, y: number, size: number): void {
+    const colors = ['#4a7534', '#5b8a3c', '#6d9d45', '#7fae4b'];
+    const fronds = 9;
+    for (let i = 0; i < fronds; i++) {
+        const angle = Math.PI / 2 + (i - (fronds - 1) / 2) * 0.29 + random(-0.07, 0.07);
+        const length = size * random(0.85, 1.15);
+        const sideways = Math.cos(angle);
+        const color = pick(colors);
+        const path = smooth([
+            [x, y],
+            [x + length * 0.5 * sideways, y + length * 0.75 * Math.sin(angle)],
+            [x + length * 1.15 * sideways, y + length * (0.8 * Math.sin(angle) - 0.42 * Math.abs(sideways))]
+        ]);
+        context.strokeStyle = color;
+        context.lineWidth = 0.07;
+        trace(context, path);
+        context.stroke();
+        for (let j = 5; j < path.length - 1; j += 2) {
+            const [fromX, fromY] = path[j];
+            const along = Math.atan2(path[j + 1][1] - fromY, path[j + 1][0] - fromX);
+            const leaf = size * 0.24 * Math.sin(Math.PI * Math.min(1, 0.2 + 0.8 * j / path.length)) + 0.12;
+            for (const side of [-1, 1]) paintLeaf(context, fromX, fromY, leaf, along + side * 1.05, color, 0.13);
+        }
+    }
+}
+
+/** Paint a light beam that fades out at its sides and its lower end. */
+export function paintBeam(): CanvasTexture {
+    const context = createCanvas({ left: 0, right: 1, bottom: 0, top: 1 }, 128);
+    const sides = context.createLinearGradient(0, 0, 1, 0);
+    const steps = 12;
+    for (let i = 0; i <= steps; i++) {
+        sides.addColorStop(i / steps, `rgba(255, 247, 204, ${Math.sin(Math.PI * i / steps) ** 2})`);
+    }
+    context.fillStyle = sides;
+    context.fillRect(0, 0, 1, 1);
+    const down = context.createLinearGradient(0, 1, 0, 0);
+    down.addColorStop(0, 'rgba(0, 0, 0, 0.7)');
+    down.addColorStop(0.3, 'black');
+    down.addColorStop(1, 'transparent');
+    context.globalCompositeOperation = 'destination-in';
+    context.fillStyle = down;
+    context.fillRect(0, 0, 1, 1);
+    return toTexture(context);
+}
+
+/** Paint a round glow. */
+export function paintGlow(): CanvasTexture {
+    const context = createCanvas({ left: -1, right: 1, bottom: -1, top: 1 }, 64);
+    const gradient = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+    gradient.addColorStop(0, 'rgba(255, 253, 236, 1)');
+    gradient.addColorStop(0.5, 'rgba(255, 253, 236, 0.6)');
+    gradient.addColorStop(1, 'rgba(255, 253, 236, 0)');
+    context.fillStyle = gradient;
+    context.fillRect(-1, -1, 2, 2);
+    return toTexture(context);
+}

@@ -11,7 +11,7 @@ gsap.config({ nullTargetWarn: false });
 
 const clock = new GrootClock();
 clock.start();
-bindBackdrop();
+bindBackdrop(name => clock.setBackdrop(name));
 
 // (new CrookedLinesExample()).start();
 // (new Circles()).start();

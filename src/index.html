@@ -29,6 +29,13 @@
                 linear-gradient(#cbdac8 0%, #d9e4d2 30%, #e8ecda 58%, #f5f0de 82%, #f3e8cf 92%, #eadcbd 100%);
         }
 
+        /* the sky of the forest in src/forest.ts */
+        [data-backdrop=forest] body {
+            background:
+                var(--grain),
+                linear-gradient(#8fb092 0%, #bdd1ae 35%, #f0efd6 62%, #eef0d8 100%);
+        }
+
         [data-backdrop=cyan] body {
             background: lightcyan;
         }
@@ -188,6 +195,7 @@
                 <option value="parchment">Warm parchment</option>
                 <option value="woods">Misty woods</option>
                 <option value="cyan">Pale cyan</option>
+                <option value="forest">Forest clearing</option>
             </select>
         </label>
         <button id="call-aardvark" type="button">Call the aardvark</button>

@@ -7,6 +7,7 @@ import { MathUtils, ThreeUtils } from "./util";
 import { LeafFall, GROUND_HALF_DEPTH } from "./leaf-fall";
 import { Aardvark } from "./aardvark";
 import { Bird } from "./bird";
+import { Forest } from "./forest";
 import { Visits } from "./visits";
 import { ClockSound } from "./clock-sound";
 import { gsap } from "gsap";
@@ -121,6 +122,7 @@ export class GrootClock extends ThreeComponent {
     private leafFall: LeafFall;
     private aardvark: Aardvark;
     private bird: Bird;
+    private forest: Forest;
     private visits = new Array<Visits>();
     private aardvarkVisits?: Visits;
     private aardvarkCalled = false;
@@ -286,6 +288,9 @@ export class GrootClock extends ThreeComponent {
             this.scene.add(this.leafFall.mesh);
             this.timeline.call(() => this.leafFall.start(), null, LEAF_FALL_START_SECS);
             this.createGround(material);
+            this.forest = new Forest(this.leafMaterial.map, FACE_RADIUS + 0.4, this.camera,
+                leaf => this.leafFall.addWavingLeaf(leaf));
+            this.scene.add(this.forest);
             this.aardvark = new Aardvark(this.leafMaterial.map, GROUND_Y, this.leafFall, this.camera);
             this.scene.add(this.aardvark);
             this.bird = new Bird(BIRD_PERCH_RADIUS, this.leafFall, this.camera,
@@ -602,6 +607,12 @@ export class GrootClock extends ThreeComponent {
             MathUtils.random(0.3, 0.85), MathUtils.random(0.75, 1), MathUtils.random(0.25, 0.42));
     }
 
+    /** Put the clock in a scene. Most backdrops are only a background, which is in index.html. */
+    setBackdrop(name: string): void {
+        if (name == 'forest') this.forest?.show();
+        else this.forest?.hide();
+    }
+
     start() {
 
         this.startRenderer();
@@ -636,6 +647,7 @@ export class GrootClock extends ThreeComponent {
         const seconds = now - (this.prevFrameTime || now);
         if (this.leafFall) this.leafFall.update(seconds);
         if (this.leafFall) this.updateCreatures(seconds);
+        this.forest?.update(seconds, this.leafFall.isWindy());
         this.prevFrameTime = now;
     }
 
