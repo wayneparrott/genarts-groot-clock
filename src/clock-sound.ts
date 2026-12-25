@@ -45,6 +45,7 @@ export class ClockSound {
     private playing?: Settings['background'];
     private planned?: PlannedChime;
     private preview?: Chime;
+    private rain = 0;
 
     private button = document.getElementById('sound-button') as HTMLButtonElement;
     private panel = document.getElementById('sound-panel') as HTMLFormElement;
@@ -82,6 +83,12 @@ export class ClockSound {
     /** A few chirps of the bird on the clock. */
     sing(): void {
         if (this.isPlaying()) this.wood.sing();
+    }
+
+    /** Let it rain, from 0 for not at all to 1. */
+    setRain(rain: number): void {
+        this.rain = rain;
+        this.wood?.setRain(rain);
     }
 
     /** Scold like a squirrel, if the sound is on. */
@@ -189,6 +196,7 @@ export class ClockSound {
             this.context = new AudioContext();
             this.context.addEventListener('statechange', () => this.apply());
             this.wood = new WoodSound(this.context);
+            this.wood.setRain(this.rain);
         }
         this.context.resume();
         this.apply();
