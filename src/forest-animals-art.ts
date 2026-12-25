@@ -1,5 +1,5 @@
 import { CanvasTexture } from "./three-component";
-import { Area, Context, MIST, Point, createCanvas, mix, paintLimb, toTexture } from "./forest-art";
+import { Area, Context, MIST, Point, createCanvas, mix, paintLimb, smooth, toTexture, trace } from "./forest-art";
 import { MathUtils } from "./util";
 
 /*
@@ -195,6 +195,56 @@ export function paintOwl(): { body: Part, head: Part, eyes: Part, lids: Part, wi
                     i % 2 ? '#6b4c32' : '#8a6845', FEATHER_STRANDS, 6);
             }
             weave(context, [[0, 0], [1, 0.3], [2.3, 0.2]], [0.6, 0.62, 0.34], FEATHERS, FEATHER_STRANDS, 22);
+        })
+    };
+}
+
+// ---- butterfly, seen from above with its head up
+
+const BUTTERFLIES = [
+    { wing: '#ee8a2c', vein: '#3a2216', dots: '#fff1d6' },
+    { wing: '#5a92dc', vein: '#1f2f57', dots: '#e8f4ff' },
+    { wing: '#f5d94e', vein: '#7a5a1c', dots: '#fffbe0' }
+];
+
+/** @param kind - 0 orange, 1 blue, 2 yellow */
+export function paintButterfly(kind: number): { wing: Part, body: Part } {
+    const { wing, vein, dots } = BUTTERFLIES[kind];
+    return {
+        // the right one, from the body
+        wing: paintPart(-0.1, 1.3, -1.1, 1.2, context => {
+            const wings: Point[][] = [
+                [[0, -0.05], [0.45, -0.1], [0.8, -0.35], [0.72, -0.8], [0.4, -0.95], [0.12, -0.5]],
+                [[0, 0.05], [0.35, 0.6], [0.85, 1.02], [1.15, 0.85], [1.0, 0.3], [0.55, -0.05]]
+            ];
+            for (const outline of wings) {
+                const path = smooth([...outline, outline[0]]);
+                trace(context, path);
+                context.fillStyle = wing;
+                context.fill();
+                context.strokeStyle = vein;
+                context.lineWidth = 0.09;
+                context.stroke();
+                context.lineWidth = 0.025;
+                for (const [x, y] of outline.slice(1, -1)) {
+                    context.beginPath();
+                    context.moveTo(0, 0);
+                    context.lineTo(x * 0.95, y * 0.95);
+                    context.stroke();
+                }
+                for (const [x, y] of outline.slice(2, 4)) paintOval(context, x * 0.88, y * 0.88, 0.06, 0.06, dots);
+            }
+        }),
+        body: paintPart(-0.4, 0.4, -0.7, 0.9, context => {
+            weave(context, [[0, -0.55], [0, 0], [0, 0.42]], [0.07, 0.15, 0.13], '#2c2018', ['#4a382a'], 4);
+            context.strokeStyle = '#2c2018';
+            context.lineWidth = 0.03;
+            for (const side of [-1, 1]) {
+                context.beginPath();
+                context.moveTo(0, 0.4);
+                context.quadraticCurveTo(side * 0.06, 0.65, side * 0.24, 0.78);
+                context.stroke();
+            }
         })
     };
 }

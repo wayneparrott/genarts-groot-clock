@@ -129,7 +129,7 @@ export function paintLimb(context: Context, points: Point[], widthAt: (share: nu
     context.globalAlpha = 1;
 }
 
-function paintLeaf(context: Context, x: number, y: number, size: number, angle: number, color: string, plump = 0.42): void {
+export function paintLeaf(context: Context, x: number, y: number, size: number, angle: number, color: string, plump = 0.42): void {
     context.save();
     context.translate(x, y);
     context.rotate(angle);

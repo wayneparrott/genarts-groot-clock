@@ -22,7 +22,7 @@ and leaves when it feels like it, or when a gust or the aardvark startles it. Yo
 
 The leaf button in the corner opens a panel where you pick a theme. Warm parchment, misty woods and pale cyan change the background. 
 Midnight ember, neon jungle, cobalt and gold, sunset, northern lights and color wheel also recolor the vines, leaves, numbers and hands. 
-In the forest clearing the clock hangs from the branch of an old tree, and the light follows the time of day, from pink mist at dawn to moonbeams and fireflies at night. A squirrel runs along the branch by day, an owl lands on it at night, and now and then a deer passes in the mist. Sometimes the mist thickens, or a light shower passes and leaves the branch dripping. The panel also turns on sound: a quiet background of wind, leaves and a few far-off notes, and a wooden chime at the top of the hour. 
+In the forest clearing the clock hangs from the branch of an old tree, and the light follows the time of day, from pink mist at dawn to moonbeams and fireflies at night. A squirrel runs along the branch by day, an owl lands on it at night, and now and then a deer passes in the mist. Mushrooms and wildflowers grow by the tree, and butterflies visit the flowers by day. Sometimes the mist thickens, or a light shower passes and leaves the branch dripping. The panel also turns on sound: a quiet background of wind, leaves and a few far-off notes, and a wooden chime at the top of the hour. 
 With the sound on, the panel has other background sounds and chimes, the volumes, and a switch for the knocks that count the hours. The sounds are made live in the browser, so the background never repeats.
 
 Key technologies used include: TypeScript, the [three.js](https://threejs.org) 
