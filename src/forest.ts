@@ -12,7 +12,7 @@ import { Light, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
 import { Moonlight } from "./moonlight";
 import { MathUtils } from "./util";
-import { Visits } from "./visits";
+import { Performer, Visits } from "./visits";
 import { gsap } from "gsap";
 
 const FADE_SECS = 2.5;
@@ -293,14 +293,39 @@ export class Forest extends Object3D {
         this.scenery.add(this.squirrel, this.owl);
     }
 
+    /**
+     * @param others - animals that come to the clock whatever is behind it
+     * @returns all animals of the scene in random order. The ones of the forest are among them while it shows
+     */
+    shuffleAnimals(others: Performer[]): Performer[] {
+        const performers = [...others];
+        if (this.visible) {
+            const [squirrel, deer, owl] = this.visits;
+            performers.push(
+                { visits: squirrel, canCome: () => !this.owl.visible },
+                { visits: deer, canCome: () => true },
+                { visits: owl, canCome: () => !this.squirrel.visible });
+        }
+        for (let i = performers.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [performers[i], performers[j]] = [performers[j], performers[i]];
+        }
+        if (this.visible) {
+            // they share the branch, and the owl stays longer. So the squirrel goes first
+            const [first, last] = [this.visits[0], this.visits[2]].map(visits => performers.findIndex(one => one.visits == visits));
+            if (first > last) [performers[first], performers[last]] = [performers[last], performers[first]];
+        }
+        return performers;
+    }
+
     private scheduleVisits(): void {
         const schedule = (waitSecs: number[], canVisit: () => boolean, animal: Squirrel | Deer | Owl) => new Visits(
             () => WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(waitSecs[0], waitSecs[1]),
             canVisit, WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, onLeft => animal.visit(onLeft));
         this.visits = [
-            schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0, this.squirrel),
+            schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && !this.owl.visible, this.squirrel),
             schedule(DEER_WAIT_SECS, () => true, this.deer),
-            schedule(OWL_WAIT_SECS, () => this.light.moon > 0.9, this.owl)
+            schedule(OWL_WAIT_SECS, () => this.light.moon > 0.9 && !this.squirrel.visible, this.owl)
         ];
     }
 

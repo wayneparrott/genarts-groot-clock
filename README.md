@@ -13,7 +13,8 @@ When the pile gets tall, a run of light gusts gradually blows about half of it a
 or in about a minute in the [sped-up version](https://wayneparrott.github.io/genarts-groot-clock/?leaf-pace=60).
 
 Once or twice an hour, when there is a pile to play in, an aardvark made of vines wanders in, digs, rolls around in the leaves and ambles off. 
-You can [see it right away](https://wayneparrott.github.io/genarts-groot-clock/?aardvark), or call it in from the panel behind the leaf button at any time. 
+You can [see it right away](https://wayneparrott.github.io/genarts-groot-clock/?aardvark). 
+**Call the animals** in the panel behind the leaf button brings all the animals of the scene in soon after each other, in random order. 
 If there is no pile yet, it looks up at the clock until a few leaves come down. With the sound on, it clicks its tongue now and then.
 
 A few times an hour a red bird woven from vines flies in and perches on top of the clock. It hops, preens, sings, watches the second hand go by, 

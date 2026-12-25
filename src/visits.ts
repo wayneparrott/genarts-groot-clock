@@ -1,3 +1,6 @@
+import { MathUtils } from "./util";
+
+
 /**
  * Decides when a creature visits the clock: again and again, after a random wait.
  *
@@ -38,5 +41,52 @@ export class Visits {
     private start(called: boolean): void {
         this.untilNext = Infinity;
         this.visit(() => this.untilNext = this.nextWait(), called);
+    }
+}
+
+
+/** A creature that can be called. */
+export type Performer = {
+    visits: Visits,
+    /** whether nothing is in its way right now */
+    canCome: () => boolean
+};
+
+const PARADE_GAP_SECS = [3, 7];           // from one creature to the next
+const PATIENCE_SECS = 30;                 // give up on the rest if they can't come for this long
+
+/**
+ * Has several creatures come soon after each other, in the order given. One that can't come yet
+ * lets others go first.
+ *
+ * Call update() before each frame.
+ */
+export class Parade {
+
+    private waiting = new Array<Performer>();
+    private untilNext = 0;
+
+    /** @param onEnd - called when all have come */
+    constructor(private onEnd: () => void) {
+    }
+
+    start(performers: Performer[]): void {
+        this.waiting = [...performers];
+        this.untilNext = 0;
+    }
+
+    /** @param seconds - since the last frame */
+    update(seconds: number): void {
+        if (!this.waiting.length) return;
+        this.untilNext -= seconds;
+        if (this.untilNext > 0) return;
+        const next = this.waiting.findIndex(({ canCome }) => canCome());
+        if (next >= 0) {
+            this.waiting.splice(next, 1)[0].visits.call();
+            this.untilNext = MathUtils.random(PARADE_GAP_SECS[0], PARADE_GAP_SECS[1]);
+        } else if (this.untilNext < -PATIENCE_SECS) {
+            this.waiting = [];
+        }
+        if (!this.waiting.length) this.onEnd();
     }
 }

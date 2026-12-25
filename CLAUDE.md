@@ -18,7 +18,7 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/aardvark.ts` is the aardvark that digs in the pile: a GSAP timeline in `visit()` moves its `pose`, and `movePose()` bends the body to match. A visit without a pile takes a shorter path through `visit()`.
 - `src/bird.ts` is the bird that perches on the ring. Its parts are stiff and `movePose()` turns them to match `pose`. On the perch `next()` picks one thing to do after another. Add a new one to its list there.
 - `src/dial-name.ts` writes the maker's name and the small line above the 6 in vines. `setColors()` recolors them at any time.
-- `src/visits.ts` decides when a creature visits. `GrootClock.scheduleVisits()` sets how often.
+- `src/visits.ts` decides when a creature visits. `GrootClock.scheduleVisits()` sets how often. Its `Parade` has all the animals come soon after each other, for the "Call the animals" button in the panel. Add a new animal to `GrootClock.startParade()`, or to `Forest.shuffleAnimals()` if it lives in the forest.
 - `src/vine-tube.ts` draws a bendable tube of thin vines, used for the parts of the aardvark and the legs of the bird.
 - `src/vine-strands.ts` draws thick, stiff vines, which the rest of the bird is woven from.
 - `src/wood-sound.ts` makes all the sounds live from noise and sine waves: backgrounds, chimes, gusts, crunching leaves, and the bird and aardvark.
