@@ -54,8 +54,9 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - Add `?leaf-pace=60` to the address to see an hour of falling leaves in a minute. It speeds up shedding, regrowth and browning, not the motion of each leaf. It slows down during a run of gusts, so their effect shows. Check the pile's shape after several gusts too: it should stay a triangle.
 - Add `?aardvark` to the address to grow the clock quickly and see the aardvark visit again and again, or `?bird` for the bird. `?aardvark&bird` shows both. The bird flies off when the aardvark digs or a gust blows.
 - Add `?wildlife` to the address to see the animals of the forest again and again. Together with `?hour=12` it shows the squirrel, the deer and the butterflies, and with `?hour=23` the owl and the deer.
+- The flowers and the butterflies are also gone in winter, by `isWinter()` in `src/daylight.ts` and the latitude of the town. Add `?month=7` to the address to see the forest in July. In winter `?wildlife` needs it to show the butterflies.
 - Add `?weather` to the address to see a shower within seconds, and again and again. `Forest.onRain` passes how hard it rains on to the sound.
-- Add `?snow` to the address to see the forest in snow. It follows the snowfall and the depth of the snow in the town, and never comes at random. The flowers are buried and the butterflies stay away.
+- Add `?snow` to the address to see the forest in snow. It follows the snowfall and the depth of the snow in the town, and never comes at random. The flowers and the butterflies are gone while any snow falls or lies.
 - Add `?temperature=88` to the address to see that temperature, in Fahrenheit, on the tree without asking the weather service. Check a cold, a warm and a night view, and Celsius with its numbers below 0.
 - The clock contacts no other server until someone enters a town. Keep it that way. The coordinates sent are rounded. The free service is for non-commercial use, and its license asks for the link in the panel.
 - Leaves on the vines are sprites. Fallen leaves are instances in one `InstancedMesh` with its own shader, so a deep pile stays cheap.
