@@ -1,6 +1,6 @@
-import { Color, DoubleSide, Group, Mesh, ShaderMaterial, Texture } from "./three-component";
+import { Color, DoubleSide, Group, MathUtils as ThreeMath, Mesh, ShaderMaterial, Texture } from "./three-component";
 import { Area, Point, branchTop } from "./forest-art";
-import { Part, paintButterfly, paintDeer, paintOwl, paintSquirrel } from "./forest-animals-art";
+import { Part, paintButterfly, paintDeer, paintFlyingOwl, paintOwl, paintSquirrel } from "./forest-animals-art";
 import { MathUtils } from "./util";
 import { gsap } from "gsap";
 
@@ -274,24 +274,75 @@ export class Deer extends ForestAnimal {
     }
 }
 
-/** An owl that glides in at night, sits on the branch, turns its head, blinks and hoots. */
+const OWL_SPEED = 11;
+const OWL_BRAKE = 7;                      // it slows down over this distance
+const OWL_BEAT_SECS = 0.62;               // owls beat their wings slowly
+const OWL_GLIDE = 0.45;                   // how far the wings are raised in a glide, in radians
+const OWL_STROKE = 0.95;                  // how far they move from there in a wingbeat
+const OWL_WING_SIZE = 1.25;
+const OWL_UPRIGHT = 1.1;                  // how far it leans back to land, in radians
+
+/**
+ * An owl that glides in at night, sits on the branch, turns its head, blinks and hoots.
+ *
+ * It is painted twice: from the side for the flight, and from the front for the perch. As it lands and
+ * takes off, one gets narrower and then the other gets wider, which looks like a turn.
+ */
 export class Owl extends ForestAnimal {
 
     /** Called when it hoots. */
     onHoot?: () => void;
 
-    private pose = { x: 0, y: 0, flying: 0, turn: 0, tilt: 0, puff: 0, lean: 0 };
-    private flaps = 0;
+    // facing is 1 to the right and -1 to the left, and front goes from 0 for the side view to 1 for the front view
+    private pose = {
+        x: 0, y: 0, size: 1, facing: 1, front: 0, upright: 0,
+        spread: 0, lift: 0, beats: 0, effort: 0,    // of the wings
+        turn: 0, tilt: 0, puff: 0                   // on the perch
+    };
+    private lastX = 0;
+    private lastY = 0;
+    private climb = 0;                    // the angle of its path
+    private age = 0;
+    private hand = OWL_GLIDE;             // the angle of the wing tips, which trail behind the wings
     private untilBlink = 2;
-    private torso = new Group();
+
+    private torso = new Group();          // seen from the front
     private face = new Group();
     private lids: Mesh;
     private wings: Mesh[];
 
+    private flight = new Group();         // seen from the side
+    private flightHead = new Group();
+    private tail: Mesh;
+    private legs: Mesh;
+    private flightWings: { arm: Group, hand: Group, near: boolean }[];
+
     constructor(addPicture: AddPicture, renderOrder: number, light: Light, eyeLight: Light, private viewWidth: () => number) {
         super(addPicture, renderOrder);
+        const side = paintFlyingOwl();
+        const addWing = (near: boolean) => {
+            const arm = new Group();
+            const hand = new Group();
+            arm.position.set(near ? 0.45 : 0.85, near ? 0.2 : 0.3, 0);
+            const { arm: armPart, hand: handPart } = near ? side.nearWing : side.farWing;
+            this.addPart(handPart, light, 0, 0, hand);
+            this.addPart(armPart, light, 0, 0, arm);
+            this.flight.add(arm, hand);
+            return { arm, hand, near };
+        };
+        this.add(this.flight, this.torso);
+        this.flight.position.y = 1.35;
+        const farWing = addWing(false);
+        this.legs = this.addPart(side.legs, light, -0.45, -0.3, this.flight);
+        this.tail = this.addPart(side.tail, light, -1.2, 0, this.flight);
+        this.addPart(side.body, light, 0, 0, this.flight);
+        this.flightHead.position.set(1.15, 0.2, 0);
+        this.flight.add(this.flightHead);
+        this.addPart(side.head, light, 0, 0, this.flightHead);
+        this.addPart(side.eye, eyeLight, 0, 0, this.flightHead);
+        this.flightWings = [farWing, addWing(true)];
+
         const parts = paintOwl();
-        this.add(this.torso);
         this.wings = [-1, 1].map(side => {
             const wing = this.addPart(parts.wing, light, side * 0.55, 1.95, this.torso);
             wing.scale.x = side;
@@ -309,17 +360,9 @@ export class Owl extends ForestAnimal {
         const { pose } = this;
         const width = this.viewWidth();
         const perch = Math.min(11.5, width * 0.7);
-        const y = branchTop(perch).y;
-        const side = Math.random() < 0.5 ? -1 : 1;
+        const { y } = branchTop(perch);
         const away = Math.min(45, width + 6);
-        Object.assign(pose, { x: side * away, y: 13, flying: 1, turn: 0, tilt: 0, puff: 0, lean: -side * 0.2 });
-
-        this.fadeTo(timeline, 1, 0.3);
-        timeline.to(pose, { x: perch, duration: 4.2, ease: 'sine.out' }, 0);
-        timeline.to(pose, { y: y + 0.7, duration: 3.5, ease: 'sine.inOut' }, 0);
-        timeline.to(pose, { y, duration: 0.7, ease: 'sine.in' }, 3.5);
-        timeline.to(pose, { lean: 0, duration: 1 }, 3.2);
-        timeline.to(pose, { flying: 0, duration: 0.45 }, 4.1);
+        this.land(timeline, perch, y, away);
 
         for (let i = Math.round(random(7, 14)); i > 0; i--) {
             const choice = Math.random();
@@ -338,24 +381,135 @@ export class Owl extends ForestAnimal {
             }
         }
 
+        this.takeOff(timeline, perch, y, away);
+    }
+
+    /** Glide in from one side, dip below the branch, swoop up to it and turn to the front. */
+    private land(timeline: gsap.core.Timeline, perch: number, y: number, away: number): void {
+        const { pose } = this;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        Object.assign(pose, {
+            x: side * away, y: y + 0.8, size: 1, facing: -side, front: 0, upright: 0,
+            spread: 1, lift: 0, beats: 0, effort: 0, turn: 0, tilt: 0, puff: 0
+        });
+        this.lastX = pose.x;
+        this.lastY = pose.y;
+        this.climb = 0;
+        this.hand = OWL_GLIDE;
+
+        const brakeAt = perch + side * OWL_BRAKE;
+        const brake = Math.max(1, Math.abs(side * away - brakeAt) / OWL_SPEED);
+        this.fadeTo(timeline, 1, 0.3, 0);
+        timeline.to(pose, { x: brakeAt, duration: brake, ease: 'none' }, 0);
+        timeline.to(pose, { x: perch, duration: 2 * OWL_BRAKE / OWL_SPEED, ease: 'power1.out' }, brake);
+        timeline.to(pose, { y: y - 3.4, duration: brake - 0.2, ease: 'sine.inOut' }, 0);
+        timeline.to(pose, { y: y + 0.45, duration: 1.4, ease: 'sine.inOut' }, brake - 0.2);
+        timeline.to(pose, { y, duration: 0.35, ease: 'sine.in' }, brake + 1.2);
+        this.beat(timeline, brake > 3 ? 3 : 2, 0.1);
+
+        // brake with the wings up and the feet forward
+        timeline.to(pose, { upright: 1, lift: 1, duration: 0.9, ease: 'sine.inOut' }, brake + 0.1);
+        timeline.to(pose, { front: 1, duration: 0.6, ease: 'sine.inOut' }, brake + 0.65);
+        this.beat(timeline, 2, brake + 0.6, 0.45);
+        timeline.to(pose, { spread: 0, lift: 0, duration: 0.45, ease: 'sine.inOut' }, brake + 1.55);
+    }
+
+    /** Turn, drop off the branch and glide away between the trees, to the side without the trunk. */
+    private takeOff(timeline: gsap.core.Timeline, perch: number, y: number, away: number): void {
+        const { pose } = this;
         timeline.to(pose, { turn: 0, tilt: 0, duration: 0.3 }, '>1');
-        timeline.to(pose, { flying: 1, duration: 0.3 });
-        timeline.to(pose, { x: -side * away, duration: 3.6, ease: 'sine.in' }, '<');
-        timeline.to(pose, { y: 14, duration: 3.6, ease: 'sine.inOut' }, '<');
-        timeline.to(pose, { lean: side * 0.25, duration: 1 }, '<');
+        timeline.set(pose, { facing: -1 });
+        timeline.addLabel('turn');
+        timeline.to(pose, { front: 0, duration: 0.5, ease: 'sine.inOut' }, 'turn');
+        timeline.to(pose, { spread: 1, lift: 1, duration: 0.4, ease: 'sine.out' }, 'turn+=0.3');
+        timeline.to(pose, { upright: 0, lift: 0, duration: 0.7, ease: 'sine.inOut' }, 'turn+=0.7');
+        this.beat(timeline, 1, 'turn+=0.9');
+
+        const speedUp = 1.1;
+        const reach = OWL_SPEED * speedUp / 2;
+        const glide = Math.max(1.5, (perch - reach + away) / OWL_SPEED);
+        const glideAt = 0.6 + speedUp;
+        timeline.to(pose, { x: perch - reach, duration: speedUp, ease: 'power1.in' }, 'turn+=0.6');
+        timeline.to(pose, { x: -away, duration: glide, ease: 'none' }, `turn+=${glideAt}`);
+        timeline.to(pose, { y: y - 4, duration: 1.7, ease: 'sine.inOut' }, 'turn+=0.6');
+        timeline.to(pose, { y: y - 2.5, duration: glide + glideAt - 2.3, ease: 'sine.inOut' }, 'turn+=2.3');
+        timeline.to(pose, { size: 0.55, duration: glide, ease: 'sine.in' }, `turn+=${glideAt}`);
+        if (glide > 3.5) this.beat(timeline, 2, `turn+=${glideAt + 1.4}`);
+        this.fadeTo(timeline, 0, 1.4, `turn+=${glideAt + glide - 1.4}`);
+    }
+
+    /** Beat the wings a few times. They start and end in a glide. */
+    private beat(timeline: gsap.core.Timeline, times: number, at: number | string, beatSecs = OWL_BEAT_SECS): void {
+        const duration = times * beatSecs;
+        timeline.to(this.pose, { beats: `+=${times}`, duration, ease: 'none' }, at);
+        timeline.to(this.pose, { effort: 1, duration: beatSecs / 4 }, '<');
+        timeline.to(this.pose, { effort: 0, duration: beatSecs / 4 }, `<${duration - beatSecs / 4}`);
     }
 
     protected movePose(seconds: number): void {
-        const { x, y, flying, turn, tilt, puff, lean } = this.pose;
-        this.flaps += seconds * 8.5;
-        const beat = Math.sin(this.flaps);
-        this.position.set(x, y - flying * 0.22 * beat, 0);
-        this.torso.rotation.z = lean * flying;
-        this.torso.scale.set(1 + 0.07 * puff, 1 - 0.02 * puff, 1);
+        const { x, y, size, spread, lift, beats, effort } = this.pose;
+        const stroke = effort * Math.sin(2 * Math.PI * beats);
+        // each wingbeat lifts the body a little
+        this.position.set(x, y - spread * 0.22 * stroke * size, 0);
+        this.scale.set(size, size, 1);
+        if (seconds > 0) {
+            const forward = Math.max(4, Math.abs(x - this.lastX) / seconds);
+            const climb = ThreeMath.clamp(Math.atan2((y - this.lastY) / seconds, forward), -0.5, 0.6);
+            this.climb += (climb - this.climb) * Math.min(1, seconds * 8);
+        }
+        this.lastX = x;
+        this.lastY = y;
+        // the wings are never quite still in a glide
+        this.age += seconds;
+        const balance = 0.05 * Math.sin(this.age * 4.1) + 0.03 * Math.sin(this.age * 6.7);
+        this.moveFlight(seconds, OWL_GLIDE + OWL_STROKE * stroke + 0.45 * lift + balance);
+        this.moveTorso(seconds, stroke);
+    }
+
+    /** How wide it looks as it turns. It is narrowest halfway, where the two views change over. */
+    private turnWidth(): number {
+        return 0.45 + 0.55 * Math.abs(Math.cos(this.pose.front * Math.PI));
+    }
+
+    /** @param wing - the angle of the wings, 0 is level */
+    private moveFlight(seconds: number, wing: number): void {
+        const { facing, front, upright, spread } = this.pose;
+        const { flight } = this;
+        flight.visible = front < 0.5;
+        flight.scale.x = facing * this.turnWidth();
+        const lean = this.climb * (1 - upright) + OWL_UPRIGHT * upright;
+        flight.rotation.z = facing * lean;
+        this.flightHead.rotation.z = -0.8 * lean;       // it keeps its eyes level
+        this.tail.rotation.z = 0.35 * upright;
+        this.tail.scale.y = 1 + 0.9 * upright;
+        this.legs.rotation.z = -1.5 + 1.1 * upright;
+
+        const rising = Math.max(0, Math.min(1, (wing - this.hand) * 2.5));
+        this.hand += (wing - this.hand) * Math.min(1, seconds * 11);
+        for (const { arm, hand, near } of this.flightWings) {
+            arm.visible = hand.visible = spread > 0.05;
+            // seen a little from below, so the near wing looks higher
+            const view = near ? 0.12 : -0.12;
+            const sweep = near ? 0.12 : -0.28;
+            const size = spread * OWL_WING_SIZE;
+            arm.scale.set(size, size * Math.sin(wing + view), 1);
+            arm.rotation.z = sweep;
+            // the wing bends as it goes up
+            hand.scale.set(size, size * Math.sin(this.hand + view) * (1 - 0.3 * rising), 1);
+            hand.rotation.z = sweep;
+            const along = 1.6 * arm.scale.y;            // the wrist, at the end of the arm
+            hand.position.set(arm.position.x - along * Math.sin(sweep), arm.position.y + along * Math.cos(sweep), 0);
+        }
+    }
+
+    private moveTorso(seconds: number, stroke: number): void {
+        const { front, spread, lift, turn, tilt, puff } = this.pose;
+        this.torso.visible = front >= 0.5;
+        this.torso.scale.set((1 + 0.07 * puff) * this.turnWidth(), 1 - 0.02 * puff, 1);
         this.wings.forEach((wing, i) => {
-            wing.visible = flying > 0.05;
-            wing.scale.set((i ? 1 : -1) * flying, 0.35 + 0.65 * flying, 1);
-            wing.rotation.z = (i ? 1 : -1) * (0.12 + 0.55 * beat) * flying;
+            wing.visible = spread > 0.05;
+            wing.scale.set((i ? 1 : -1) * spread, 0.35 + 0.65 * spread, 1);
+            wing.rotation.z = (i ? 1 : -1) * (0.12 + 0.3 * lift + 0.45 * stroke) * spread;
         });
         this.face.position.x = 0.2 * turn;
         this.face.rotation.z = tilt;
