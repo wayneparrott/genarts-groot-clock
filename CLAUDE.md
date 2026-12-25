@@ -10,10 +10,15 @@ A browser-only analog clock drawn as growing vines and leaves, using TypeScript,
 
 There are no automated tests. Check a visual or timing change by looking at it in a browser. The clock takes about 25 seconds to grow in. To check the hands, load the page with a faked `Date`, including at second 0, in minute 0, and just before noon and midnight.
 
+When a change alters what a visitor sees or does, update `README.md` in the same pull request. When it adds a file, an address option or a rule to follow, update this file.
+
+`screenshot-animated.gif` in the README and `screenshot.png` show the forest clearing. Take them again when the look of the clock changes a lot. They were made in headless Chromium with `?leaf-pace=60&wildlife&hour=10&month=7`, by replacing `Date`, `performance.now()`, `requestAnimationFrame()` and `setInterval()` with a clock that moves 0.15 seconds per frame. That gives smooth frames without a graphics card.
+
 ## Layout
 
 - `src/index.ts` is the entry point. It starts `GrootClock`; the demos are commented out there.
 - `src/groot-clock.ts` is the clock: tuning constants at the top, scene in `populateScene()`, hands in `updateHandPositions()`.
+- `src/digits.ts` has the strokes of the digits 0 to 9, for the numbers on the clock and the thermometer.
 - `src/leaf-fall.ts` sheds leaves, piles them up, blows part of the pile away and regrows leaves. Its tuning constants are at the top.
 - `src/aardvark.ts` is the aardvark that digs in the pile: a GSAP timeline in `visit()` moves its `pose`, and `movePose()` bends the body to match. A visit without a pile takes a shorter path through `visit()`.
 - `src/bird.ts` is the bird that perches on the ring. Its parts are stiff and `movePose()` turns them to match `pose`. On the perch `next()` picks one thing to do after another. Add a new one to its list there.
