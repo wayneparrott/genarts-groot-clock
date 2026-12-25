@@ -12,7 +12,7 @@ There are no automated tests. Check a visual or timing change by looking at it i
 
 When a change alters what a visitor sees or does, update `README.md` in the same pull request. When it adds a file, an address option or a rule to follow, update this file.
 
-`screenshot-animated.gif` in the README and `screenshot.png` show the forest clearing. Take them again when the look of the clock changes a lot. They were made in headless Chromium with `?leaf-pace=60&wildlife&hour=10&month=7`, by replacing `Date`, `performance.now()`, `requestAnimationFrame()` and `setInterval()` with a clock that moves 0.15 seconds per frame. That gives smooth frames without a graphics card.
+`screenshot-animated.gif` in the README and `screenshot.png` show the forest clearing. Take them again when the look of the clock changes a lot. They were made in headless Chromium with `?leaf-pace=60&wildlife&hour=10&month=7`, by replacing `Date`, `performance.now()`, `requestAnimationFrame()` and `setInterval()` with a clock that moves 0.15 seconds per frame. That gives smooth frames without a graphics card. Take whole-page screenshots, as the canvas is see-through while the forest fades in. To keep the GIF small without dulling its colors, leave each pixel as it was until its color changes by more than 5 of 255, and use one palette of 256 colors that gives extra weight to the clock, the squirrel, the flowers and the butterflies.
 
 ## Layout
 
