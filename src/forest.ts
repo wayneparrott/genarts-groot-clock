@@ -4,7 +4,7 @@ import {
     SpriteMaterial, Texture, Vector2, Vector3
 } from "./three-component";
 import {
-    Area, BRANCH_SHAPE, FERNS_AREA, GROUND_AREA, GROUND_TILE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
+    Area, BRANCH_SHAPE, CROWN_BASE, FERNS_AREA, GROUND_AREA, GROUND_TILE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
     LeafyPicture, branchShape, paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods, paintWoodsFloor
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
@@ -64,6 +64,7 @@ const SWAY = 0.05;                        // how far leaves move, in still air a
 const GUST_SWAY = 0.3;
 const BRANCH_DIP = 1.1;                   // how far the tip of the branch moves up and down in a storm
 const WOODS_BEND = [0.6, 0.9, 1.2, 1.5];  // how far the tops of the trees lean in a storm, for each of WOODS
+const CROWN_BEND = 1.6;                   // the old tree is stiffer than the thin ones behind it, but taller
 const FERNS_BEND = 1.8;
 const FLOWERS_BEND = 1.1;
 const ROPE_BOW = 0.35;                    // how far the middle of a rope is blown aside
@@ -448,6 +449,7 @@ export class Forest extends Object3D {
         this.frosted = [{ material: foliage[0].material, share: 0.35 }, { material: foliage[1].material, share: 0.6 }];
         this.swaying.push(...foliage.map(({ material }) => material));
         for (const { material } of [nearby[1], foliage[0], branchSnow]) material.uniforms.onBranch.value = 1;
+        for (const { material } of [nearby[1], foliage[0], branchSnow]) this.bend(material, CROWN_BEND, CROWN_BASE, TREE_AREA.top);
         this.bend(foliage[1].material, FERNS_BEND, -24, -16);
         this.bend(foliage[2].material, FLOWERS_BEND, FLOWERS_AREA.bottom, FLOWERS_AREA.top);
         this.thermometer.show(this.temperature.celsius, this.temperature.unit);

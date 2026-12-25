@@ -41,7 +41,7 @@ If there is no pile yet, the aardvark looks up at the clock until a few leaves c
 
 ### The forest clearing
 
-The clock starts in a forest clearing, where it hangs from the branch of an old tree. The trees open up behind the clock, so its face is easy to read.
+The clock starts in a forest clearing, where it hangs from the branch of an old tree. Zoom out to see the whole tree, up to its leafy crown. The trees open up behind the clock, so its face is easy to read.
 
 - **Light:** it follows the time of day, from pink mist at dawn to moonbeams at night, when the numbers and hands turn silver. On a warm, dry night in firefly season in your town, a few fireflies come out one by one.
 - **Moon:** it shows tonight's real phase, as a crescent, a half or a full moon. The fuller it is, the brighter its beams and the woods, and the fainter the stars. Around new moon it is gone, and the night is at its darkest. In the southern half of the world it hangs the other way up.

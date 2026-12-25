@@ -1,6 +1,6 @@
 import { CanvasTexture } from "./three-component";
 import {
-    Area, BRANCH, Context, GROUND_AREA, GROUND_TILE, GROUND_TOP, Point, TWIGS, WOODS, WOODS_TILE, branchWidth, createCanvas, mix, smooth,
+    Area, BRANCH, CROWN, Context, GROUND_AREA, GROUND_TILE, GROUND_TOP, Point, TWIGS, WOODS, WOODS_TILE, branchWidth, createCanvas, mix, smooth,
     toTexture, trace, twigWidth
 } from "./forest-art";
 import { MathUtils } from "./util";
@@ -10,7 +10,7 @@ import { MathUtils } from "./util";
  */
 
 export const WOODS_SNOW_AREA: Area = { left: 0, right: WOODS_TILE, bottom: -26, top: -10 };
-export const BRANCH_SNOW_AREA: Area = { left: -28, right: 34, bottom: 6, top: 24 };
+export const BRANCH_SNOW_AREA: Area = { left: -28, right: 52, bottom: 6, top: 54 };
 
 const SNOW = '#f7fafd';
 const SHADE = '#c3d2e4';
@@ -73,9 +73,10 @@ export function paintGroundSnow(): CanvasTexture {
     return toTexture(context, true);
 }
 
-/** Paint the snow on the branch that the clock hangs from, and on its twigs. */
+/** Paint the snow on the branch that the clock hangs from, on its twigs, and on the limbs of the crown. */
 export function paintBranchSnow(): CanvasTexture {
     const context = createCanvas(BRANCH_SNOW_AREA, 24);
+    for (const { points, width } of CROWN) paintSnowOn(context, points, twigWidth(width), 0.45);
     for (const { points, width } of TWIGS) paintSnowOn(context, points, twigWidth(width), 0.22);
     paintSnowOn(context, BRANCH, branchWidth, 0.5);
     return toTexture(context);
