@@ -20,6 +20,8 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/visits.ts` decides when a creature visits. `GrootClock.scheduleVisits()` sets how often.
 - `src/vine-tube.ts` draws a bendable tube of thin vines, used for the parts of the aardvark and the legs of the bird.
 - `src/vine-strands.ts` draws thick, stiff vines, which the rest of the bird is woven from.
+- `src/wood-sound.ts` makes all the sounds live from noise and sine waves: backgrounds, chimes, gusts and crunching leaves.
+- `src/clock-sound.ts` is the leaf button and its panel, the saved settings and the timing of the hourly chime. The panel's markup and styles are in `src/index.html`.
 - `src/util.ts` has the wobbly line, circle and gradient helpers.
 - `src/lines.ts`, `src/circles.ts` and `src/crooked-lines-example.ts` are standalone demos.
 - `src/three-component.ts` is the base class with the scene, camera, controls and render loop. It also re-exports three.js, so import three.js classes from it.
@@ -35,6 +37,8 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - Leaves on the vines are sprites. Fallen leaves are instances in one `InstancedMesh` with its own shader, so a deep pile stays cheap.
 - In a gust the leaves on the clock swing from their stems and falling leaves drift. A new leaf on the clock needs `LeafFall.addVineLeaf()` if it can fall, or else `addWavingLeaf()`, to wave.
 - The page stops drawing while its tab is hidden. `LeafFall.catchUp()` adds the leaves that fell in the meantime.
+- Sound starts only after a click or key press, as browsers require. `ClockSound` plans the chime up to 90 seconds ahead on the audio clock, since timers slow down in a hidden tab, and plans it again if the two clocks drift apart. To check it, load the page with a faked `Date` just before an hour.
+- Scene sounds hang on callbacks such as `LeafFall.onKick` and `Bird.onSing`, connected in `GrootClock.addSound()`. They play only along with a background.
 - The hour hand creeps half a degree each minute.
 - `NUMBERS` in `src/groot-clock.ts` lists the hours that get a number. `DIGITS` holds the strokes each digit is drawn with. A digit grows from the stroke point nearest to the ring, where its tendril ends, and the rest of its strokes branch from there.
 

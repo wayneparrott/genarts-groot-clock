@@ -166,6 +166,12 @@ export class LeafFall {
     /** Add this to the scene. */
     readonly mesh: InstancedMesh<PlaneGeometry, ShaderMaterial>;
 
+    /** Called when a gust starts to blow. */
+    onGust?: () => void;
+
+    /** Called when leafs are thrown off the pile, with how many. */
+    onKick?: (count: number) => void;
+
     private vineLeafs = new Array<VineLeaf>();
     private wavingLeafs = new Array<WavingLeaf>();
     private moving = new Set<FallenLeaf>();
@@ -274,10 +280,7 @@ export class LeafFall {
         this.untilNextFall -= seconds * pace;
         while (this.untilNextFall <= 0) {
             this.shedLeaf();
-            if (Math.random() < FLURRY_CHANCE) {
-                const count = Math.round(randomIn(FLURRY_LEAFS)) - 1;
-                for (let i = 0; i < count; i++) this.flurry.push(MathUtils.random(0, FLURRY_SECS));
-            }
+            if (Math.random() < FLURRY_CHANCE) this.startFlurry();
             this.untilNextFall += this.nextInterval();
         }
         this.flurry = this.flurry.map(wait => wait - seconds).filter(wait => {
@@ -294,6 +297,12 @@ export class LeafFall {
         }
         this.mesh.instanceMatrix.needsUpdate = true;
         this.opacity.needsUpdate = true;
+    }
+
+    /** Shed several leafs in a short time. */
+    startFlurry(): void {
+        const count = Math.round(randomIn(FLURRY_LEAFS)) - 1;
+        for (let i = 0; i < count; i++) this.flurry.push(MathUtils.random(0, FLURRY_SECS));
     }
 
     /** How hard the wind blows at x, from 0 to 1. A gust arrives at one side first. */
@@ -567,6 +576,7 @@ export class LeafFall {
         const pace = Math.min(this.pace, MAX_SPELL_PACE);
         this.untilNextGust = Math.max(MIN_GUST_WAIT_SECS, randomIn(GUST_WAIT_SECS) / pace);
         this.gustAges.push(0);
+        if (this.onGust) this.onGust();
 
         for (const leaf of this.thinPile()) {
             leaf.state = 'blowing';
@@ -612,11 +622,12 @@ export class LeafFall {
     kick(x: number, halfWidth: number, count: number, velocity: () => Vector3): void {
         const spot = this.stacks.filter((_, cell) =>
             Math.abs(Math.floor(cell / ROWS) + 0.5 - COLUMNS / 2 - x) <= halfWidth);
-        for (let i = 0; i < count; i++) {
+        let thrown = 0;
+        for (; thrown < count; thrown++) {
             // mostly from the tallest stacks
             const stack = spot.filter(stack => stack.length)
                 .sort((a, b) => b.length - a.length + MathUtils.random(-2, 2))[0];
-            if (!stack) return;
+            if (!stack) break;
             const leaf = stack.pop();
             leaf.state = 'kicked';
             leaf.age = 0;
@@ -624,6 +635,7 @@ export class LeafFall {
             leaf.spin = MathUtils.random(4, 9);
             this.moving.add(leaf);
         }
+        if (thrown && this.onKick) this.onKick(thrown);
     }
 
     /** Throw a leaf that was drawn as a sprite. An instance of this color takes the sprite's place. */
