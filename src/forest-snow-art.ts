@@ -3,6 +3,7 @@ import {
     Area, BRANCH, CROWN, Context, GROUND_AREA, GROUND_TILE, GROUND_TOP, Point, TWIGS, WOODS, WOODS_TILE, branchWidth, createCanvas, mix, smooth,
     toTexture, trace, twigWidth
 } from "./forest-art";
+import { SNOWY_LOG, SNOWY_STONES, STONES_AREA } from "./forest-floor-art";
 import { MathUtils } from "./util";
 
 /*
@@ -43,8 +44,9 @@ export function paintGroundSnow(): CanvasTexture {
     const { bottom } = GROUND_AREA;
     const gradient = context.createLinearGradient(0, GROUND_TOP, 0, bottom);
     gradient.addColorStop(0, SNOW);
-    gradient.addColorStop(0.25, '#eff4f9');
-    gradient.addColorStop(1, '#e0e8f1');
+    gradient.addColorStop(0.1, '#eff4f9');
+    gradient.addColorStop(0.4, '#e0e8f1');
+    gradient.addColorStop(1, '#d6e0ec');
     context.fillStyle = gradient;
     context.beginPath();
     context.moveTo(0, bottom);
@@ -54,7 +56,7 @@ export function paintGroundSnow(): CanvasTexture {
     context.lineTo(GROUND_TILE, bottom);
     context.fill();
     // shallow drifts, each a bright crest over a soft shadow
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < 110; i++) {
         const width = random(5, 13);
         const x = random(width, GROUND_TILE - width);
         const y = random(bottom + 2, GROUND_TOP - 0.9);
@@ -79,6 +81,26 @@ export function paintBranchSnow(): CanvasTexture {
     for (const { points, width } of CROWN) paintSnowOn(context, points, twigWidth(width), 0.45);
     for (const { points, width } of TWIGS) paintSnowOn(context, points, twigWidth(width), 0.22);
     paintSnowOn(context, BRANCH, branchWidth, 0.5);
+    return toTexture(context);
+}
+
+/** Paint the snow on the stones and the fallen log. */
+export function paintStonesSnow(): CanvasTexture {
+    const context = createCanvas(STONES_AREA, 16);
+    for (const outline of SNOWY_STONES) {
+        const middle = (outline.length - 1) / 2;
+        const depth = 0.09 * (outline[outline.length - 1][0] - outline[0][0]);
+        // thickest in the middle, and it hangs down a little on both sides
+        const cap = (i: number) => depth * (1 - (i / middle - 1) ** 2);
+        const upper = outline.map(([x, y], i): Point => [x, y + cap(i)]);
+        for (const [color, share] of [[SHADE, 3.6], [SNOW, 2.7]] as const) {
+            context.fillStyle = color;
+            trace(context, upper.concat(outline.map(([x, y], i): Point =>
+                [x, y - share * cap(i) * (0.85 + 0.2 * Math.sin(i * 0.8 + x))]).reverse()));
+            context.fill();
+        }
+    }
+    paintSnowOn(context, SNOWY_LOG.points, SNOWY_LOG.widthAt, 0.9);
     return toTexture(context);
 }
 

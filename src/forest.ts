@@ -4,12 +4,16 @@ import {
     SpriteMaterial, Texture, Vector2, Vector3
 } from "./three-component";
 import {
-    Area, BRANCH_SHAPE, CROWN_BASE, FERNS_AREA, GROUND_AREA, GROUND_TILE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
-    LeafyPicture, branchShape, paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods, paintWoodsFloor
+    Area, BRANCH_SHAPE, CROWN_BASE, GROUND_AREA, GROUND_TILE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
+    LeafyPicture, branchShape, paintBeam, paintFoliage, paintGlow, paintMoon, paintTree, paintWoods, paintWoodsFloor
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
+import {
+    CORNER_AREA, FERNS_AREA, FERN_ROW_AREA, FERN_ROW_TILE, MEADOW_AREA, MEADOW_TILE, STONES_AREA, paintCorner, paintFernRow, paintFerns, paintGround,
+    paintMeadow, paintStones
+} from "./forest-floor-art";
 import { BLOSSOMS, FLOWERS_AREA, paintFlowers } from "./forest-flowers-art";
-import { BRANCH_SNOW_AREA, WOODS_SNOW_AREA, paintBranchSnow, paintGroundSnow, paintRingSnow, paintWoodsSnow, ringSnowArea } from "./forest-snow-art";
+import { BRANCH_SNOW_AREA, WOODS_SNOW_AREA, paintBranchSnow, paintGroundSnow, paintRingSnow, paintStonesSnow, paintWoodsSnow, ringSnowArea } from "./forest-snow-art";
 import { ForestWeather, WeatherPlan } from "./forest-weather";
 import { Light, isFireflySeason, isWinter, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
@@ -67,6 +71,11 @@ const WOODS_BEND = [0.6, 0.9, 1.2, 1.5];  // how far the tops of the trees lean 
 const CROWN_BEND = 1.6;                   // the old tree is stiffer than the thin ones behind it, but taller
 const FERNS_BEND = 1.8;
 const FLOWERS_BEND = 1.1;
+const CORNER_BEND = 1.6;
+
+// The plants in the lower corners of the view: the distance of the camera that they frame the view from, and their size.
+const CORNERS = [[START_DISTANCE, 1], [100, 1.75]];
+const CORNER_WIDTH = 60;                  // they are smaller where the view reaches less far to the sides than this
 const ROPE_BOW = 0.35;                    // how far the middle of a rope is blown aside
 const BUTTERFLY_WIND = 0.4;               // they stay away from here on
 
@@ -169,6 +178,7 @@ export class Forest extends Object3D {
     private frosted = new Array<{ material: ShaderMaterial, share: number }>();
     private snowLight = { value: new Color() };
     private ringSnowLight = { value: new Color() };
+    private corners = new Array<{ mesh: Mesh, side: number, distance: number, size: number }>();
     private flowers: ShaderMaterial;
     private flowering?: number;           // how much the flowers show. Unknown until the first frame
     private latitude?: number;
@@ -282,6 +292,8 @@ export class Forest extends Object3D {
         const width = ThreeMath.clamp((this.camera.aspect - 0.5) / 0.9, 0, 1);
         this.moon.position.set(ThreeMath.lerp(MOON_X[0], MOON_X[1], width), ThreeMath.lerp(MOON_Y[0], MOON_Y[1], width), 0);
 
+        this.placeCorners();
+
         // the clearing is as large as the ring looks, also when zoomed
         const distance = this.camera.position.length();
         for (const { depth, material } of this.clearings) {
@@ -294,6 +306,16 @@ export class Forest extends Object3D {
         this.onWind?.(Math.abs(this.weather.now.wind + this.weather.now.gusts) / 2);
         this.scenery.updateMatrixWorld();
         this.updateRopes();
+    }
+
+    /** Keep the tall plants in the lower corners of the view, however wide it is. */
+    private placeCorners(): void {
+        const slope = Math.tan(this.camera.fov * Math.PI / 360);
+        const scale = ThreeMath.clamp(this.viewWidth() / CORNER_WIDTH, 0.4, 1);
+        for (const { mesh, side, distance, size } of this.corners) {
+            mesh.position.set(side * distance * slope * this.camera.aspect, -distance * slope, 0);
+            mesh.scale.set(-side * size * scale, size * scale, 1);
+        }
     }
 
     /** The wind of the town. It is still if that is not known, or not wanted. */
@@ -428,11 +450,13 @@ export class Forest extends Object3D {
         this.dialGlow = this.addPicture(paintGlow(), { left: -glow, right: glow, bottom: -glow, top: glow }, order++).material;
         const foliage = [];
         const nearby = [
-            this.addPicture(paintGround(), GROUND_AREA, order++, GROUND_TILE),
+            this.addPicture(this.addLeafy(paintGround()), GROUND_AREA, order++, GROUND_TILE),
             this.addPicture(paintTree(), TREE_AREA, order + 1)
         ];
         this.addSnow(paintGroundSnow(), GROUND_AREA, order, GROUND_TILE);
         order += 2;
+        nearby.push(this.addPicture(paintStones(), STONES_AREA, order++));
+        this.addSnow(paintStonesSnow(), STONES_AREA, order++);
         this.thermometer = new Thermometer(this.addPart, () => order++, this.animalLight.tint);
         const branchSnow = this.addSnow(paintBranchSnow(), BRANCH_SNOW_AREA, order++);
         const ringSnow = this.addSnow(paintRingSnow(this.ringRadius), ringSnowArea(this.ringRadius), IN_FRONT - 1);
@@ -441,12 +465,15 @@ export class Forest extends Object3D {
         this.add(ringSnow); // it belongs to the clock, not to the scenery
         nearby.push(
             foliage[0] = this.addPicture(this.addLeafy(paintFoliage()), TREE_AREA, order++),
-            foliage[1] = this.addPicture(paintFerns(), FERNS_AREA, IN_FRONT),
+            foliage[1] = this.addPicture(this.addLeafy(paintFerns()), FERNS_AREA, IN_FRONT),
             foliage[2] = this.addPicture(paintFlowers(), FLOWERS_AREA, IN_FRONT + 0.1)
         );
+        const floor = this.createFloorPlants();
+        foliage.push(...floor);
+        nearby.push(...floor);
         for (const { material } of nearby) material.uniforms.light = this.nearLight;
         this.flowers = foliage[2].material;
-        this.frosted = [{ material: foliage[0].material, share: 0.35 }, { material: foliage[1].material, share: 0.6 }];
+        this.frosted = [{ material: foliage[0].material, share: 0.35 }, ...[foliage[1], ...floor].map(({ material }) => ({ material, share: 0.6 }))];
         this.swaying.push(...foliage.map(({ material }) => material));
         for (const { material } of [nearby[1], foliage[0], branchSnow]) material.uniforms.onBranch.value = 1;
         for (const { material } of [nearby[1], foliage[0], branchSnow]) this.bend(material, CROWN_BEND, CROWN_BASE, TREE_AREA.top);
@@ -460,6 +487,32 @@ export class Forest extends Object3D {
         this.scheduleVisits();
         this.createRopes();
         this.createFireflies();
+    }
+
+    /** The plants that fill the forest floor: more ferns to the sides, the meadow, and tall plants in the corners of the view. */
+    private createFloorPlants(): Mesh<PlaneGeometry, ShaderMaterial>[] {
+        const plants = [];
+        const row = this.addLeafy(paintFernRow());
+        for (const side of [-1, 1]) {
+            for (let i = 0; FERN_ROW_AREA.left + i * FERN_ROW_TILE < REACH; i++) {
+                const mesh = this.addPicture(row, FERN_ROW_AREA, IN_FRONT);
+                mesh.position.x = side < 0 ? -FERN_ROW_AREA.left - FERN_ROW_AREA.right - i * FERN_ROW_TILE : i * FERN_ROW_TILE;
+                this.bend(mesh.material, FERNS_BEND, -24, -16);
+                plants.push(mesh);
+            }
+        }
+        plants.push(this.addPicture(this.addLeafy(paintMeadow()), MEADOW_AREA, IN_FRONT + 0.2, MEADOW_TILE));
+        for (const side of [-1, 1]) {
+            const corner = this.addLeafy(paintCorner());
+            for (const [distance, size] of CORNERS) {
+                const mesh = this.addPicture(corner, CORNER_AREA, IN_FRONT + 0.3);
+                mesh.material.side = DoubleSide; // the right one is mirrored
+                this.bend(mesh.material, CORNER_BEND, 0, CORNER_AREA.top);
+                this.corners.push({ mesh, side, distance, size });
+                plants.push(mesh);
+            }
+        }
+        return plants;
     }
 
     /** Have a picture follow the season. */
