@@ -187,7 +187,7 @@ export class ForestWeather {
      * @param seconds - since the last frame
      * @param wind - from 0 to 1
      * @param night - from 0 to 1
-     * @param distance - of the camera, in times of where it starts
+     * @param distance - of the camera, in times of where the pictures are painted from
      */
     update(seconds: number, wind: number, night: number, distance: number): void {
         if (this.plan == 'now and then') {

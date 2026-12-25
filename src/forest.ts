@@ -23,7 +23,8 @@ import { gsap } from "gsap";
 const FADE_SECS = 2.5;
 const REACH = 320;                        // to each side, enough for a wide view zoomed all the way out
 const DEEP = 600;                         // the ground goes down this far, enough when zoomed all the way out too
-const START_DISTANCE = 30;                // of the camera. The pictures are painted as seen from there
+export const START_DISTANCE = 36;         // of the camera
+const PAINTED_FROM = 30;                  // the pictures are painted as seen from this distance
 
 const WOODS_DEPTHS = [26, 17, 9, 4];      // behind the clock, for each of WOODS
 const CLEARED = [0.6, 1, 1, 1];           // how much the trees of each of WOODS fade behind the clock
@@ -245,11 +246,11 @@ export class Forest extends Object3D {
         // the clearing is as large as the ring looks, also when zoomed
         const distance = this.camera.position.length();
         for (const { depth, material } of this.clearings) {
-            material.uniforms.clearing.value = this.ringRadius * (1 + depth / distance) / (1 + depth / START_DISTANCE);
+            material.uniforms.clearing.value = this.ringRadius * (1 + depth / distance) / (1 + depth / PAINTED_FROM);
         }
         this.thermometer.update(this.light.moon);
         this.updateAnimals(seconds);
-        this.weather.update(seconds, this.wind, this.light.moon, distance / START_DISTANCE);
+        this.weather.update(seconds, this.wind, this.light.moon, distance / PAINTED_FROM);
         this.onRain?.(this.weather.now.rain);
         this.scenery.updateMatrixWorld();
         this.updateRopes();
@@ -315,7 +316,7 @@ export class Forest extends Object3D {
         WOODS.forEach((row, i) => {
             if (i == MOON_ROW) this.createMoon(order++);
             if (i == DEER_ROW) this.createDeer(order++);
-            const scale = (START_DISTANCE + WOODS_DEPTHS[i]) / START_DISTANCE;
+            const scale = (PAINTED_FROM + WOODS_DEPTHS[i]) / PAINTED_FROM;
             const trees = this.addPicture(paintWoods(row), WOODS_AREA, order++, WOODS_TILE);
             trees.material.uniforms.light = this.woodsLight;
             trees.material.uniforms.cleared.value = CLEARED[i];
@@ -397,7 +398,7 @@ export class Forest extends Object3D {
 
     private createDeer(renderOrder: number): void {
         const row = DEER_ROW - 1;
-        const scale = (START_DISTANCE + WOODS_DEPTHS[row]) / START_DISTANCE;
+        const scale = (PAINTED_FROM + WOODS_DEPTHS[row]) / PAINTED_FROM;
         this.deer = new Deer(this.addPart, renderOrder, this.woodsLight, WOODS[row].base - 0.2, scale, this.viewWidth);
         this.deer.position.z = -WOODS_DEPTHS[row];
         this.scenery.add(this.deer);

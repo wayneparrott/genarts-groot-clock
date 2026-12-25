@@ -7,7 +7,7 @@ import { MathUtils, ThreeUtils } from "./util";
 import { LeafFall, GROUND_HALF_DEPTH } from "./leaf-fall";
 import { Aardvark } from "./aardvark";
 import { Bird } from "./bird";
-import { Forest } from "./forest";
+import { Forest, START_DISTANCE } from "./forest";
 import { AnimalLight } from "./animal-light";
 import { Moonlight } from "./moonlight";
 import { Parade, Visits } from "./visits";
@@ -189,7 +189,7 @@ export class GrootClock extends ThreeComponent {
 
     protected populateScene(): void {
 
-        this.camera.position.setZ(30);
+        this.camera.position.setZ(START_DISTANCE);
 
         const material = new LineDashedMaterial({
             vertexColors: true,
