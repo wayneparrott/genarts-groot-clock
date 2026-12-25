@@ -1,8 +1,7 @@
 import { BufferAttribute, Color, Line, Sprite, Vector3 } from "./three-component";
+import { seasonColor } from "./leaf-seasons";
+import { Gradient, colorAt, gradient } from "./gradients";
 
-
-/** Colors of a gradient, evenly spaced. */
-export type Gradient = Color[];
 
 /** The colors of the clock in a theme. Its background is in index.html. */
 export type Theme = {
@@ -25,8 +24,6 @@ export type Theme = {
     mark: Gradient,         // the author's mark in the corner, two colors from left to right
     fallenLeafs: Gradient   // once they have lain for a while
 };
-
-const gradient = (...colors: string[]): Gradient => colors.map(color => new Color(color));
 
 /** The themes that change more than the background, by their value in the panel's select. */
 export const THEMES: { [name: string]: Theme | undefined } = {
@@ -106,17 +103,15 @@ export const THEMES: { [name: string]: Theme | undefined } = {
 
 const LEAF_IMAGE_COLOR = new Color(0x33cd33);
 
-/** The color at a share from 0 to 1 of the way through a gradient. */
-export function colorAt(gradient: Gradient, share: number): Color {
-    const at = Math.min(1, Math.max(0, share)) * (gradient.length - 1);
-    const i = Math.min(gradient.length - 2, Math.floor(at));
-    return gradient[i].clone().lerp(gradient[i + 1], at - i);
-}
-
 /** The leaf image is green, and is tinted by multiplying. Undo the green to get exactly this color. */
 export function leafTint(color: Color): Color {
     return new Color(
         color.r / LEAF_IMAGE_COLOR.r, color.g / LEAF_IMAGE_COLOR.g, color.b / LEAF_IMAGE_COLOR.b);
+}
+
+/** The color that a leaf with this tint shows. */
+export function leafColor(tint: Color): Color {
+    return tint.clone().multiply(LEAF_IMAGE_COLOR);
 }
 
 /** A part of the clock with its own gradient. */
@@ -144,7 +139,7 @@ function shareAt(theme: Theme, part: Part, point: Vector3, radius: number, seed:
 /** Gives the vines and leafs of the clock the colors of a theme, and can give them back their own. */
 export class ThemePainter {
 
-    private repaints = new Array<(theme?: Theme) => void>();
+    private repaints = new Array<(theme?: Theme, month?: number) => void>();
 
     /**
      * @param line - a line with a color at each point
@@ -173,19 +168,29 @@ export class ThemePainter {
         });
     }
 
-    /** Add a leaf. See addVine() for the parameters. */
-    addLeaf(leaf: Sprite, part: Part, radius: number, origin = new Vector3()): void {
-        const own = leaf.material.color.clone();
+    /**
+     * Add a leaf. See addVine() for the parameters.
+     *
+     * @returns its seed, which sets when it turns and falls. See leaf-seasons.ts
+     */
+    addLeaf(leaf: Sprite, part: Part, radius: number, origin = new Vector3()): number {
+        const own = leafColor(leaf.material.color);
         const point = leaf.position.clone().add(origin);
         const seed = Math.random();
-        this.repaints.push(theme => leaf.material.color.copy(theme ?
+        const shade = Math.random();
+        this.repaints.push((theme, month) => leaf.material.color.copy(theme ?
             leafTint(colorAt(theme[part], shareAt(theme, part, point, radius, seed)))
                 .multiplyScalar(0.85 + 0.25 * seed) :
-            own));
+            leafTint(seasonColor(own, month, seed, shade))));
+        return seed;
     }
 
-    /** Paint everything added so far. */
-    paint(theme?: Theme): void {
-        for (const repaint of this.repaints) repaint(theme);
+    /**
+     * Paint everything added so far.
+     *
+     * @param month - gives the leafs the colors of the season, see leafMonth(). A theme has its own colors all year
+     */
+    paint(theme?: Theme, month?: number): void {
+        for (const repaint of this.repaints) repaint(theme, month);
     }
 }

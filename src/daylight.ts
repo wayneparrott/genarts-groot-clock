@@ -76,9 +76,14 @@ function lightBetween(steps: [number, Light][], hour: number): Light {
 }
 
 /** Where clocks change for summer, they do so at the other end of the year in the southern half of the world. */
-function guessLatitude(year: number): number {
+export function guessLatitude(year: number): number {
     const [january, july] = [0, 6].map(month => new Date(year, month, 1).getTimezoneOffset());
     return january < july ? -LATITUDE : LATITUDE;
+}
+
+/** The tropics have no winter, and no fall. */
+export function isTropical(latitude: number): boolean {
+    return Math.abs(latitude) < SUN_TILT;
 }
 
 /**
@@ -88,7 +93,7 @@ function guessLatitude(year: number): number {
  * @param latitude - estimated from the clock if it is not known
  */
 export function isWinter(time: Date, latitude = guessLatitude(time.getFullYear())): boolean {
-    if (Math.abs(latitude) < SUN_TILT) return false;
+    if (isTropical(latitude)) return false;
     const month = time.getMonth();
     return latitude > 0 ? month == 11 || month < 2 : month >= 5 && month < 8;
 }

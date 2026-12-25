@@ -1,4 +1,5 @@
 import { CanvasTexture, Color, CatmullRomCurve3, ClampToEdgeWrapping, RepeatWrapping, Vector3 } from "./three-component";
+import { leafStage, seasonColor } from "./leaf-seasons";
 import { MathUtils } from "./util";
 
 /*
@@ -156,18 +157,59 @@ export function paintLeaf(context: Context, x: number, y: number, size: number, 
     context.restore();
 }
 
-/** Paint leaves inside an ellipse. The first ones, at the back, get the first colors. */
-function paintLeaves(context: Context, x: number, y: number, radiusX: number, radiusY: number, colors: string[],
-    density = LEAVES_PER_AREA): void {
+/** A picture with leaves that change with the season. It is empty until it is painted. */
+export type LeafyPicture = {
+    texture: CanvasTexture,
+    /** @param month - see leafMonth() */
+    paint(month?: number): void
+};
+
+/** A painted leaf. Its place stays the same when it is painted anew. */
+type Leaf = {
+    x: number, y: number, size: number, angle: number, alpha: number, green: Color,
+    seed: number, shade: number           // see leaf-seasons.ts
+};
+
+/**
+ * Pick places for leaves inside an ellipse. The first ones, at the back, get the first colors.
+ *
+ * @param seed - leaves on the same part of a tree turn and fall at about the same time
+ */
+function growLeaves(x: number, y: number, radiusX: number, radiusY: number, colors: string[], seed: number,
+    density = LEAVES_PER_AREA): Leaf[] {
     const count = Math.PI * radiusX * radiusY * density;
+    const shade = Math.random();
+    const leaves: Leaf[] = [];
     for (let i = 0; i < count; i++) {
         const offset = MathUtils.randomPointInCircle(1);
         const color = Math.floor(i / count * colors.length + random(-1.5, 1.5));
-        context.globalAlpha = random(0.55, 0.95);
-        paintLeaf(context, x + offset.x * radiusX, y + offset.y * radiusY, random(0.5, 1.2),
-            random(0, 2 * Math.PI), colors[Math.min(colors.length - 1, Math.max(0, color))]);
+        leaves.push({
+            x: x + offset.x * radiusX, y: y + offset.y * radiusY, size: random(0.5, 1.2),
+            angle: random(0, 2 * Math.PI), alpha: random(0.55, 0.95),
+            green: new Color(colors[Math.min(colors.length - 1, Math.max(0, color))]),
+            seed: (seed + Math.random()) / 2, shade: (shade + Math.random()) / 2
+        });
+    }
+    return leaves;
+}
+
+/** @param clear - how much of the colors of the season come through the mist, from 0 to 1 */
+function paintLeaves(context: Context, leaves: Leaf[], month?: number, clear = 1): void {
+    for (const { x, y, size, angle, alpha, green, seed, shade } of leaves) {
+        const share = leafStage(month, seed).size;
+        if (!share) continue;
+        const color = green.clone().lerp(seasonColor(green, month, seed, shade), clear);
+        context.globalAlpha = alpha;
+        paintLeaf(context, x, y, size * share, angle, '#' + color.getHexString());
     }
     context.globalAlpha = 1;
+}
+
+function wipe(context: Context): void {
+    context.save();
+    context.resetTransform();
+    context.clearRect(0, 0, context.canvas.width, context.canvas.height);
+    context.restore();
 }
 
 /** Paint a bare branch with twigs. */
@@ -187,39 +229,51 @@ function paintTwigs(context: Context, x: number, y: number, angle: number, lengt
 }
 
 /** Paint one row of far trees, without the ground. It repeats sideways. */
-export function paintWoods({ base, trees, width, color, detail }: typeof WOODS[number]): CanvasTexture {
+export function paintWoods({ base, trees, width, color, mist, detail }: typeof WOODS[number]): LeafyPicture {
     const margin = 16;                    // trees reach over the sides of the tile
-    const wide = createCanvas({ ...WOODS_AREA, left: -margin, right: WOODS_TILE + margin }, detail);
+    const leaves: Leaf[] = [];
+    const wood = createCanvas({ ...WOODS_AREA, left: -margin, right: WOODS_TILE + margin }, detail);
     const colors = [color, mix(color, '#8fae5a', 0.35), mix(color, MIST, 0.25)];
     for (let i = 0; i < trees; i++) {
         const x = WOODS_TILE * (i + random(0.1, 0.9)) / trees;
         const height = random(35, 48);
         const lean = random(-0.05, 0.05) * height;
         const thickness = width * random(0.7, 1.25);
-        paintLimb(wide,
+        paintLimb(wood,
             [[x, base], [x + lean * 0.2 + random(-0.3, 0.3), base + height * 0.3],
             [x + lean * 0.6 + random(-0.4, 0.4), base + height * 0.65], [x + lean, base + height]],
             share => thickness * (1 - 0.6 * share + 1.1 * (1 - share) ** 14), color);
         for (let j = 0; j < 6; j++) {
             const share = random(0.38, 0.9);
             const upward = random(0.25, 0.95);
-            paintTwigs(wide, x + lean * share * share, base + height * share,
+            paintTwigs(wood, x + lean * share * share, base + height * share,
                 Math.random() < 0.5 ? upward : Math.PI - upward, height * random(0.1, 0.24), thickness * 0.3, color);
         }
+        const seed = Math.random();
         for (let j = 0; j < 4; j++) {
-            paintLeaves(wide, x + lean + random(-5, 5), base + height * random(0.76, 1), random(3, 6), random(2, 3.5), colors, 2.4);
+            leaves.push(...growLeaves(
+                x + lean + random(-5, 5), base + height * random(0.76, 1), random(3, 6), random(2, 3.5), colors, seed, 2.4));
         }
     }
 
     const context = createCanvas(WOODS_AREA, detail);
-    for (const shift of [-WOODS_TILE, 0, WOODS_TILE]) {
-        context.save();
-        context.translate(shift - margin, WOODS_AREA.top);
-        context.scale(1 / detail, -1 / detail);
-        context.drawImage(wide.canvas, 0, 0);
-        context.restore();
-    }
-    return toTexture(context, true);
+    const texture = toTexture(context, true);
+    const paint = (month?: number) => {
+        wipe(context);
+        for (const shift of [-WOODS_TILE, 0, WOODS_TILE]) {
+            context.save();
+            context.translate(shift - margin, WOODS_AREA.top);
+            context.scale(1 / detail, -1 / detail);
+            context.drawImage(wood.canvas, 0, 0);
+            context.restore();
+            context.save();
+            context.translate(shift, 0);
+            paintLeaves(context, leaves, month, 1 - 0.8 * mist);
+            context.restore();
+        }
+        texture.needsUpdate = true;
+    };
+    return { texture, paint };
 }
 
 /** Paint the ground that a row of far trees stands on, and the mist over it. They are apart, as trees fade behind the clock. */
@@ -306,6 +360,18 @@ export function paintTree(): CanvasTexture {
     }
     context.lineTo(TREE_AREA.right, TREE_AREA.top);
     context.clip();
+    // thin twigs among the leaves, which show when these are gone
+    for (let x = -23; x < 26; x += random(2, 3.6)) {
+        paintTwigs(context, x, branchTop(x).y - 0.2, Math.PI / 2 + random(-0.8, 0.8), random(4, 7.5), 0.42, BARK, 2);
+    }
+    // and long ones past the tip of the branch, or the leaves there would float in the air
+    const [tipX, tipY] = BRANCH[BRANCH.length - 1];
+    for (const angle of [2.35, 2.75, 3]) paintTwigs(context, tipX + 0.8, tipY - 0.2, angle, random(10, 13), 0.6, BARK, 3);
+    for (const { points } of branches.slice(TWIGS.length, TWIGS.length + 3)) {
+        for (const [x, y] of smooth(points).filter((_, i) => i > 6 && i % 5 == 0)) {
+            paintTwigs(context, x, y, Math.PI / 2 + random(-1.1, 1.1), random(4.5, 8), 0.5, BARK, 2);
+        }
+    }
     for (const { points, width } of branches) paintLimb(context, points, twigWidth(width), BARK, width * 16, strandColor);
     paintLimb(context, BRANCH, branchWidth, BARK, 80, strandColor);
     paintLimb(context, TRUNK, trunkWidth, BARK, 190, strandColor);
@@ -324,35 +390,47 @@ export function paintTree(): CanvasTexture {
 }
 
 /** Paint the leaves of the old tree. They are apart from the wood, so that they can sway. */
-export function paintFoliage(): CanvasTexture {
+export function paintFoliage(): LeafyPicture {
     const context = createCanvas(TREE_AREA, 24);
+    const leaves: Leaf[] = [];
+    const trails: Point[][] = [];
     for (const [x, y, radiusX, radiusY] of [
         [14, 30, 10, 6], [25, 35, 11, 8], [37, 38, 12, 8], [47, 30, 11, 7], [2, 27, 9, 4], [-13, 26.5, 8, 4],
         [-34, 22, 7.8, 5], [-24.9, 20, 8.8, 3.2], [-14.7, 21.2, 6.9, 2.3], [-7.4, 22.1, 5.5, 1.9],
         [9.7, 22.6, 6.9, 2.2], [20.3, 20.3, 7.8, 3], [31.3, 20.7, 8.8, 4.1], [-21.2, 14.5, 3.2, 1.3], [18, 10.4, 3, 1.2]
     ]) {
-        paintLeaves(context, x, y, radiusX, radiusY, LEAF_COLORS);
+        leaves.push(...growLeaves(x, y, radiusX, radiusY, LEAF_COLORS, Math.random()));
     }
     for (const [x, y] of [[-23, 17.7], [-20, 14.4], [-17, 17.7], [-11, 18], [13.4, 16.6], [18, 10.7], [22.6, 14.3], [28.6, 11.4]]) {
-        paintTrail(context, x, y, random(3.7, 8.5));
+        const trail = growTrail(x, y, random(3.7, 8.5));
+        trails.push(trail.path);
+        leaves.push(...trail.leaves);
     }
-    return toTexture(context);
+    const texture = toTexture(context);
+    const paint = (month?: number) => {
+        wipe(context);
+        context.strokeStyle = '#5b6d35';
+        context.lineWidth = 0.06;
+        for (const path of trails) {
+            trace(context, path);
+            context.stroke();
+        }
+        paintLeaves(context, leaves, month);
+        texture.needsUpdate = true;
+    };
+    return { texture, paint };
 }
 
-/** Paint a leafy vine that hangs down. */
-function paintTrail(context: Context, x: number, y: number, length: number): void {
+/** Shape a leafy vine that hangs down. */
+function growTrail(x: number, y: number, length: number): { path: Point[], leaves: Leaf[] } {
     const drift = random(-1.1, 1.1);
     const path = smooth([[x, y], [x + random(-0.4, 0.4), y - length * 0.35], [x + drift * 0.6, y - length * 0.7], [x + drift, y - length]]);
-    context.strokeStyle = '#5b6d35';
-    context.lineWidth = 0.06;
-    trace(context, path);
-    context.stroke();
-    path.forEach(([leafX, leafY], i) => {
-        if (Math.random() < 0.7) {
-            paintLeaf(context, leafX, leafY, random(0.4, 0.75) * (1 - 0.4 * i / path.length),
-                -Math.PI / 2 + random(-1.2, 1.2), pick(LEAF_COLORS));
-        }
-    });
+    const leaves = path.filter(() => Math.random() < 0.7).map(([leafX, leafY], i): Leaf => ({
+        x: leafX, y: leafY, size: random(0.4, 0.75) * (1 - 0.4 * i / path.length),
+        angle: -Math.PI / 2 + random(-1.2, 1.2), alpha: 1, green: new Color(pick(LEAF_COLORS)),
+        seed: Math.random(), shade: Math.random()
+    }));
+    return { path, leaves };
 }
 
 /** Paint the ferns at the front. They leave the middle free for the pile of leaves. */
