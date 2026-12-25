@@ -3,7 +3,7 @@ import { MathUtils } from "./util";
 
 /*
  * Paints the pictures that the forest in forest.ts is put together from. Lengths are in the units of
- * the clock, with y up and the clock center at 0,0, as they look from where the camera starts.
+ * the clock, with y up and the clock center at 0,0, as they look from `PAINTED_FROM` in src/forest.ts.
  */
 
 /** The part of the view that a picture covers. Its 0,0 is what the picture turns around. */
