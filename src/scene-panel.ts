@@ -6,7 +6,7 @@ const STORAGE_KEY = 'groot-clock-scene';
 
 type Settings = {
     thermometer: boolean,
-    weather: 'town' | 'random' | 'off', // where showers and mist come from
+    weather: 'town' | 'random' | 'off', // where rain, snow and mist come from
     unit: TemperatureUnit,
     town?: Town
 };
@@ -18,7 +18,8 @@ type Scene = {
 };
 
 // Add ?temperature=88 to the page address to see that temperature, in degrees Fahrenheit, without asking for it.
-const FIXED_TEMPERATURE = new URLSearchParams(location.search).get('temperature');
+const temperature = parseFloat(new URLSearchParams(location.search).get('temperature'));
+const FIXED_TEMPERATURE = Number.isFinite(temperature) ? temperature : null;
 
 /** The two tabs of the panel, and the settings of the forest in the first one. */
 export class ScenePanel {
@@ -160,19 +161,19 @@ export class ScenePanel {
                 !town ? thermometer ? 'Enter your town to see its weather here.' : 'Until you enter your town, showers come now and then.' :
                     failed ? 'The weather service can’t be reached. The clock keeps trying.' : 'Checking the weather…');
 
-        const celsius = FIXED_TEMPERATURE !== null ? (Number(FIXED_TEMPERATURE) - 32) / 1.8 :
+        const celsius = FIXED_TEMPERATURE !== null ? (FIXED_TEMPERATURE - 32) / 1.8 :
             thermometer ? now?.celsius : undefined;
         this.scene.setTemperature(celsius, unit);
         // showers come now and then if there is no telling what the weather is like
         this.scene.setWeather(!rainy ? settings.weather == 'off' ? 'off' : 'now and then' :
-            now ? { rain: now.rain, mist: now.mist } : town && !failed ? 'off' : 'now and then');
+            now ? { rain: now.rain, snow: now.snow, mist: now.mist, snowCover: now.snowCover } : town && !failed ? 'off' : 'now and then');
     }
 
-    private describe({ celsius, sky }: Weather): string {
+    private describe({ celsius, sky, snowCover }: Weather): string {
         const { thermometer, weather, unit, town } = this.settings;
         const parts = [];
         if (thermometer) parts.push(`${Math.round(toUnit(celsius, unit))}°`);
-        if (weather == 'town') parts.push(sky ?? 'no rain');
+        if (weather == 'town') parts.push(sky ?? (snowCover > 0 ? 'snow on the ground' : 'no rain'));
         const text = `${parts.join(' and ')} in ${town.name}`;
         return text[0].toUpperCase() + text.slice(1);
     }

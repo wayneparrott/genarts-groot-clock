@@ -3,6 +3,8 @@
  * free for non-commercial use, and asks for a link to it, which is in the panel.
  */
 
+import { SteadyWeather } from "./forest-weather";
+
 const TOWNS_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast';
 const REFRESH_MINUTES = 15;               // as often as it has news
@@ -17,22 +19,23 @@ const MINUTE = 60 * 1000;
 /** The coordinates are rounded to about a kilometer. */
 export type Town = { name: string, country?: string, latitude: number, longitude: number };
 
-/** What it is like outside. Rain and mist are from 0 to 1, and `sky` names them if there are any. */
-export type Weather = { celsius: number, rain: number, mist: number, sky?: string };
+/** What it is like outside. `sky` names the rain, snow or fog if there is any. */
+export type Weather = SteadyWeather & { celsius: number, sky?: string };
 
-/** The weather codes that show in the forest, with how much rain and mist they bring. All others are dry. */
-const SKIES: { [code: number]: [rain: number, mist: number, sky: string] } = {
-    45: [0, 1, 'fog'], 48: [0, 1, 'freezing fog'],
-    51: [0.25, 0.6, 'light drizzle'], 53: [0.35, 0.65, 'drizzle'], 55: [0.45, 0.7, 'heavy drizzle'],
-    56: [0.25, 0.6, 'light freezing drizzle'], 57: [0.45, 0.7, 'freezing drizzle'],
-    61: [0.5, 0.6, 'light rain'], 63: [0.75, 0.75, 'rain'], 65: [1, 0.85, 'heavy rain'],
-    66: [0.5, 0.6, 'light freezing rain'], 67: [1, 0.85, 'freezing rain'],
-    // there is no snow in the forest yet, only the mist that comes with it
-    71: [0, 0.6, 'light snow'], 73: [0, 0.8, 'snow'], 75: [0, 1, 'heavy snow'], 77: [0, 0.6, 'snow grains'],
-    80: [0.5, 0.5, 'light showers'], 81: [0.75, 0.65, 'showers'], 82: [1, 0.8, 'heavy showers'],
-    85: [0, 0.7, 'snow showers'], 86: [0, 1, 'heavy snow showers'],
-    95: [0.85, 0.75, 'a thunderstorm'], 96: [0.9, 0.8, 'a thunderstorm with hail'], 99: [1, 0.85, 'a thunderstorm with heavy hail']
+/** The weather codes that show in the forest, with how much rain, snow and mist they bring. All others are dry. */
+const SKIES: { [code: number]: [rain: number, snow: number, mist: number, sky: string] } = {
+    45: [0, 0, 1, 'fog'], 48: [0, 0, 1, 'freezing fog'],
+    51: [0.25, 0, 0.6, 'light drizzle'], 53: [0.35, 0, 0.65, 'drizzle'], 55: [0.45, 0, 0.7, 'heavy drizzle'],
+    56: [0.25, 0, 0.6, 'light freezing drizzle'], 57: [0.45, 0, 0.7, 'freezing drizzle'],
+    61: [0.5, 0, 0.6, 'light rain'], 63: [0.75, 0, 0.75, 'rain'], 65: [1, 0, 0.85, 'heavy rain'],
+    66: [0.5, 0, 0.6, 'light freezing rain'], 67: [1, 0, 0.85, 'freezing rain'],
+    71: [0, 0.4, 0.4, 'light snow'], 73: [0, 0.7, 0.55, 'snow'], 75: [0, 1, 0.8, 'heavy snow'], 77: [0, 0.3, 0.4, 'snow grains'],
+    80: [0.5, 0, 0.5, 'light showers'], 81: [0.75, 0, 0.65, 'showers'], 82: [1, 0, 0.8, 'heavy showers'],
+    85: [0, 0.6, 0.5, 'snow showers'], 86: [0, 1, 0.75, 'heavy snow showers'],
+    95: [0.85, 0, 0.75, 'a thunderstorm'], 96: [0.9, 0, 0.8, 'a thunderstorm with hail'], 99: [1, 0, 0.85, 'a thunderstorm with heavy hail']
 };
+const DEEP_SNOW = 0.08;                   // in meters. From here on it covers everything
+const NO_SNOW = 0.005;
 
 async function ask(url: string, query: { [name: string]: string | number }): Promise<any> {
     const search = new URLSearchParams(Object.keys(query).map(name => [name, String(query[name])]));
@@ -107,10 +110,12 @@ export class LocalWeather {
         let news: Weather | undefined;
         try {
             const { current } = await ask(WEATHER_URL,
-                { latitude: town.latitude, longitude: town.longitude, current: 'temperature_2m,weather_code' });
+                { latitude: town.latitude, longitude: town.longitude, current: 'temperature_2m,weather_code,snow_depth' });
             if (typeof current?.temperature_2m == 'number') {
-                const [rain, mist, sky] = SKIES[current.weather_code] ?? [0, 0];
-                news = { celsius: current.temperature_2m, rain, mist, sky };
+                const [rain, snow, mist, sky] = SKIES[current.weather_code] ?? [0, 0, 0];
+                const depth = current.snow_depth ?? 0; // not known everywhere
+                const snowCover = depth < NO_SNOW ? 0 : Math.min(1, 0.3 + 0.7 * depth / DEEP_SNOW);
+                news = { celsius: current.temperature_2m, rain, snow, mist, snowCover, sky };
             }
         } catch (error) {
             console.warn('No weather', error);

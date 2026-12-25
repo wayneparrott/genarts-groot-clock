@@ -19,14 +19,23 @@ export const ROPE_X = 4.3;                // the clock hangs from the branch her
 export const ROPE_Y = 17.7;
 
 /** The branch that the clock hangs from, from the trunk to its tip. */
-const BRANCH: Point[] = [
+export const BRANCH: Point[] = [
     [31.9, 8], [26.7, 13.6], [17.5, 16.6], [7.4, 17.8], [-2.8, 17.6], [-12, 18.8], [-19.4, 17.5], [-25.3, 18.6]
 ];
+
+/** Thinner ones that grow from it, in view from where the camera starts. */
+export const TWIGS: { points: Point[], width: number }[] = [
+    { points: [[17.5, 16.4], [12.9, 19.8], [9.7, 24], [8, 28]], width: 1.1 },
+    { points: [[-4.6, 17.7], [-8.3, 20.7], [-9.7, 24], [-12, 27]], width: 0.7 },
+    { points: [[-13.8, 18.4], [-17, 15.7], [-21.2, 14.3]], width: 0.5 },
+    { points: [[24.4, 14.3], [21.7, 11.5], [18, 10.4]], width: 0.65 }
+];
+export const twigWidth = (width: number) => (share: number) => width * (1 - 0.75 * share) + 0.05;
 
 /** The trunk of the old tree, from the ground up. */
 export const TRUNK: Point[] = [[35, -23], [32.3, -14.7], [31.1, -2.8], [32.3, 10.1], [33.5, 24], [32.5, 38]];
 export const trunkWidth = (share: number) => 5.9 - 4.4 * share + 7.8 * (1 - share) ** 11;
-const branchWidth = (share: number) => 3.2 * (1 - share) ** 0.8 + 0.3;
+export const branchWidth = (share: number) => 3.2 * (1 - share) ** 0.8 + 0.3;
 
 export const MOON_SHINE = 2.6;             // how far the moon shines, in times its radius
 
@@ -271,13 +280,8 @@ export function paintTree(): CanvasTexture {
     const context = createCanvas(TREE_AREA, 24);
     const strandColor = () => Math.random() < 0.25 ?
         mix('#6f6a45', '#5d7a3c', 0.6) : mix('#4a3a2a', '#8d7a4e', random(0.1, 0.9));
-    const tapering = (width: number) => (share: number) => width * (1 - 0.75 * share) + 0.05;
     const branches: { points: Point[], width: number }[] = [
-        // off the branch that the clock hangs from
-        { points: [[17.5, 16.4], [12.9, 19.8], [9.7, 24], [8, 28]], width: 1.1 },
-        { points: [[-4.6, 17.7], [-8.3, 20.7], [-9.7, 24], [-12, 27]], width: 0.7 },
-        { points: [[-13.8, 18.4], [-17, 15.7], [-21.2, 14.3]], width: 0.5 },
-        { points: [[24.4, 14.3], [21.7, 11.5], [18, 10.4]], width: 0.65 },
+        ...TWIGS,
         // the crown, in view when zoomed out
         { points: [[32.5, 18], [24, 27], [14, 31]], width: 2 },
         { points: [[33, 20], [42, 27], [50, 30]], width: 2 },
@@ -295,7 +299,7 @@ export function paintTree(): CanvasTexture {
     }
     context.lineTo(TREE_AREA.right, TREE_AREA.top);
     context.clip();
-    for (const { points, width } of branches) paintLimb(context, points, tapering(width), BARK, width * 16, strandColor);
+    for (const { points, width } of branches) paintLimb(context, points, twigWidth(width), BARK, width * 16, strandColor);
     paintLimb(context, BRANCH, branchWidth, BARK, 80, strandColor);
     paintLimb(context, TRUNK, trunkWidth, BARK, 190, strandColor);
 

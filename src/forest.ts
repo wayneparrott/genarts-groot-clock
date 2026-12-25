@@ -1,5 +1,5 @@
 import {
-    AddEquation, AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DynamicDrawUsage, Group, LineBasicMaterial,
+    AddEquation, AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, DynamicDrawUsage, Group, LineBasicMaterial,
     LineSegments, MathUtils as ThreeMath, Mesh, Object3D, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, PlaneGeometry, Points, ShaderMaterial, Sprite,
     SpriteMaterial, Texture, Vector2, Vector3
 } from "./three-component";
@@ -9,6 +9,7 @@ import {
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
 import { BLOSSOMS, FLOWERS_AREA, paintFlowers } from "./forest-flowers-art";
+import { BRANCH_SNOW_AREA, WOODS_SNOW_AREA, paintBranchSnow, paintGroundSnow, paintRingSnow, paintWoodsSnow, ringSnowArea } from "./forest-snow-art";
 import { ForestWeather, WeatherPlan } from "./forest-weather";
 import { Light, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
@@ -53,6 +54,8 @@ const ANIMAL_RETRY_SECS = 60;             // when it is not the right time of da
 const ANIMAL_MOONLIGHT = new Color(0.75, 0.85, 1);
 const WHITE = new Color(0xffffff);
 const RAIN_GLOOM = new Color(0.74, 0.81, 0.86); // tints the scene when it rains
+const SNOW_GLOOM = new Color(0.86, 0.91, 0.97); // and when it snows
+const SNOW_MOONLIGHT = [0.35, 0.75];      // snow is brighter than the rest of the forest at night, most of all on the clock
 const DEER_ROW = 3;                       // of WOODS. It walks behind these trees
 
 const ROPE_GROW_SECS = 5;
@@ -102,7 +105,7 @@ type Rope = {
 export class Forest extends Object3D {
 
     private scenery?: Group;              // painted when the forest is first shown
-    private woods = new Array<{ material: ShaderMaterial, turns: number }>();
+    private woods = new Array<{ row: number, material: ShaderMaterial, turns: number }>(); // the trees, and the snow under them
     private swaying = new Array<ShaderMaterial>();
     private fade = { value: 0 };
     private swayTime = { value: 0 };
@@ -119,6 +122,11 @@ export class Forest extends Object3D {
     private light: Light;
     private weather: ForestWeather;
     private weatherPlan: WeatherPlan = 'now and then';
+    private snow = new Array<ShaderMaterial>();       // the pictures of the snow that lies
+    private frosted = new Array<{ material: ShaderMaterial, share: number }>();
+    private snowLight = { value: new Color() };
+    private ringSnowLight = { value: new Color() };
+    private flowers: ShaderMaterial;
     private thermometer?: Thermometer;
     private temperature: { celsius?: number, unit: TemperatureUnit } = { unit: 'fahrenheit' };
     private squirrel: Squirrel;
@@ -219,9 +227,9 @@ export class Forest extends Object3D {
 
     private updateAnimals(seconds: number): void {
         for (const visits of this.visits) visits.update(seconds);
-        this.deer.pan = -this.woods[DEER_ROW - 1].material.uniforms.shift.value * WOODS_TILE;
+        this.deer.pan = -this.woods.find(({ row }) => row == DEER_ROW - 1).material.uniforms.shift.value * WOODS_TILE;
         for (const animal of [this.squirrel, this.deer, this.owl, ...this.butterflies]) animal.update(seconds);
-        if (this.weather.now.rain > 0.2) {
+        if (this.weather.now.rain > 0.2 || this.weather.snowCover > 0.1) {
             for (const butterfly of this.butterflies) if (butterfly.visible) butterfly.flee();
         }
     }
@@ -235,11 +243,19 @@ export class Forest extends Object3D {
 
     private updateLight(): void {
         const light = this.light = lightAt(this.time());
-        const { clouds, rain } = this.weather.now;
+        const { clouds, rain, snow } = this.weather.now;
+        const { snowCover } = this.weather;
         const clear = 1 - clouds;
-        const gloom = WHITE.clone().lerp(RAIN_GLOOM, clouds);
+        const gloom = WHITE.clone().lerp(RAIN_GLOOM.clone().lerp(SNOW_GLOOM, snow / (rain + snow || 1)), clouds);
         this.woodsLight.value.copy(light.woods).multiply(gloom);
         this.nearLight.value.copy(light.near).multiply(gloom);
+        // clouds make it less gray than the rest
+        this.snowLight.value.copy(light.near).multiply(gloom.clone().lerp(WHITE, 0.6));
+        this.ringSnowLight.value.copy(this.snowLight.value).lerp(ANIMAL_MOONLIGHT, SNOW_MOONLIGHT[1] * light.moon);
+        this.snowLight.value.lerp(ANIMAL_MOONLIGHT, SNOW_MOONLIGHT[0] * light.moon);
+        for (const material of this.snow) material.uniforms.strength.value = snowCover;
+        for (const { material, share } of this.frosted) material.uniforms.frost.value = share * snowCover;
+        this.flowers.uniforms.strength.value = 1 - snowCover;
         this.beamLight.value.copy(light.beams);
         // the moon shines on the animals, or they would be hard to see
         this.animalLight.tint.value.copy(this.nearLight.value).lerp(ANIMAL_MOONLIGHT, 0.45 * light.moon)
@@ -253,7 +269,7 @@ export class Forest extends Object3D {
         this.sky.uniforms.skyMiddle.value.copy(light.skyMiddle).multiply(gloom);
         this.sky.uniforms.skyLow.value.copy(light.skyLow).multiply(gloom);
         this.sky.uniforms.stars.value = light.stars * clear;
-        this.fireflies.uniforms.glow.value = light.fireflies * Math.max(0, 1 - 2 * rain);
+        this.fireflies.uniforms.glow.value = light.fireflies * Math.max(0, 1 - 2 * rain) * (1 - snowCover);
         (this.ropeLines.material as LineBasicMaterial).color.copy(this.nearLight.value);
         for (const { material, glow } of this.beams) material.uniforms.strength.value = glow.value * light.beamStrength * (1 - 0.9 * clouds);
     }
@@ -277,7 +293,11 @@ export class Forest extends Object3D {
             mesh.material.uniforms.light = this.woodsLight;
             // a full turn moves the woods by whole tiles, so that they end up where they started
             const turns = Math.max(1, Math.round(PAN * WOODS_DEPTHS[i] * 2 * Math.PI / (WOODS_TILE * scale)));
-            this.woods.push({ material: mesh.material, turns });
+            this.woods.push({ row: i, material: mesh.material, turns });
+            const snow = this.addSnow(paintWoodsSnow(row), WOODS_SNOW_AREA, order++, WOODS_TILE);
+            snow.scale.copy(mesh.scale);
+            snow.position.copy(mesh.position);
+            this.woods.push({ row: i, material: snow.material, turns });
             if (i > 0) addMist(order++, -21, 3 + 4 * i, 0.35 * (i % 2 ? 1 : -1.4), 0.9);
         });
         const rainOrder = order++;
@@ -302,15 +322,24 @@ export class Forest extends Object3D {
         const foliage = [];
         const nearby = [
             this.addPicture(paintGround(), GROUND_AREA, order++, GROUND_TILE),
-            this.addPicture(paintTree(), TREE_AREA, order++)
+            this.addPicture(paintTree(), TREE_AREA, order + 1)
         ];
+        this.addSnow(paintGroundSnow(), GROUND_AREA, order, GROUND_TILE);
+        order += 2;
         this.thermometer = new Thermometer(this.addPart, () => order++, this.animalLight.tint);
+        this.addSnow(paintBranchSnow(), BRANCH_SNOW_AREA, order++);
+        const ringSnow = this.addSnow(paintRingSnow(this.ringRadius), ringSnowArea(this.ringRadius), IN_FRONT - 1);
+        ringSnow.material.uniforms.light = this.ringSnowLight;
+        ringSnow.material.side = DoubleSide;
+        this.add(ringSnow); // it turns with the clock, not with the scenery
         nearby.push(
             foliage[0] = this.addPicture(paintFoliage(), TREE_AREA, order++),
             foliage[1] = this.addPicture(paintFerns(), FERNS_AREA, IN_FRONT),
             foliage[2] = this.addPicture(paintFlowers(), FLOWERS_AREA, IN_FRONT + 0.1)
         );
         for (const { material } of nearby) material.uniforms.light = this.nearLight;
+        this.flowers = foliage[2].material;
+        this.frosted = [{ material: foliage[0].material, share: 0.35 }, { material: foliage[1].material, share: 0.6 }];
         this.swaying.push(...foliage.map(({ material }) => material));
         this.thermometer.show(this.temperature.celsius, this.temperature.unit);
         this.createBranchAnimals(order++);
@@ -320,6 +349,14 @@ export class Forest extends Object3D {
         this.scheduleVisits();
         this.createRopes();
         this.createFireflies();
+    }
+
+    /** Add a picture of snow, which shows once it has snowed. */
+    private addSnow(texture: Texture, area: Area, renderOrder: number, tile?: number): Mesh<PlaneGeometry, ShaderMaterial> {
+        const mesh = this.addPicture(texture, area, renderOrder, tile);
+        mesh.material.uniforms.light = this.snowLight;
+        this.snow.push(mesh.material);
+        return mesh;
     }
 
     private readonly addPart = (texture: Texture, area: Area, renderOrder: number, tile?: number) =>
@@ -359,7 +396,7 @@ export class Forest extends Object3D {
                 { visits: squirrel, canCome: () => !this.owl.visible },
                 { visits: deer, canCome: () => true },
                 { visits: owl, canCome: () => !this.squirrel.visible },
-                ...butterflies.map(visits => ({ visits, canCome: () => this.weather.now.rain == 0 })));
+                ...butterflies.map(visits => ({ visits, canCome: () => this.canFlutter() })));
         }
         for (let i = performers.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
@@ -373,6 +410,11 @@ export class Forest extends Object3D {
         return performers;
     }
 
+    /** Butterflies need dry weather and flowers. */
+    private canFlutter(): boolean {
+        return this.weather.now.rain == 0 && this.weather.snowCover == 0;
+    }
+
     private scheduleVisits(): void {
         const schedule = (waitSecs: number[], canVisit: () => boolean, animal: Squirrel | Deer | Owl | Butterfly) => new Visits(
             () => WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(waitSecs[0], waitSecs[1]),
@@ -382,7 +424,7 @@ export class Forest extends Object3D {
             schedule(DEER_WAIT_SECS, () => true, this.deer),
             schedule(OWL_WAIT_SECS, () => this.light.moon > 0.9 && !this.squirrel.visible, this.owl),
             ...this.butterflies.map(butterfly => schedule(
-                BUTTERFLY_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.clouds == 0, butterfly))
+                BUTTERFLY_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.clouds == 0 && this.canFlutter(), butterfly))
         ];
     }
 
@@ -520,6 +562,7 @@ export class Forest extends Object3D {
                 light: { value: new Color(0xffffff) },
                 shift: { value: 0 },
                 sway: { value: 0 },
+                frost: { value: 0 },
                 size: { value: new Vector2(area.right - area.left, area.top - area.bottom) }
             },
             vertexShader: `
@@ -530,7 +573,7 @@ export class Forest extends Object3D {
                 }`,
             fragmentShader: `
                 uniform sampler2D picture;
-                uniform float fade, time, strength, shift, sway;
+                uniform float fade, time, strength, shift, sway, frost;
                 uniform vec2 size;
                 uniform vec3 light;
                 varying vec2 vUv;
@@ -542,7 +585,9 @@ export class Forest extends Object3D {
                             sin(time * 1.1 + at.x * 0.35 + at.y * 0.5) + 0.5 * sin(time * 2.3 + at.x * 1.1 - at.y * 0.8),
                             0.6 * sin(time * 1.4 + at.x * 0.6));
                     }
-                    gl_FragColor = texture2D(picture, uv) * vec4(light, 1.0) * strength * fade;
+                    vec4 color = texture2D(picture, uv);
+                    color.rgb = mix(color.rgb, vec3(0.95, 0.97, 1.0) * color.a, frost);
+                    gl_FragColor = color * vec4(light, 1.0) * strength * fade;
                 }`,
             depthTest: false,
             depthWrite: false,
