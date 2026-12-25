@@ -27,7 +27,8 @@ In the forest clearing the clock hangs from the branch of an old tree, and the l
 The tree can also carry a thermometer. Switch it on in the panel, and a vine climbs past the numbers carved around the trunk, as high as it is warm outside. In the cold it has small frosted leaves and a closed bud, on a hot day it is lush and in bloom. The thermometer is off at first. The weather comes from [Open-Meteo](https://open-meteo.com/), and your town is sent there only once you enter it. You need a wide window to see the tree. 
 
 The Sound tab of the panel turns on sound: a quiet background of wind, leaves and a few far-off notes, and a wooden chime at the top of the hour. 
-With the sound on, it has other background sounds and chimes, the volumes, and a switch for the knocks that count the hours. The sounds are made live in the browser, so the background never repeats.
+With the sound on, it has other background sounds and chimes, the volumes, and a switch for the knocks that count the hours. The sounds are made live in the browser, so the background never repeats. 
+The birds follow the season: they sing in full from spring to autumn, give only a few single calls in winter, and are almost silent while it snows or rains hard in the forest.
 
 Key technologies used include: TypeScript, the [three.js](https://threejs.org) 
 library for graphics, the [Greensock](https://greensock.com/) tween 

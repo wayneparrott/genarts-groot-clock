@@ -1,4 +1,4 @@
-import { BackgroundName, Chime, ChimeName, WoodSound } from "./wood-sound";
+import { BackgroundName, Birdsong, Chime, ChimeName, WoodSound } from "./wood-sound";
 
 
 const STORAGE_KEY = 'groot-clock-sound';
@@ -51,8 +51,11 @@ export class ClockSound {
     private panel = document.getElementById('sound-panel') as HTMLFormElement;
     private toggle = document.getElementById('sound-toggle') as HTMLButtonElement;
 
-    /** @param onHourChime - called when the chime for the hour starts */
-    constructor(private onHourChime: () => void) {
+    /**
+     * @param onHourChime - called when the chime for the hour starts
+     * @param birdsong - tells how the birds sing at the moment
+     */
+    constructor(private onHourChime: () => void, private birdsong: () => Birdsong) {
         try {
             Object.assign(this.settings, JSON.parse(localStorage.getItem(STORAGE_KEY)));
         } catch {
@@ -80,7 +83,7 @@ export class ClockSound {
         if (this.isPlaying()) this.wood.crunch(leafs);
     }
 
-    /** A few chirps of the bird on the clock. */
+    /** The bird on the clock sings, or calls once. */
     sing(): void {
         if (this.isPlaying()) this.wood.sing();
     }
@@ -197,6 +200,7 @@ export class ClockSound {
             this.context.addEventListener('statechange', () => this.apply());
             this.wood = new WoodSound(this.context);
             this.wood.setRain(this.rain);
+            this.wood.birdsong = this.birdsong;
         }
         this.context.resume();
         this.apply();

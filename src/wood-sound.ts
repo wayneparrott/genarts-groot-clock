@@ -4,6 +4,9 @@ import { MathUtils } from "./util";
 export type BackgroundName = 'kalimba' | 'flute' | 'woods';
 export type ChimeName = 'marimba' | 'bamboo' | 'log';
 
+/** How the birds sing: in full, only single calls as in winter, or hardly at all. */
+export type Birdsong = 'song' | 'calls' | 'hush';
+
 // One scale for everything, so that a chime always fits the notes around it.
 const NOTE = {
     D3: 146.83, A3: 220, B3: 246.94, D4: 293.66, E4: 329.63, Fs4: 369.99, A4: 440, B4: 493.88,
@@ -24,6 +27,10 @@ const STRIKE_SECS = 1.6;                  // from one knock that counts the hour
 const WIND = [0.16, 0.55];                // the breeze wanders between these. 0 is still
 const WIND_CHANGE_SECS = [2.5, 6];
 const GUST_SECS = 6;
+const SONG_WAIT_SECS = [14, 45];          // from one bird in the woods to the next
+const CALL_WAIT_SECS = [70, 180];         // and when they only call
+const HUSH_CALL_CHANCE = 0.2;             // that one calls after such a wait all the same
+const CALL_LOUDNESS = 0.6;                // next to a song
 const FADE_IN_SECS = 2;
 const FADE_OUT_SECS = 1.2;
 
@@ -62,6 +69,9 @@ export class WoodSound {
     /** Set the gain of these to change how loud the background, or the chimes, are. */
     readonly backgroundVolume: GainNode;
     readonly chimeVolume: GainNode;
+
+    /** Asked before each time a bird sings. */
+    birdsong: () => Birdsong = () => 'song';
 
     private background?: Background;
     private rain = 0;
@@ -153,8 +163,9 @@ export class WoodSound {
         this.startBreeze(t, 0.17, 0.07, 0.42);
         const far = this.background.far.input;
         this.repeat(t + 4, at => {
-            this.singBird(far, at, randomIn([0.02, 0.04]));
-            return randomIn([14, 45]);
+            const birdsong = this.birdsong();
+            if (birdsong != 'hush' || random() < HUSH_CALL_CHANCE) this.singBird(far, at, randomIn([0.02, 0.04]), birdsong);
+            return randomIn(birdsong == 'song' ? SONG_WAIT_SECS : CALL_WAIT_SECS);
         });
         this.repeat(t + randomIn([9, 14]), at => {
             this.creak(far, at, randomIn([0.025, 0.045]));
@@ -276,9 +287,9 @@ export class WoodSound {
         if (leafs > 4) this.playNoise(this.filter('lowpass', 260, 0.5, input), this.pink, t, 0.01, 0.1, 0.25 * loud);
     }
 
-    /** A bird that sings close by. Only heard along with a background. */
+    /** A bird that sings, or calls once, close by. Only heard along with a background. */
     sing(): void {
-        if (this.background) this.singBird(this.background.far.input, this.context.currentTime + 0.02, 0.07);
+        if (this.background) this.singBird(this.background.far.input, this.context.currentTime + 0.02, 0.07, this.birdsong());
     }
 
     /** A squirrel that scolds. Only heard along with a background. */
@@ -510,10 +521,13 @@ export class WoodSound {
         breath.stop(end);
     }
 
-    private singBird(to: AudioNode, t: number, loud: number): void {
+    /** A few chirps that bend up, or a single soft one that only falls. */
+    private singBird(to: AudioNode, t: number, loud: number, birdsong: Birdsong): void {
+        const sings = birdsong == 'song';
+        if (!sings) loud *= CALL_LOUDNESS;
         const pitch = randomIn([2300, 3300]);
-        const bend = randomIn([1.1, 1.35]);
-        const notes = Math.floor(randomIn([2, 6]));
+        const bend = sings ? randomIn([1.1, 1.35]) : 0.97;
+        const notes = sings ? Math.floor(randomIn([2, 6])) : 1;
         for (let i = 0; i < notes; i++) {
             const seconds = randomIn([0.07, 0.14]);
             const frequency = pitch * randomIn([0.94, 1.06]);
