@@ -8,12 +8,13 @@ import {
     paintBeam, paintFerns, paintFoliage, paintGlow, paintGround, paintMoon, paintTree, paintWoods
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
-import { BLOSSOMS, FLOWERS_AREA, MUSHROOMS_AREA, paintFlowers, paintMushroomGlow, paintMushrooms } from "./forest-flowers-art";
+import { BLOSSOMS, FLOWERS_AREA, paintFlowers } from "./forest-flowers-art";
 import { ForestWeather } from "./forest-weather";
 import { Light, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
 import { Moonlight } from "./moonlight";
 import { MathUtils } from "./util";
+import { TemperatureUnit, Thermometer } from "./thermometer";
 import { Performer, Visits } from "./visits";
 import { gsap } from "gsap";
 
@@ -117,11 +118,13 @@ export class Forest extends Object3D {
 
     private light: Light;
     private weather: ForestWeather;
+    private weatherOn = true;
+    private thermometer?: Thermometer;
+    private temperature: { celsius?: number, unit: TemperatureUnit } = { unit: 'fahrenheit' };
     private squirrel: Squirrel;
     private deer: Deer;
     private owl: Owl;
     private butterflies = new Array<Butterfly>();
-    private mushroomGlow: ShaderMaterial;
     private visits = new Array<Visits>();
 
     /** Called when the squirrel scolds, and when the owl hoots. */
@@ -158,6 +161,18 @@ export class Forest extends Object3D {
         gsap.fromTo(this, { ropeGrowth: 0 }, { ropeGrowth: 1, duration: ROPE_GROW_SECS, delay: FADE_SECS * 0.6, ease: 'power1.in' });
     }
 
+    /** Show the temperature on the trunk, or take the thermometer away. Call at any time. */
+    setTemperature(celsius: number | undefined, unit: TemperatureUnit): void {
+        this.temperature = { celsius, unit };
+        this.thermometer?.show(celsius, unit);
+    }
+
+    /** Whether showers and thick mist come. Call at any time. */
+    setWeather(on: boolean): void {
+        this.weatherOn = on;
+        this.weather?.setEnabled(on);
+    }
+
     hide(): void {
         gsap.killTweensOf([this.fade, this]);
         this.moonlight.set(0);
@@ -192,6 +207,7 @@ export class Forest extends Object3D {
         this.scenery.scale.y = Math.max(MIN_TILT, level);
         const turn = level > 1e-4 ? Math.atan2(-view.x, -view.z) / (2 * Math.PI) : 0;
         for (const { material, turns } of this.woods) material.uniforms.shift.value = -turn * turns;
+        this.thermometer.update(this.light.moon);
         this.updateAnimals(seconds);
         this.weather.update(seconds, this.wind, this.light.moon, this.camera.position.length() / START_DISTANCE,
             Math.abs(Math.cos(2 * Math.PI * turn)));
@@ -236,7 +252,6 @@ export class Forest extends Object3D {
         this.sky.uniforms.skyMiddle.value.copy(light.skyMiddle).multiply(gloom);
         this.sky.uniforms.skyLow.value.copy(light.skyLow).multiply(gloom);
         this.sky.uniforms.stars.value = light.stars * clear;
-        this.mushroomGlow.uniforms.strength.value = light.moon;
         this.fireflies.uniforms.glow.value = light.fireflies * Math.max(0, 1 - 2 * rain);
         (this.ropeLines.material as LineBasicMaterial).color.copy(this.nearLight.value);
         for (const { material, glow } of this.beams) material.uniforms.strength.value = glow.value * light.beamStrength * (1 - 0.9 * clouds);
@@ -286,18 +301,21 @@ export class Forest extends Object3D {
         const foliage = [];
         const nearby = [
             this.addPicture(paintGround(), GROUND_AREA, order++, GROUND_TILE),
-            this.addPicture(paintTree(), TREE_AREA, order++),
+            this.addPicture(paintTree(), TREE_AREA, order++)
+        ];
+        this.thermometer = new Thermometer(this.addPart, () => order++, this.animalLight.tint);
+        nearby.push(
             foliage[0] = this.addPicture(paintFoliage(), TREE_AREA, order++),
             foliage[1] = this.addPicture(paintFerns(), FERNS_AREA, IN_FRONT),
-            foliage[2] = this.addPicture(paintFlowers(), FLOWERS_AREA, IN_FRONT + 0.1),
-            this.addPicture(paintMushrooms(), MUSHROOMS_AREA, IN_FRONT + 0.2)
-        ];
+            foliage[2] = this.addPicture(paintFlowers(), FLOWERS_AREA, IN_FRONT + 0.1)
+        );
         for (const { material } of nearby) material.uniforms.light = this.nearLight;
         this.swaying.push(...foliage.map(({ material }) => material));
-        this.mushroomGlow = this.addPicture(paintMushroomGlow(), MUSHROOMS_AREA, IN_FRONT + 0.3).material;
+        this.thermometer.show(this.temperature.celsius, this.temperature.unit);
         this.createBranchAnimals(order++);
         addMist(IN_FRONT + 2, -25, -13, 0.8, 0.75);
         this.weather.addRain(rainOrder, IN_FRONT + 3);
+        this.weather.setEnabled(this.weatherOn);
         this.scheduleVisits();
         this.createRopes();
         this.createFireflies();

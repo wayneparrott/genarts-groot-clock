@@ -14,6 +14,8 @@ import { Parade, Visits } from "./visits";
 import { ClockSound } from "./clock-sound";
 import { Theme, ThemePainter } from "./themes";
 import { DialName } from "./dial-name";
+import { DIGITS } from "./digits";
+import { TemperatureUnit } from "./thermometer";
 import { gsap } from "gsap";
 
 
@@ -89,20 +91,6 @@ const TWO_PI = 2 * Math.PI;
 
 const randomIn = ([min, max]: number[]) => MathUtils.random(min, max);
 
-// The strokes that draw each digit, as [x,y] points a vine grows through. A digit is 1 high,
-// with y = 0 at its middle and x = 0 at its left edge.
-const DIGITS: { width: number, strokes: number[][][] }[] = [
-    { width: 0.6, strokes: [[[0.3, 0.5], [0.06, 0.3], [0, 0], [0.06, -0.3], [0.3, -0.5], [0.54, -0.3], [0.6, 0], [0.54, 0.3], [0.3, 0.5]]] },
-    { width: 0.25, strokes: [[[0, 0.27], [0.13, 0.37], [0.25, 0.5], [0.25, 0.25], [0.25, 0], [0.25, -0.25], [0.25, -0.5]]] },
-    { width: 0.6, strokes: [[[0.02, 0.27], [0.1, 0.44], [0.3, 0.5], [0.52, 0.42], [0.56, 0.2], [0.42, -0.04], [0.2, -0.27], [0, -0.48], [0.2, -0.48], [0.4, -0.48], [0.6, -0.48]]] },
-    { width: 0.57, strokes: [[[0.02, 0.38], [0.25, 0.5], [0.48, 0.41], [0.5, 0.2], [0.38, 0.06], [0.2, 0.03], [0.42, -0.02], [0.56, -0.2], [0.48, -0.42], [0.25, -0.5], [0, -0.38]]] },
-    { width: 0.62, strokes: [[[0.4, 0.5], [0.27, 0.28], [0.13, 0.04], [0, -0.18], [0.2, -0.18], [0.4, -0.18], [0.62, -0.18]], [[0.44, 0.5], [0.44, 0.17], [0.44, -0.17], [0.44, -0.5]]] },
-    { width: 0.57, strokes: [[[0.54, 0.49], [0.3, 0.49], [0.08, 0.49], [0.06, 0.28], [0.04, 0.06], [0.28, 0.13], [0.5, 0.03], [0.57, -0.18], [0.47, -0.41], [0.24, -0.5], [0, -0.4]]] },
-    { width: 0.58, strokes: [[[0.46, 0.5], [0.22, 0.33], [0.05, 0.06], [0, -0.22], [0.1, -0.44], [0.3, -0.5], [0.5, -0.42], [0.58, -0.2], [0.49, 0], [0.3, 0.07], [0.12, 0], [0.02, -0.15]]] },
-    { width: 0.58, strokes: [[[0, 0.48], [0.2, 0.48], [0.4, 0.48], [0.58, 0.48], [0.46, 0.22], [0.34, -0.02], [0.25, -0.26], [0.2, -0.5]]] },
-    { width: 0.58, strokes: [[[0.29, 0.04], [0.09, 0.14], [0.06, 0.34], [0.29, 0.5], [0.52, 0.34], [0.49, 0.14], [0.29, 0.04], [0.06, -0.1], [0, -0.3], [0.1, -0.45], [0.29, -0.5], [0.48, -0.45], [0.58, -0.3], [0.52, -0.1], [0.29, 0.04]]] },
-    { width: 0.58, strokes: [[[0.56, 0.15], [0.46, 0], [0.28, -0.07], [0.09, 0], [0, 0.2], [0.08, 0.42], [0.28, 0.5], [0.48, 0.44], [0.58, 0.22], [0.53, -0.06], [0.36, -0.33], [0.12, -0.5]]] }
-];
 const DIGIT_GAP = 0.24;
 
 const LEAF_IMG_BASE64 = 'data:image/png;base64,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';
@@ -684,6 +672,20 @@ export class GrootClock extends ThreeComponent {
         if (inForest) this.forest?.show();
         else this.forest?.hide();
         this.ground.visible = !inForest; // the forest has grass instead
+    }
+
+    /**
+     * Show the temperature on the tree of the forest, or take the thermometer away.
+     *
+     * @param celsius - without it the scale stays off the tree too
+     */
+    setTemperature(celsius: number | undefined, unit: TemperatureUnit): void {
+        this.forest?.setTemperature(celsius, unit);
+    }
+
+    /** Whether the forest gets showers and thick mist. */
+    setWeather(on: boolean): void {
+        this.forest?.setWeather(on);
     }
 
     /** Color the clock and its leafs. Without a theme they get their own colors back. */

@@ -13,6 +13,7 @@ const SHOWER_SECS = [2.5 * 60, 5 * 60];
 const MIST_WAIT_SECS = [12 * 60, 30 * 60];
 const MIST_SECS = [2 * 60, 4 * 60];
 const THIN_MIST = 0.16;                   // on a clear day
+const CLEARING_SECS = 8;                  // when the weather is switched off
 const DRYING_SECS = 100;                  // it drips for this long after a shower
 const TOP = 27;                           // rain falls from above the view
 
@@ -45,6 +46,7 @@ export class ForestWeather {
     /** From 0 to 1. The scene is darker under clouds. */
     readonly now = { clouds: 0, rain: 0, mist: THIN_MIST };
 
+    private enabled = true;
     private wetness = 0;
     private timeline?: gsap.core.Timeline;
     private showers: Visits;
@@ -102,6 +104,16 @@ export class ForestWeather {
         this.scenery.add(this.rain, this.drips);
     }
 
+    /** Whether showers and thick mist come. Switched off, the weather clears up within seconds. */
+    setEnabled(enabled: boolean): void {
+        if (enabled == this.enabled) return;
+        this.enabled = enabled;
+        if (enabled || !this.timeline) return;
+        this.timeline.kill();
+        for (const visits of [this.showers, this.mists]) visits.postpone();
+        this.begin(() => undefined).to(this.now, { clouds: 0, rain: 0, mist: THIN_MIST, duration: CLEARING_SECS, ease: 'sine.inOut' });
+    }
+
     /** Back to thin mist, at once. */
     clear(): void {
         this.timeline?.kill();
@@ -119,8 +131,10 @@ export class ForestWeather {
      * @param turned - how wide the clock looks from the side the camera is on, from 0 to 1
      */
     update(seconds: number, wind: number, night: number, distance: number, turned: number): void {
-        this.showers.update(seconds);
-        this.mists.update(seconds);
+        if (this.enabled) {
+            this.showers.update(seconds);
+            this.mists.update(seconds);
+        }
         const { rain, mist } = this.now;
         const drying = Math.max(0, this.wetness - seconds / DRYING_SECS);
         this.wetness = rain > this.wetness ? Math.min(rain, this.wetness + seconds / 15) : Math.max(rain, drying);
