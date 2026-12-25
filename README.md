@@ -20,7 +20,7 @@ If there is no pile yet, it looks up at the clock until a few leaves come down. 
 A few times an hour a red bird woven from vines flies in and perches on top of the clock. It hops, preens, sings, watches the second hand go by, 
 and leaves when it feels like it, or when a gust or the aardvark startles it. You can [see it right away](https://wayneparrott.github.io/genarts-groot-clock/?bird) too.
 
-The leaf button in the corner opens a panel where you pick a theme. Warm parchment, misty woods and pale cyan change the background. 
+The leaf button in the corner opens a panel where you pick a theme. The clock starts in the forest clearing. Warm parchment, misty woods and pale cyan change the background. 
 Midnight ember, neon jungle, cobalt and gold, sunset, northern lights and color wheel also recolor the vines, leaves, numbers and hands. 
 In the forest clearing the clock hangs from the branch of an old tree, and the light follows the time of day, from pink mist at dawn to moonbeams and fireflies at night. A squirrel runs along the branch by day, an owl lands on it at night, and now and then a deer passes in the mist. Wildflowers grow by the tree, and butterflies visit them by day. Sometimes the mist thickens, or a light shower passes and leaves the branch dripping. The panel also turns on sound: a quiet background of wind, leaves and a few far-off notes, and a wooden chime at the top of the hour. 
 With the sound on, the panel has other background sounds and chimes, the volumes, and a switch for the knocks that count the hours. The sounds are made live in the browser, so the background never repeats.
