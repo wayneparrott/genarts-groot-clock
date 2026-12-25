@@ -1,5 +1,27 @@
 const path = require('path')
 const CopyPlugin = require('copy-webpack-plugin')
+const { Compilation, sources } = require('webpack')
+
+/**
+ * Gives the script a new address in the page for each version. Browsers keep files for a while,
+ * and an old script on a new page can fail to start the clock.
+ */
+class VersionedScriptPlugin {
+    apply(compiler) {
+        compiler.hooks.thisCompilation.tap('VersionedScript', compilation => {
+            const stage = Compilation.PROCESS_ASSETS_STAGE_REPORT // once the hashes are final
+            compilation.hooks.processAssets.tap({ name: 'VersionedScript', stage }, () => {
+                const { hash } = compilation.entrypoints.get('main').getEntrypointChunk()
+                compilation.updateAsset('index.html', page => {
+                    const html = page.source().toString()
+                    const versioned = html.replace(/index\.js(?=["'\s>])/, `index.js?v=${hash}`)
+                    if (versioned == html) throw new Error('index.html does not load index.js')
+                    return new sources.RawSource(versioned)
+                })
+            })
+        })
+    }
+}
 
 module.exports = {
     mode: 'development',
@@ -19,6 +41,7 @@ module.exports = {
     // three.js alone is larger than webpack's default 244 KiB size warning
     performance: { maxAssetSize: 1000000, maxEntrypointSize: 1000000 },
     plugins: [
-        new CopyPlugin({ patterns: ['src/index.html'] })
+        new CopyPlugin({ patterns: ['src/index.html'] }),
+        new VersionedScriptPlugin()
     ]
 }

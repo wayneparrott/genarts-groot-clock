@@ -146,7 +146,11 @@ export class GrootClock extends ThreeComponent {
 
         const canvas = document.getElementById("scene");
         this.initThree(canvas);
-        this.addSound();
+        try {
+            this.addSound();
+        } catch (error) {
+            console.error('The clock runs without sound', error);
+        }
 
         console.log(REVISION);
     }

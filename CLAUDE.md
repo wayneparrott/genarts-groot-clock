@@ -46,4 +46,6 @@ There are no automated tests. Check a visual or timing change by looking at it i
 
 ## Deployment
 
+Browsers keep files from GitHub Pages for 10 minutes. The build adds a hash to the script's address, so a new page never runs with an old script. Do not link to a file of our own from the page without such a hash.
+
 A push to `master` publishes `dist/` to https://wayneparrott.github.io/genarts-groot-clock/ through `.github/workflows/pages.yml`. Pull requests only run the build.
