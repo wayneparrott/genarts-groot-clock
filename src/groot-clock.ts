@@ -117,6 +117,7 @@ export class GrootClock extends ThreeComponent {
     private hourHand = new Object3D();
     private minuteHand = new Object3D();
     private secondHand = new Object3D();
+    private ground = new Object3D();
 
     private timeline = gsap.timeline();
     private leafFall: LeafFall;
@@ -288,6 +289,7 @@ export class GrootClock extends ThreeComponent {
             this.scene.add(this.leafFall.mesh);
             this.timeline.call(() => this.leafFall.start(), null, LEAF_FALL_START_SECS);
             this.createGround(material);
+            this.scene.add(this.ground);
             this.forest = new Forest(this.leafMaterial.map, FACE_RADIUS + 0.4, this.camera,
                 leaf => this.leafFall.addWavingLeaf(leaf));
             this.scene.add(this.forest);
@@ -460,7 +462,7 @@ export class GrootClock extends ThreeComponent {
                 segmentCount: path.length * 3,
                 material: material.clone()
             });
-            this.scene.add(line);
+            this.ground.add(line);
             const distances = line.geometry.getAttribute('lineDistance');
             // start along with the ring, one vine after the other. Each is slow at first, as most
             // of its length is out of view
@@ -609,8 +611,10 @@ export class GrootClock extends ThreeComponent {
 
     /** Put the clock in a scene. Most backdrops are only a background, which is in index.html. */
     setBackdrop(name: string): void {
-        if (name == 'forest') this.forest?.show();
+        const inForest = name == 'forest';
+        if (inForest) this.forest?.show();
         else this.forest?.hide();
+        this.ground.visible = !inForest; // the forest has grass instead
     }
 
     start() {

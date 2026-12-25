@@ -12,7 +12,7 @@ export type Area = { left: number, right: number, bottom: number, top: number };
 type Point = [number, number];
 type Context = CanvasRenderingContext2D;
 
-export const GROUND_TOP = -19;            // a little behind the ground vines of the clock
+export const GROUND_TOP = -19;            // a little behind the pile of leaves
 export const WOODS_TILE = 90;             // the far woods repeat after this
 export const GROUND_TILE = 100;
 export const ROPE_X = 4.3;                // the clock hangs from the branch here, on both sides
