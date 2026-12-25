@@ -199,6 +199,122 @@ export function paintOwl(): { body: Part, head: Part, eyes: Part, lids: Part, wi
     };
 }
 
+// ---- owl in flight, seen from the side
+
+type WingParts = { arm: Part, hand: Part };
+
+export function paintFlyingOwl(): { body: Part, tail: Part, head: Part, eye: Part, legs: Part, nearWing: WingParts, farWing: WingParts } {
+    return {
+        // level, with the middle of the body at 0,0
+        body: paintPart(-2, 1.8, -1.2, 1.2, context => {
+            weave(context, [[-1.5, 0.02], [-0.6, 0.02], [0.3, 0], [1.05, 0.12]], [0.4, 1.05, 1.4, 1.4, 1.05], FEATHERS, FEATHER_STRANDS, 46);
+            weave(context, [[-1.15, -0.2], [-0.2, -0.36], [0.9, -0.2]], [0.2, 0.55, 0.62, 0.4], '#d8c096', ['#efdcb6', '#c4a577'], 14);
+            context.strokeStyle = '#5a4029';
+            context.lineWidth = 0.055;
+            for (let i = 0; i < 14; i++) {
+                const x = -0.85 + i * 0.13;
+                context.beginPath();
+                context.arc(x, -0.3 + (i % 2 ? 0.13 : -0.12) + 0.06 * x, 0.08, Math.PI / 2, 3 * Math.PI / 2);
+                context.stroke();
+            }
+        }),
+        // from the rump back
+        tail: paintPart(-1.9, 0.4, -0.7, 0.7, context => {
+            for (let i = 0; i < 5; i++) {
+                const y = (i - 2) * 0.13;
+                paintFeather(context, [0.1, y * 0.6], [-1.45 + 0.05 * Math.abs(i - 2), y * 1.6], 0.3, i % 2 ? '#6b4c32' : '#8a6845');
+            }
+        }),
+        // from the neck. The face looks forward, so little of it shows
+        head: paintPart(-1.1, 1.1, -0.9, 1.1, context => {
+            weave(context, [[0.05, 0.45], [-0.25, 0.68], [-0.6, 0.78]], [0.4, 0.24, 0.02], '#64472e', FEATHER_STRANDS, 6);
+            weave(context, [[-0.6, -0.02], [0, 0.05], [0.6, 0.02]], [0.8, 1.36, 1.46, 1.3, 0.75], FEATHERS, FEATHER_STRANDS, 40);
+            paintOval(context, 0.5, 0, 0.32, 0.54, '#64472e');
+            paintOval(context, 0.55, 0, 0.29, 0.49, FACE);
+            context.lineWidth = 0.035;
+            for (let i = 0; i < 26; i++) {
+                const angle = random(0, 2 * Math.PI);
+                context.strokeStyle = ['#a5845a', '#e8d2a8', '#8a6a45'][i % 3];
+                context.beginPath();
+                context.moveTo(0.57 + 0.16 * Math.cos(angle), 0.08 + 0.22 * Math.sin(angle));
+                context.lineTo(0.55 + 0.28 * Math.cos(angle), 0.47 * Math.sin(angle));
+                context.stroke();
+            }
+            weave(context, [[0.78, 0.02], [0.92, -0.1], [0.86, -0.27]], [0.16, 0.17, 0.02], '#d9a441', ['#f0c66a', '#a87420'], 3);
+        }),
+        eye: paintPart(0.2, 1, -0.3, 0.5, context => {
+            paintOval(context, 0.6, 0.12, 0.16, 0.23, '#3a2514');
+            paintOval(context, 0.61, 0.12, 0.135, 0.2, '#ffb91f');
+            paintOval(context, 0.65, 0.12, 0.075, 0.12, '#140c06');
+            paintOval(context, 0.67, 0.18, 0.03, 0.04, '#ffffff');
+        }),
+        legs: paintPart(-0.6, 0.8, -1.5, 0.4, context => {
+            for (const x of [0.16, -0.06]) {
+                weave(context, [[x * 0.5, 0], [x, -0.45], [x, -0.85]], [0.5, 0.36, 0.22], '#b89a6c', ['#d8c096', '#8a6845'], 7);
+                for (const toe of [-0.12, 0.08, 0.26]) {
+                    weave(context, [[x, -0.82], [x + toe * 0.8, -0.98], [x + toe, -1.16]], [0.13, 0.1, 0.03], '#d9a441', ['#b07c24'], 1);
+                }
+            }
+        }),
+        nearWing: paintWing(0),
+        farWing: paintWing(0.35)
+    };
+}
+
+/** Paint a feather with dark bars across it. */
+function paintFeather(context: Context, from: Point, to: Point, width: number, color: string, shade = 0): void {
+    const dark = (color: string) => mix(color, '#2a1d12', shade);
+    const [x, y] = [to[0] - from[0], to[1] - from[1]];
+    const length = Math.hypot(x, y);
+    const [acrossX, acrossY] = [-y / length, x / length];
+    weave(context, [from, [from[0] + x / 2 + acrossX * 0.04, from[1] + y / 2 + acrossY * 0.04], to],
+        [width * 0.8, width, width, width * 0.85, width * 0.15], dark(color), FEATHER_STRANDS.map(dark), 5);
+    context.strokeStyle = dark('#432e1d');
+    context.globalAlpha = 0.6;
+    context.lineWidth = 0.09;
+    for (const share of [0.45, 0.65, 0.84]) {
+        const half = width * 0.4;
+        const [middleX, middleY] = [from[0] + x * share, from[1] + y * share];
+        context.beginPath();
+        context.moveTo(middleX - acrossX * half, middleY - acrossY * half);
+        context.lineTo(middleX + acrossX * half, middleY + acrossY * half);
+        context.stroke();
+    }
+    context.globalAlpha = 1;
+}
+
+/**
+ * Paint a wing that is held straight up: the arm from the shoulder, and the hand from the wrist.
+ *
+ * @param shade - darkens the wing on the far side
+ */
+function paintWing(shade: number): WingParts {
+    const dark = (color: string) => mix(color, '#2a1d12', shade);
+    const colorOf = (i: number) => i % 2 ? '#7a583a' : '#a07c54';
+    const strands = FEATHER_STRANDS.map(dark);
+    return {
+        arm: paintPart(-2.2, 0.9, -0.5, 2.3, context => {
+            for (let i = 0; i < 7; i++) {
+                const y = 0.05 + i * 0.27;
+                paintFeather(context, [0.1, y], [-1.35 - 0.05 * i, y + 0.02 * i], 0.44, colorOf(i), shade);
+            }
+            weave(context, [[-0.3, 0], [-0.3, 0.8], [-0.35, 1.75]], [0.8, 0.9, 0.75], dark('#7a5a3c'), strands, 20);
+            weave(context, [[0.1, -0.1], [0.32, 0.8], [0.2, 1.7]], [0.6, 0.5, 0.42], dark('#64472e'), strands, 12);
+        }),
+        hand: paintPart(-2.2, 1, -0.5, 2.7, context => {
+            for (let i = 0; i < 9; i++) {
+                const share = i / 8;
+                const angle = Math.PI * (0.98 - 0.45 * share);
+                const from: Point = [-0.05 + 0.2 * share, 0.05 + 0.55 * share];
+                const length = 1.55 + 0.25 * Math.sin(share * Math.PI * 0.8);
+                paintFeather(context, from, [from[0] + length * Math.cos(angle), from[1] + length * Math.sin(angle)], 0.4, colorOf(i), shade);
+            }
+            weave(context, [[-0.35, 0], [-0.25, 0.5], [-0.05, 1.05]], [0.75, 0.6, 0.2], dark('#7a5a3c'), strands, 14);
+            weave(context, [[0.18, -0.05], [0.24, 0.6], [0.12, 1.4]], [0.42, 0.34, 0.05], dark('#64472e'), strands, 8);
+        })
+    };
+}
+
 // ---- butterfly, seen from above with its head up
 
 const BUTTERFLIES = [
