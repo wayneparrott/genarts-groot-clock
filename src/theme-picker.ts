@@ -7,14 +7,15 @@ const STORAGE_KEY = 'groot-clock-backdrop';
  * style in index.html, picked by the data-backdrop attribute of the page.
  *
  * @param paint - gives the clock the colors of a theme. Without a theme it has its own colors.
- *                Called right away with the saved choice, and again after each change
+ *                It also gets the value of the choice. Called right away with the saved choice,
+ *                and again after each change
  */
-export function bindThemePicker(paint: (theme?: Theme) => void): void {
+export function bindThemePicker(paint: (theme: Theme | undefined, name: string) => void): void {
     const panel = document.getElementById('sound-panel') as HTMLFormElement;
     const select = panel.elements.namedItem('backdrop') as HTMLSelectElement;
     const show = () => {
         document.documentElement.dataset.backdrop = select.value;
-        paint(THEMES[select.value]);
+        paint(THEMES[select.value], select.value);
     };
 
     try {

@@ -30,6 +30,13 @@
                 linear-gradient(#cbdac8 0%, #d9e4d2 30%, #e8ecda 58%, #f5f0de 82%, #f3e8cf 92%, #eadcbd 100%);
         }
 
+        /* seen only until the forest in src/forest.ts has faded in */
+        [data-backdrop=forest] body {
+            background:
+                var(--grain),
+                linear-gradient(#8fb092 0%, #bdd1ae 35%, #f0efd6 62%, #eef0d8 100%);
+        }
+
         [data-backdrop=cyan] body {
             background: lightcyan;
         }
@@ -240,6 +247,9 @@
                     <option value="sunset">Sunset</option>
                     <option value="aurora">Northern lights</option>
                     <option value="wheel">Color wheel</option>
+                </optgroup>
+                <optgroup label="Scene">
+                    <option value="forest">Forest clearing</option>
                 </optgroup>
             </select>
         </label>

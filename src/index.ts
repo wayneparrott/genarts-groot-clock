@@ -10,7 +10,10 @@ import { Lines } from "./lines";
 gsap.config({ nullTargetWarn: false });
 
 const clock = new GrootClock();
-bindThemePicker(theme => clock.setTheme(theme));
+bindThemePicker((theme, name) => {
+    clock.setTheme(theme);
+    clock.setBackdrop(name);
+});
 clock.start();
 
 // (new CrookedLinesExample()).start();

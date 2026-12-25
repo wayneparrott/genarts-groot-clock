@@ -7,6 +7,8 @@ import { MathUtils, ThreeUtils } from "./util";
 import { LeafFall, GROUND_HALF_DEPTH } from "./leaf-fall";
 import { Aardvark } from "./aardvark";
 import { Bird } from "./bird";
+import { Forest } from "./forest";
+import { Moonlight } from "./moonlight";
 import { Visits } from "./visits";
 import { ClockSound } from "./clock-sound";
 import { Theme, ThemePainter } from "./themes";
@@ -122,6 +124,7 @@ export class GrootClock extends ThreeComponent {
     private hourHand = new Object3D();
     private minuteHand = new Object3D();
     private secondHand = new Object3D();
+    private ground = new Object3D();
 
     private timeline = gsap.timeline();
     private painter = new ThemePainter();
@@ -129,6 +132,8 @@ export class GrootClock extends ThreeComponent {
     private leafFall: LeafFall;
     private aardvark: Aardvark;
     private bird: Bird;
+    private forest: Forest;
+    private moonlight = new Moonlight();
     private visits = new Array<Visits>();
     private aardvarkVisits?: Visits;
     private aardvarkCalled = false;
@@ -299,6 +304,10 @@ export class GrootClock extends ThreeComponent {
             this.scene.add(this.leafFall.mesh);
             this.timeline.call(() => this.leafFall.start(), null, LEAF_FALL_START_SECS);
             this.createGround(material);
+            this.scene.add(this.ground);
+            this.forest = new Forest(this.leafMaterial.map, FACE_RADIUS + 0.4, this.camera, this.moonlight,
+                leaf => this.leafFall.addWavingLeaf(leaf));
+            this.scene.add(this.forest);
             this.aardvark = new Aardvark(this.leafMaterial.map, GROUND_Y, this.leafFall, this.camera);
             this.scene.add(this.aardvark);
             this.bird = new Bird(BIRD_PERCH_RADIUS, this.leafFall, this.camera,
@@ -404,11 +413,15 @@ export class GrootClock extends ThreeComponent {
 
         // draw numbers, they all sprout from the ring at once and grow at different rates
         for (const hour of NUMBERS) {
-            this.scene.add(this.createNumber(hour, material, NUMBER_START_SECS,
-                MathUtils.random(NUMBER_GROW_SECS[0], NUMBER_GROW_SECS[1])));
+            const num = this.createNumber(hour, material, NUMBER_START_SECS,
+                MathUtils.random(NUMBER_GROW_SECS[0], NUMBER_GROW_SECS[1]));
+            this.scene.add(num);
+            this.moonlight.shineOn(num, 1);
         }
 
         this.addDialName();
+        for (const part of [this.hourHand, this.minuteHand, this.secondHand, this.dialName]) this.moonlight.shineOn(part, 1);
+        this.moonlight.shineOn(this.face, 0.45);
     }
 
     /** Write the maker's name on the dial, behind the hands. */
@@ -502,7 +515,7 @@ export class GrootClock extends ThreeComponent {
                 segmentCount: path.length * 3,
                 material: material.clone()
             });
-            this.scene.add(line);
+            this.ground.add(line);
             this.painter.addVine(line, 'ground', GROUND_LINE_LEN);
             const distances = line.geometry.getAttribute('lineDistance');
             // start along with the ring, one vine after the other. Each is slow at first, as most
@@ -652,6 +665,14 @@ export class GrootClock extends ThreeComponent {
             MathUtils.random(0.3, 0.85), MathUtils.random(0.75, 1), MathUtils.random(0.25, 0.42));
     }
 
+    /** Put the clock in a scene. The other choices are only a background, which is in index.html. */
+    setBackdrop(name: string): void {
+        const inForest = name == 'forest';
+        if (inForest) this.forest?.show();
+        else this.forest?.hide();
+        this.ground.visible = !inForest; // the forest has grass instead
+    }
+
     /** Color the clock and its leafs. Without a theme they get their own colors back. */
     setTheme(theme?: Theme): void {
         this.painter.paint(theme);
@@ -693,6 +714,7 @@ export class GrootClock extends ThreeComponent {
         const seconds = now - (this.prevFrameTime || now);
         if (this.leafFall) this.leafFall.update(seconds);
         if (this.leafFall) this.updateCreatures(seconds);
+        this.forest?.update(seconds, this.leafFall.isWindy());
         this.prevFrameTime = now;
     }
 
