@@ -9,6 +9,7 @@ import { gsap } from "gsap";
 
 
 const WALK_SPEED = 3.4;                   // units per second
+const HURRY_SPEED = 5.5;                  // when it was called
 const WADE_SPEED = 2.8;                   // through the pile and away
 const RAMP_SECS = 0.7;                    // to get going, and to stop
 const STRIDE = 2.6;                       // how far it walks while each foot takes one step
@@ -21,6 +22,12 @@ const DIG_SECS = 4.2;
 const DIG_RATE = 1.9;                     // strokes per second of each paw
 const DIG_LEAFS = 6;                      // leafs each stroke flicks up
 const DIG_HEIGHT = 1.3;                   // it digs where the pile gets this tall
+
+const PILE_HEIGHT = 2.5;                  // it only plays in a pile this tall
+
+const CLICK_WAIT_SECS = [6, 14];          // from one time it clicks its tongue to the next
+const CLICKS = [2, 3];                    // each time
+const CLICK_SECS = 0.19;                  // from one click to the next
 
 const ROLL_SECS = 3.6;                    // from flopping over until it gets up again
 const ROLL_LEAFS = 3;                     // leafs it throws up at a time while it rolls
@@ -84,6 +91,9 @@ const walkEase = (seconds: number) => (progress: number) => {
  */
 export class Aardvark extends Group {
 
+    /** Called when it clicks its tongue, with how many times and the seconds from one to the next. */
+    onClick?: (count: number, seconds: number) => void;
+
     private pose = {
         x: 0,               // of the body, along the way it walks. 0 is the middle of the pile
         neck: 0,            // these turn up from the resting pose, in radians
@@ -105,6 +115,9 @@ export class Aardvark extends Group {
     private strokes = 0;
     private rustledAt = 0;
     private thrownAt = 0;
+    private untilClick = 0;
+    private clickedAt = 0;
+    private clicks = 0;
     private height = 0;     // of the ground below the body
     private pitch = 0;
 
@@ -186,8 +199,19 @@ export class Aardvark extends Group {
         this.add(this.figure);
     }
 
-    /** Start a visit, unless one is going on. Calls onLeft when it has left. */
-    visit(onLeft?: () => void): void {
+    /** Whether there is a pile to play in. */
+    hasPile(): boolean {
+        return this.leafFall.pileHeight() >= PILE_HEIGHT;
+    }
+
+    /**
+     * Start a visit, unless one is going on. Without a pile it looks up at the clock for leafs
+     * instead of playing.
+     *
+     * @param onLeft - called when it has left
+     * @param called - it hurries in
+     */
+    visit(onLeft?: () => void, called = false): void {
         if (this.visiting) return;
         this.visiting = true;
         this.direction = MathUtils.flipCoin() ? 1 : -1;
@@ -199,11 +223,12 @@ export class Aardvark extends Group {
             Math.tan(this.camera.fov * Math.PI / 360);
         const edge = Math.max(GROUND_HALF_WIDTH, viewHalfWidth) + 6;
 
+        const hasPile = this.hasPile();
         // look from the middle outwards, past it may be leafs thrown there on an earlier visit
         let digAt = -2;
         while (digAt > -GROUND_HALF_WIDTH && this.pileHeight(digAt) > DIG_HEIGHT) digAt -= 0.25;
         const digX = digAt - 3.1;
-        const sniffX = digX - 3.4;
+        const sniffX = hasPile ? digX - 3.4 : -5;
         const flopX = Math.min(-1.5, digX + 6);
 
         const pose = this.pose;
@@ -213,6 +238,8 @@ export class Aardvark extends Group {
         });
         this.age = this.strokes = this.thrownAt = this.height = this.pitch = 0;
         this.rustledAt = -edge;
+        this.clicks = 0;
+        this.untilClick = called ? 1.5 : MathUtils.random(3, 8);
 
         const timeline = gsap.timeline();
         const walkTo = (x: number, from: number, speed: number) => {
@@ -224,7 +251,7 @@ export class Aardvark extends Group {
 
         // amble in, nose to the ground
         timeline.call(() => { this.figure.visible = true; });
-        walkTo(sniffX, -edge, WALK_SPEED);
+        walkTo(sniffX, -edge, called ? HURRY_SPEED : WALK_SPEED);
 
         // sniff at a stray leaf until it hops
         timeline.addLabel('sniff')
@@ -233,6 +260,36 @@ export class Aardvark extends Group {
             .to(pose, { neck: 0.12, head: 0.1, sniff: 0, duration: 0.35, ease: 'back.out' }, 'sniff+=1.55')
             .to(pose, { blink: 1, duration: 0.09, repeat: 3, yoyo: true }, 'sniff+=2');
         twitch('sniff+=1.7');
+
+        const leave = (from: number) => {
+            timeline.addLabel('leave');
+            const leaving = (edge - from) / WADE_SPEED + RAMP_SECS;
+            timeline.to(pose, { x: edge, duration: leaving, ease: walkEase(leaving) }, 'leave')
+                .to(pose, { neck: -0.12, head: -0.1, duration: 2 }, 'leave+=3.5')
+                .call(() => {
+                    this.figure.visible = false;
+                    this.visiting = false;
+                    if (onLeft) onLeft();
+                }, null, `leave+=${leaving}`);
+        };
+
+        if (!hasPile) {
+            // look up at the clock until a few leafs come down
+            timeline.addLabel('wait', 'sniff+=3')
+                .to(pose, { neck: 0.75, head: 0.3, look: 0.25, duration: 0.9, ease: 'power2.out' }, 'wait')
+                .call(() => this.click(), null, 'wait+=1.2')
+                .call(() => this.leafFall.startFlurry(), null, 'wait+=1.8')
+                .to(pose, { neck: 0.55, head: 0.15, duration: 1.2 }, 'wait+=4.5');
+            twitch('wait+=2.6');
+            twitch('wait+=5');
+            // then at whoever called
+            timeline.to(pose, { neck: 0.25, head: 0.1, look: 0.75, duration: 0.6, ease: 'back.out' }, 'wait+=6.5')
+                .to(pose, { blink: 1, duration: 0.09, repeat: 3, yoyo: true }, 'wait+=7.3')
+                .call(() => this.click(), null, 'wait+=7.9')
+                .to(pose, { look: 0, neck: 0.05, head: 0, duration: 0.5 }, 'wait+=9');
+            leave(sniffX);
+            return;
+        }
 
         // notice the pile and poke the snout in
         timeline.to(pose, { neck: 0, head: 0, duration: 0.5 }, 'sniff+=2.7').addLabel('approach', 'sniff+=2.7');
@@ -271,6 +328,7 @@ export class Aardvark extends Group {
             .to(pose, { neck: 0.42, head: 0.15, look: 0.6, duration: 0.5, ease: 'back.out' }, 'up+=1')
             .to(pose, { blink: 1, duration: 0.09, repeat: 3, yoyo: true }, 'up+=2');
         twitch('up+=2.2');
+        timeline.call(() => this.click(), null, 'up+=2.4');
 
         // shake it off
         timeline.addLabel('shake', 'up+=3')
@@ -282,15 +340,15 @@ export class Aardvark extends Group {
             .to(pose, { shake: 0, look: 0, neck: 0.05, head: 0, duration: 0.4 }, 'shake+=0.9');
 
         // wade through the pile and out
-        timeline.addLabel('leave', 'shake+=1.4');
-        const leaving = (edge - flopX) / WADE_SPEED + RAMP_SECS;
-        timeline.to(pose, { x: edge, duration: leaving, ease: walkEase(leaving) }, 'leave')
-            .to(pose, { neck: -0.12, head: -0.1, duration: 2 }, 'leave+=3.5')
-            .call(() => {
-                this.figure.visible = false;
-                this.visiting = false;
-                if (onLeft) onLeft();
-            }, null, `leave+=${leaving}`);
+        leave(flopX);
+    }
+
+    /** Click its tongue a few times, with a nod for each. */
+    private click(): void {
+        this.clicks = Math.round(MathUtils.random(CLICKS[0], CLICKS[1]));
+        this.clickedAt = this.age;
+        this.untilClick = MathUtils.random(CLICK_WAIT_SECS[0], CLICK_WAIT_SECS[1]);
+        if (this.onClick) this.onClick(this.clicks, CLICK_SECS);
     }
 
     /** Whether it is throwing leafs around. */
@@ -312,6 +370,9 @@ export class Aardvark extends Group {
             }
             this.strokes = strokes;
         }
+        this.untilClick -= seconds;
+        // not while it is busy with the leafs
+        if (this.untilClick <= 0 && !this.pose.dig && !this.pose.flop) this.click();
         if (this.pose.squirm > 0.5 && this.age - this.thrownAt > 0.2) {
             this.thrownAt = this.age;
             this.kick(this.pose.x, 3, ROLL_LEAFS, () => new Vector3(
@@ -383,7 +444,9 @@ export class Aardvark extends Group {
 
         const points = SPINE.map(([x, y]) => new Vector3(x, y, 0));
         const sniffing = pose.sniff * Math.sin(age * 19);
-        const nod = 0.04 * Math.sin(step * 4 * Math.PI + 1);
+        const sinceClick = (age - this.clickedAt) / CLICK_SECS;
+        const nod = 0.04 * Math.sin(step * 4 * Math.PI + 1) +
+            (sinceClick < this.clicks ? 0.09 * Math.abs(Math.sin(Math.PI * sinceClick)) : 0);
         // the head goes against a tilted body, so it keeps looking ahead
         const neck = pose.neck + nod - 0.5 * this.pitch;
         for (let i = NECK; i < points.length; i++) turn(points[i], new Vector3(1.5, 2.6, 0), neck);

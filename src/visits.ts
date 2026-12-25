@@ -11,10 +11,10 @@ export class Visits {
      * @param nextWait - picks the seconds from one visit to the next
      * @param canVisit - checked when a visit is due
      * @param retrySecs - when to check again if it can't
-     * @param visit - starts a visit, and calls onLeft when it is over
+     * @param visit - starts a visit, and calls onLeft when it is over. `called` is whether someone asked for it
      */
     constructor(private nextWait: () => number, private canVisit: () => boolean, private retrySecs: number,
-        private visit: (onLeft: () => void) => void) {
+        private visit: (onLeft: () => void, called: boolean) => void) {
         this.untilNext = nextWait();
     }
 
@@ -27,7 +27,16 @@ export class Visits {
             this.untilNext = this.retrySecs;
             return;
         }
+        this.start(false);
+    }
+
+    /** Start a visit right away, whether or not it is a good time. Does nothing during a visit. */
+    call(): void {
+        if (this.untilNext != Infinity) this.start(true);
+    }
+
+    private start(called: boolean): void {
         this.untilNext = Infinity;
-        this.visit(() => this.untilNext = this.nextWait());
+        this.visit(() => this.untilNext = this.nextWait(), called);
     }
 }

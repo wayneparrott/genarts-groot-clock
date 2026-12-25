@@ -15,12 +15,12 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - `src/index.ts` is the entry point. It starts `GrootClock`; the demos are commented out there.
 - `src/groot-clock.ts` is the clock: tuning constants at the top, scene in `populateScene()`, hands in `updateHandPositions()`.
 - `src/leaf-fall.ts` sheds leaves, piles them up, blows part of the pile away and regrows leaves. Its tuning constants are at the top.
-- `src/aardvark.ts` is the aardvark that digs in the pile: a GSAP timeline in `visit()` moves its `pose`, and `movePose()` bends the body to match.
+- `src/aardvark.ts` is the aardvark that digs in the pile: a GSAP timeline in `visit()` moves its `pose`, and `movePose()` bends the body to match. A visit without a pile takes a shorter path through `visit()`.
 - `src/bird.ts` is the bird that perches on the ring. Its parts are stiff and `movePose()` turns them to match `pose`. On the perch `next()` picks one thing to do after another. Add a new one to its list there.
 - `src/visits.ts` decides when a creature visits. `GrootClock.scheduleVisits()` sets how often.
 - `src/vine-tube.ts` draws a bendable tube of thin vines, used for the parts of the aardvark and the legs of the bird.
 - `src/vine-strands.ts` draws thick, stiff vines, which the rest of the bird is woven from.
-- `src/wood-sound.ts` makes all the sounds live from noise and sine waves: backgrounds, chimes, gusts and crunching leaves.
+- `src/wood-sound.ts` makes all the sounds live from noise and sine waves: backgrounds, chimes, gusts, crunching leaves, and the bird and aardvark.
 - `src/clock-sound.ts` is the leaf button and its panel, the saved settings and the timing of the hourly chime. The panel's markup and styles are in `src/index.html`.
 - `src/backdrop.ts` switches the background behind the clock and saves the choice.
 - `src/util.ts` has the wobbly line, circle and gradient helpers.
@@ -40,7 +40,7 @@ There are no automated tests. Check a visual or timing change by looking at it i
 - In a gust the leaves on the clock swing from their stems and falling leaves drift. A new leaf on the clock needs `LeafFall.addVineLeaf()` if it can fall, or else `addWavingLeaf()`, to wave.
 - The page stops drawing while its tab is hidden. `LeafFall.catchUp()` adds the leaves that fell in the meantime.
 - Sound starts only after a click or key press, as browsers require. `ClockSound` plans the chime up to 90 seconds ahead on the audio clock, since timers slow down in a hidden tab, and plans it again if the two clocks drift apart. To check it, load the page with a faked `Date` just before an hour.
-- Scene sounds hang on callbacks such as `LeafFall.onKick` and `Bird.onSing`, connected in `GrootClock.addSound()`. They play only along with a background.
+- Scene sounds hang on callbacks such as `LeafFall.onKick`, `Bird.onSing` and `Aardvark.onClick`, connected in `GrootClock.addSound()`. They play only along with a background.
 - The hour hand creeps half a degree each minute.
 - `NUMBERS` in `src/groot-clock.ts` lists the hours that get a number. `DIGITS` holds the strokes each digit is drawn with. A digit grows from the stroke point nearest to the ring, where its tendril ends, and the rest of its strokes branch from there.
 
