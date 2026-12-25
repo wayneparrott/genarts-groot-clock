@@ -725,6 +725,11 @@ export class GrootClock extends ThreeComponent {
         this.forest?.setLatitude(latitude);
     }
 
+    /** Tell the forest whether the weather of the town is known to be right for fireflies. */
+    setFireflyWeather(suits: boolean): void {
+        this.forest?.setFireflyWeather(suits);
+    }
+
     /** Color the clock and its leafs. Without a theme they get their own colors back. */
     setTheme(theme?: Theme): void {
         this.theme = theme;

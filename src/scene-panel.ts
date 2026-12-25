@@ -1,4 +1,4 @@
-import { LocalWeather, Town, Weather, findTowns } from "./local-weather";
+import { LocalWeather, Town, Weather, findTowns, suitsFireflies } from "./local-weather";
 import { WeatherPlan } from "./forest-weather";
 import { TemperatureUnit, toUnit } from "./thermometer";
 
@@ -15,7 +15,8 @@ type Settings = {
 type Scene = {
     setTemperature(celsius: number | undefined, unit: TemperatureUnit): void,
     setWeather(plan: WeatherPlan): void,
-    setLatitude(latitude?: number): void
+    setLatitude(latitude?: number): void,
+    setFireflyWeather(suits: boolean): void
 };
 
 // Add ?temperature=88 to the page address to see that temperature, in degrees Fahrenheit, without asking for it.
@@ -159,13 +160,15 @@ export class ScenePanel {
         const { now, failed } = localWeather;
         this.status.textContent = this.message || (
             now ? this.describe(now) :
-                !town ? thermometer ? 'Enter your town to see its weather here.' : 'Until you enter your town, showers come now and then.' :
+                !town ? thermometer ? 'Enter your town to see its weather here.' : 'Until you enter your town, showers come now and then, and the fireflies stay away.' :
                     failed ? 'The weather service can’t be reached. The clock keeps trying.' : 'Checking the weather…');
 
         const celsius = FIXED_TEMPERATURE !== null ? (FIXED_TEMPERATURE - 32) / 1.8 :
             thermometer ? now?.celsius : undefined;
         this.scene.setTemperature(celsius, unit);
         this.scene.setLatitude(town?.latitude);
+        // no news is a no, so they stay away until the weather of the town is known
+        this.scene.setFireflyWeather(!!now && suitsFireflies(now));
         // showers come now and then if there is no telling what the weather is like
         this.scene.setWeather(!rainy ? settings.weather == 'off' ? 'off' : 'now and then' :
             now ? { rain: now.rain, snow: now.snow, mist: now.mist, snowCover: now.snowCover } : town && !failed ? 'off' : 'now and then');
