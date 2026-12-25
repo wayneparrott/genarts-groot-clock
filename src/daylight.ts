@@ -74,6 +74,24 @@ function lightBetween(steps: [number, Light][], hour: number): Light {
     return mixed as Light;
 }
 
+/** Where clocks change for summer, they do so at the other end of the year in the southern half of the world. */
+function guessLatitude(year: number): number {
+    const [january, july] = [0, 6].map(month => new Date(year, month, 1).getTimezoneOffset());
+    return january < july ? -LATITUDE : LATITUDE;
+}
+
+/**
+ * Whether it is winter by the calendar: from December to February, or from June to August in the
+ * southern half of the world. The tropics have none.
+ *
+ * @param latitude - estimated from the clock if it is not known
+ */
+export function isWinter(time: Date, latitude = guessLatitude(time.getFullYear())): boolean {
+    if (Math.abs(latitude) < SUN_TILT) return false;
+    const month = time.getMonth();
+    return latitude > 0 ? month == 11 || month < 2 : month >= 5 && month < 8;
+}
+
 /**
  * Estimate when the sun rises and sets, in hours of local time. The date gives the length of the day.
  * Where clocks change for summer, that also tells the southern half of the world from the northern.
@@ -83,7 +101,7 @@ export function sunTimes(time: Date): { sunrise: number, sunset: number } {
     const january = new Date(year, 0, 1).getTimezoneOffset();
     const july = new Date(year, 6, 1).getTimezoneOffset();
     const inSummerTime = time.getTimezoneOffset() < Math.max(january, july);
-    const latitude = january < july ? -LATITUDE : LATITUDE;
+    const latitude = guessLatitude(year);
 
     const day = (time.getTime() - new Date(year, 0, 1).getTime()) / 86400000;
     const tilt = -SUN_TILT * Math.cos(2 * Math.PI * (day + 10) / 365.25);

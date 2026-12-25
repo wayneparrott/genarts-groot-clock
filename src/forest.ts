@@ -11,7 +11,7 @@ import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
 import { BLOSSOMS, FLOWERS_AREA, paintFlowers } from "./forest-flowers-art";
 import { BRANCH_SNOW_AREA, WOODS_SNOW_AREA, paintBranchSnow, paintGroundSnow, paintRingSnow, paintWoodsSnow, ringSnowArea } from "./forest-snow-art";
 import { ForestWeather, WeatherPlan } from "./forest-weather";
-import { Light, lightAt } from "./daylight";
+import { Light, isWinter, lightAt } from "./daylight";
 import { AnimalLight } from "./animal-light";
 import { Moonlight } from "./moonlight";
 import { MathUtils } from "./util";
@@ -41,6 +41,7 @@ const MOON_Y = [13, 9.3];
 const MOON_ROW = 2;                       // of WOODS. The farthest trees would hide too much of it
 const DIAL_GLOW = 0.85;                   // behind the clock by day
 const FIREFLIES = 90;
+const FLOWERS_FADE_SECS = 6;
 
 const SWAY = 0.05;                        // how far leaves move, in still air and in a gust
 const GUST_SWAY = 0.3;
@@ -70,6 +71,9 @@ const IN_FRONT = 100;
 
 // Add ?hour=21.5 to the page address to see the forest at that hour, whatever the clock says.
 const FIXED_HOUR = new URLSearchParams(location.search).get('hour');
+
+// Add ?month=7 to see it in that month.
+const FIXED_MONTH = Number(new URLSearchParams(location.search).get('month'));
 
 // Add ?wildlife to see the animals of that time of day visit again and again.
 const WILDLIFE_PREVIEW = new URLSearchParams(location.search).has('wildlife');
@@ -127,6 +131,8 @@ export class Forest extends Object3D {
     private snowLight = { value: new Color() };
     private ringSnowLight = { value: new Color() };
     private flowers: ShaderMaterial;
+    private flowering?: number;           // how much the flowers show. Unknown until the first frame
+    private latitude?: number;
     private thermometer?: Thermometer;
     private temperature: { celsius?: number, unit: TemperatureUnit } = { unit: 'fahrenheit' };
     private squirrel: Squirrel;
@@ -182,6 +188,11 @@ export class Forest extends Object3D {
         this.weather?.setPlan(plan);
     }
 
+    /** Tell where the town is, as that sets the season. Without it the clock guesses. Call at any time. */
+    setLatitude(latitude?: number): void {
+        this.latitude = latitude;
+    }
+
     hide(): void {
         gsap.killTweensOf([this.fade, this]);
         this.moonlight.set(0);
@@ -205,6 +216,9 @@ export class Forest extends Object3D {
             material.uniforms.sway.value = SWAY + (GUST_SWAY - SWAY) * this.wind;
         }
 
+        const inFlower = this.isInFlower() ? 1 : 0;
+        this.flowering = ThreeMath.clamp(inFlower, (this.flowering ?? inFlower) - seconds / FLOWERS_FADE_SECS,
+            (this.flowering ?? inFlower) + seconds / FLOWERS_FADE_SECS);
         this.updateLight();
         const width = ThreeMath.clamp((this.camera.aspect - 0.5) / 0.9, 0, 1);
         this.moon.position.set(ThreeMath.lerp(MOON_X[0], MOON_X[1], width), ThreeMath.lerp(MOON_Y[0], MOON_Y[1], width), 0);
@@ -229,7 +243,7 @@ export class Forest extends Object3D {
         for (const visits of this.visits) visits.update(seconds);
         this.deer.pan = -this.woods.find(({ row }) => row == DEER_ROW - 1).material.uniforms.shift.value * WOODS_TILE;
         for (const animal of [this.squirrel, this.deer, this.owl, ...this.butterflies]) animal.update(seconds);
-        if (this.weather.now.rain > 0.2 || this.weather.snowCover > 0.1) {
+        if (this.weather.now.rain > 0.2 || !this.isInFlower()) {
             for (const butterfly of this.butterflies) if (butterfly.visible) butterfly.flee();
         }
     }
@@ -237,6 +251,7 @@ export class Forest extends Object3D {
     /** The time that sets the light. */
     protected time(): Date {
         const time = new Date();
+        if (FIXED_MONTH >= 1 && FIXED_MONTH <= 12) time.setMonth(FIXED_MONTH - 1, 15);
         if (FIXED_HOUR) time.setHours(0, Number(FIXED_HOUR) * 60, 0);
         return time;
     }
@@ -255,7 +270,7 @@ export class Forest extends Object3D {
         this.snowLight.value.lerp(ANIMAL_MOONLIGHT, SNOW_MOONLIGHT[0] * light.moon);
         for (const material of this.snow) material.uniforms.strength.value = snowCover;
         for (const { material, share } of this.frosted) material.uniforms.frost.value = share * snowCover;
-        this.flowers.uniforms.strength.value = 1 - snowCover;
+        this.flowers.uniforms.strength.value = this.flowering;
         this.beamLight.value.copy(light.beams);
         // the moon shines on the animals, or they would be hard to see
         this.animalLight.tint.value.copy(this.nearLight.value).lerp(ANIMAL_MOONLIGHT, 0.45 * light.moon)
@@ -396,7 +411,8 @@ export class Forest extends Object3D {
                 { visits: squirrel, canCome: () => !this.owl.visible },
                 { visits: deer, canCome: () => true },
                 { visits: owl, canCome: () => !this.squirrel.visible },
-                ...butterflies.map(visits => ({ visits, canCome: () => this.canFlutter() })));
+                // without flowers they would only keep the others waiting
+                ...(this.isInFlower() ? butterflies : []).map(visits => ({ visits, canCome: () => this.canFlutter() })));
         }
         for (let i = performers.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
@@ -412,7 +428,12 @@ export class Forest extends Object3D {
 
     /** Butterflies need dry weather and flowers. */
     private canFlutter(): boolean {
-        return this.weather.now.rain == 0 && this.weather.snowCover == 0;
+        return this.weather.now.rain == 0 && this.isInFlower();
+    }
+
+    /** No flowers in winter, while it snows, or while any snow lies. */
+    private isInFlower(): boolean {
+        return this.weather.now.snow == 0 && this.weather.snowCover == 0 && !isWinter(this.time(), this.latitude);
     }
 
     private scheduleVisits(): void {

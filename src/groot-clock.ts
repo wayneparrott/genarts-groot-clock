@@ -720,6 +720,11 @@ export class GrootClock extends ThreeComponent {
         this.forest?.setWeather(plan);
     }
 
+    /** Tell the forest where the town is, as that sets the season. */
+    setLatitude(latitude?: number): void {
+        this.forest?.setLatitude(latitude);
+    }
+
     /** Color the clock and its leafs. Without a theme they get their own colors back. */
     setTheme(theme?: Theme): void {
         this.theme = theme;
