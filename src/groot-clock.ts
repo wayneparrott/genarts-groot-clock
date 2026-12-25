@@ -410,10 +410,10 @@ export class GrootClock extends ThreeComponent {
         const { tip } = this.dialName;
         for (let i = 0; i < NAME_LEAFS; i++) {
             const leaf = this.createLeaf(
-                tip.x + MathUtils.random(-0.15, 0.15),
-                tip.y + MathUtils.random(-0.1, 0.1),
+                tip.x + MathUtils.random(-0.08, 0.08),
+                tip.y + MathUtils.random(-0.05, 0.05),
                 new Color(1.0, 0.6 + MathUtils.random(0, 0.4), 0));
-            const scale = MathUtils.random(0.35, 0.5);
+            const scale = MathUtils.random(0.2, 0.3);
             leaf.scale.set(scale, scale, 1);
             leaf.material.rotation = MathUtils.random(0, TWO_PI);
             leaf.material.opacity = 0;

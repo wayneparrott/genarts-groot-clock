@@ -3,18 +3,18 @@ import { MathUtils, ThreeUtils } from "./util";
 import { gsap } from "gsap";
 
 
-const NAME_Y = 3.7;                       // baseline of the maker's name, below the 12
-const NAME_HEIGHT = 1.28;                 // of its capitals
-const NAME_VINES = 7;                     // in each stroke
-const NAME_WOBBLE = [0.015, 0.055];
+const NAME_Y = 4.2;                       // baseline of the maker's name, below the 12
+const NAME_HEIGHT = 0.64;                 // of its capitals
+const NAME_VINES = 4;                     // in each stroke
+const NAME_WOBBLE = [0.005, 0.02];
 const NAME_SLANT = 0.18;
 
-const MOTTO_Y = -4.85;                    // baseline of the small line, above the 6
-const MOTTO_HEIGHT = 0.68;
-const MOTTO_VINES = 5;
-const MOTTO_WOBBLE = [0.01, 0.035];
+const MOTTO_Y = -5.15;                    // baseline of the small line, above the 6
+const MOTTO_HEIGHT = 0.34;
+const MOTTO_VINES = 3;
+const MOTTO_WOBBLE = [0, 0.01];
 
-const POINTS_PER_UNIT = 7;                // where a vine can bend, for each unit of its length
+const POINTS_PER_UNIT = 14;               // where a vine can bend, for each unit of its length
 const SHADE = 0.25;                       // how much vines differ in brightness
 const MOTTO_START = 0.55;                 // when the small line starts, as a share of the time to grow
 
@@ -91,11 +91,11 @@ export class DialName extends Group {
         this.write(mottoStrokes, MOTTO_VINES, MOTTO_WOBBLE, timeline,
             startTime + growTime * MOTTO_START, growTime * (1 - MOTTO_START));
 
-        this.setColors(FROM_COLOR, TO_COLOR);
+        this.setColors();
     }
 
-    /** Color the lettering, from its left to its right end. Call at any time. */
-    setColors(from: Color, to: Color): void {
+    /** Color the lettering, from its left to its right end, or in its own colors. Call at any time. */
+    setColors(from = FROM_COLOR, to = TO_COLOR): void {
         const color = new Color();
         for (const { line, shades } of this.vines) {
             const positions = line.geometry.getAttribute('position');
