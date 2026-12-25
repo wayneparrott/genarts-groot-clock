@@ -477,6 +477,7 @@ export class GrootClock extends ThreeComponent {
     private addAuthorMark(): void {
         this.authorMark = new AuthorMark(this.timeline, MARK_START_SECS, MARK_GROW_SECS);
         this.camera.add(this.authorMark);
+        this.timeline.call(() => document.getElementById('author-link').hidden = false, undefined, MARK_START_SECS);
 
         if (!INCLUDE_LEAFS) return;
         for (let i = 0; i < MARK_LEAFS; i++) {
