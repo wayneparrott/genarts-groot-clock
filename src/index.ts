@@ -1,5 +1,6 @@
 import { gsap } from "gsap";
 import { GrootClock } from "./groot-clock";
+import { bindBackdrop } from "./backdrop";
 import { CrookedLinesExample } from "./crooked-lines-example";
 import { Circles } from "./circles";
 import { Lines } from "./lines";
@@ -7,6 +8,8 @@ import { Lines } from "./lines";
 
 // the #cover element is optional, see index.html
 gsap.config({ nullTargetWarn: false });
+
+bindBackdrop();
 
 const clock = new GrootClock();
 clock.start();
