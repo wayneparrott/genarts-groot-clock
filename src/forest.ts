@@ -17,6 +17,7 @@ import { Moonlight } from "./moonlight";
 import { MathUtils } from "./util";
 import { TemperatureUnit, Thermometer } from "./thermometer";
 import { Performer, Visits } from "./visits";
+import { Birdsong } from "./wood-sound";
 import { gsap } from "gsap";
 
 const FADE_SECS = 2.5;
@@ -58,6 +59,8 @@ const RAIN_GLOOM = new Color(0.74, 0.81, 0.86); // tints the scene when it rains
 const SNOW_GLOOM = new Color(0.86, 0.91, 0.97); // and when it snows
 const SNOW_MOONLIGHT = [0.35, 0.75];      // snow is brighter than the rest of the forest at night, most of all on the clock
 const DEER_ROW = 3;                       // of WOODS. It walks behind these trees
+
+const HUSHING_RAIN = 0.6;                 // the birds fall silent from here on. More than light rain in SKIES
 
 const ROPE_GROW_SECS = 5;
 const ROPE_STRANDS = 13;
@@ -429,6 +432,16 @@ export class Forest extends Object3D {
     /** Butterflies need dry weather and flowers. */
     private canFlutter(): boolean {
         return this.weather.now.rain == 0 && this.isInFlower();
+    }
+
+    /**
+     * How the birds sing. They only call in winter or while snow lies, and hardly at all while it snows or
+     * rains hard. The season counts for the other backdrops too, but the weather is only in the forest.
+     */
+    get birdsong(): Birdsong {
+        const weather = this.visible ? this.weather : undefined;
+        if (weather && (weather.now.snow > 0 || weather.now.rain >= HUSHING_RAIN)) return 'hush';
+        return weather?.snowCover > 0 || isWinter(this.time(), this.latitude) ? 'calls' : 'song';
     }
 
     /** No flowers in winter, while it snows, or while any snow lies. */

@@ -171,7 +171,7 @@ export class GrootClock extends ThreeComponent {
 
     /** Bind the panel, let the sound follow the leafs and creatures, and a few leafs fall with the chime. */
     private addSound(): void {
-        const sound = new ClockSound(() => this.leafFall?.startFlurry());
+        const sound = new ClockSound(() => this.leafFall?.startFlurry(), () => this.forest?.birdsong ?? 'song');
         if (!this.leafFall) return;
         this.leafFall.onGust = () => sound.gust();
         this.leafFall.onKick = count => sound.crunch(count);
@@ -316,7 +316,8 @@ export class GrootClock extends ThreeComponent {
             this.scene.add(this.aardvark);
             this.bird = new Bird(BIRD_PERCH_RADIUS, this.leafFall, this.camera,
                 () => this.secondHand.localToWorld(new Vector3(0, SECOND_HAND_LEN, 0)),
-                () => randomIn(BIRD_PREVIEW ? PREVIEW_PERCH_SECS : BIRD_PERCH_SECS));
+                () => randomIn(BIRD_PREVIEW ? PREVIEW_PERCH_SECS : BIRD_PERCH_SECS),
+                () => this.forest.birdsong);
             this.animalLight.shineOn(this.bird, false);
             this.scene.add(this.bird);
             this.timeline.call(() => this.scheduleVisits(), null, LEAF_FALL_START_SECS + 0.2);

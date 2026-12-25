@@ -6,6 +6,7 @@ import { LeafFall } from "./leaf-fall";
 import { MathUtils } from "./util";
 import { createStrands, Strand } from "./vine-strands";
 import { VineTube } from "./vine-tube";
+import { Birdsong } from "./wood-sound";
 import { gsap } from "gsap";
 
 
@@ -20,6 +21,7 @@ const PERCH_DEPTH = 1.1;                  // in front of the middle of the ring
 const LANDING_LEAFS = [3, 6];             // leafs that shake loose when it lands
 const HOP_LEAF_CHANCE = 0.3;
 const STARTLED_LEAFS = 5;
+const HUSH_CALL_CHANCE = 0.3;             // that it calls in its turn to sing, while the birds are silent
 const SHAKE_REACH = 2;                    // how far from its feet leafs shake loose
 
 const PERCH_PITCH = 0.7;                  // how upright it sits, in radians
@@ -79,7 +81,7 @@ const flyEase = (gather: number, brake: number) => (progress: number) => {
  */
 export class Bird extends Group {
 
-    /** Called when it starts to sing. */
+    /** Called when it starts to sing, or calls. */
     onSing?: () => void;
 
     /** Called when it beats its wings hard, to land or take off. */
@@ -130,9 +132,11 @@ export class Bird extends Group {
      * @param camera - it comes and goes outside of this camera's view
      * @param secondHandTip - what it watches at times
      * @param perchSecs - picks how long it stays
+     * @param birdsong - tells how the birds sing at the moment
      */
     constructor(private perchRadius: number, private leafFall: LeafFall, private camera: PerspectiveCamera,
-        private secondHandTip: () => Vector3, private perchSecs: () => number) {
+        private secondHandTip: () => Vector3, private perchSecs: () => number,
+        private birdsong: () => Birdsong) {
         super();
         this.rotation.order = 'YXZ';
         this.torso.rotation.order = 'ZYX';
@@ -363,17 +367,24 @@ export class Bird extends Group {
         timeline.to(pose, { headYaw: 0, headPitch: 0, headTilt: 0, duration: 0.15 }, '+=0.6');
     }
 
-    /** Lift the head and chirp twice. */
+    /** Lift the head and chirp twice, or call just once when the birds do not sing. */
     private sing(): void {
         const { pose, timeline } = this;
+        const birdsong = this.birdsong();
+        if (birdsong == 'hush' && Math.random() > HUSH_CALL_CHANCE) {
+            this.lookAround();
+            return;
+        }
+        const sings = birdsong == 'song';
+        const beats = sings ? 7 : 1; // it opens and shuts its beak
         const lowerBeak = this.beak[1].rotation;
         timeline.to(pose, { headPitch: 0.35, headYaw: 0.4, duration: 0.2, ease: 'power2.out' }, 0);
-        for (const at of [0.2, 1.8]) {
+        for (const at of sings ? [0.2, 1.8] : [0.2]) {
             timeline.call(() => this.onSing?.(), null, at)
-                .to(lowerBeak, { z: -0.4, duration: 0.09, repeat: 7, yoyo: true, ease: 'sine.inOut' }, at)
-                .to(pose, { tail: 0.2, duration: 0.09, repeat: 7, yoyo: true, ease: 'sine.inOut' }, at);
+                .to(lowerBeak, { z: -0.4, duration: 0.09, repeat: beats, yoyo: true, ease: 'sine.inOut' }, at)
+                .to(pose, { tail: 0.2, duration: 0.09, repeat: beats, yoyo: true, ease: 'sine.inOut' }, at);
         }
-        timeline.to(pose, { headPitch: 0, headYaw: 0, duration: 0.2 }, 2.9);
+        timeline.to(pose, { headPitch: 0, headYaw: 0, duration: 0.2 }, sings ? 2.9 : 1);
     }
 
     private flickTail(): void {
