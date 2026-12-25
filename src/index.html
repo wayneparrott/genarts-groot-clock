@@ -1,5 +1,6 @@
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Groot Clock</title>
     <style>
         body,
@@ -8,6 +9,8 @@
             height: 100%;
             margin: 0px;
             overflow: hidden;
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
         }
 
         /* The background is seen through the transparent canvas. The faint grain hides bands in the
@@ -149,6 +152,7 @@
             margin: 0;
             padding: 18px 20px;
             overflow-y: auto;
+            overscroll-behavior: contain;
             background-color: white;
             border-radius: 4px 32px 4px 32px;
             box-shadow: 0 4px 24px rgba(29, 43, 79, 0.18);
@@ -272,12 +276,41 @@
             outline-offset: 2px;
         }
 
-        /* phones shrink this page to fit, which would leave the button too small to tap */
-        @media (pointer: coarse) and (max-device-width: 600px) {
+        /* show as much of the panel as possible on a phone */
+        @media (max-height: 700px) {
 
-            #sound-button,
             #sound-panel {
-                zoom: 2.2;
+                padding: 10px 20px;
+            }
+
+            #sound-panel #panel-tabs {
+                margin-bottom: 8px;
+            }
+
+            #sound-controls {
+                margin-top: 10px;
+            }
+        }
+
+        /* a phone on its side: put the panel next to the button, in two columns */
+        @media (max-height: 500px) and (min-width: 560px) {
+
+            #sound-panel {
+                right: 72px;
+                bottom: 16px;
+                width: 540px;
+                max-width: calc(100% - 88px);
+                max-height: calc(100% - 32px);
+            }
+
+            #scene-settings,
+            #sound-controls {
+                columns: 2;
+                column-gap: 24px;
+            }
+
+            #sound-panel :is(label, p, button, #town-search) {
+                break-inside: avoid;
             }
         }
     </style>
