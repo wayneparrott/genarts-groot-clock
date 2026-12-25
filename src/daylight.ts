@@ -76,7 +76,7 @@ function lightBetween(steps: [number, Light][], hour: number): Light {
 }
 
 /** Where clocks change for summer, they do so at the other end of the year in the southern half of the world. */
-function guessLatitude(year: number): number {
+export function guessLatitude(year: number): number {
     const [january, july] = [0, 6].map(month => new Date(year, month, 1).getTimezoneOffset());
     return january < july ? -LATITUDE : LATITUDE;
 }
