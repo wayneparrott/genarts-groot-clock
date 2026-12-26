@@ -1,0 +1,449 @@
+import { Color, Group, MathUtils as ThreeMath, Mesh, OneFactor, ShaderMaterial, Vector2 } from "./three-component";
+import { AddPicture, ForestAnimal, Light } from "./forest-animals";
+import { BRANCH, CROWN, LOWER_FORK_PLACE, Point, UPPER_FORK_PLACE, UPPER_HAND, branchWidth, topOfLimb, twigWidth } from "./forest-art";
+import { HeadParts, paintDroppedLeaf, paintDroppedSnow, paintFingers, paintLantern, paintWoodsmanHead } from "./woodsmen-art";
+import { Part } from "./forest-animals-art";
+import { MathUtils } from "./util";
+import { gsap } from "gsap";
+
+const LANTERN_FLAME = -1.6;               // how far below his hand it is
+const LANTERN_LIGHT = new Color(1, 0.85, 0.6);
+const LANTERN_EYE_LIGHT = new Color(0.85, 1, 1.25); // or his blue eyes would look gray
+const GLOW_COLOR = new Color(1, 0.6, 0.22);
+
+const BOTH_SHARE = 0.65;                  // how often the brothers come together
+const GAME_SHARE = 0.7;                   // and how often the upper one then drops leaves on the lower one
+const DROPPED = 5;                        // leaves
+const DROP_FROM_Y = -0.75;                // below the hand that lets them go
+const LANDED: Point[] = [[-0.5, 1.75], [0.35, 1.95], [-0.05, 1.6], [0.8, 1.55], [-0.95, 1.35]]; // on his hair
+const SHAKEN_OFF = 5;                     // they fall this far when he shakes his head
+
+const random = MathUtils.random;
+
+type AddPart = (part: Part, light: Light, x: number, y: number, parent: Group, layer: 'behind' | 'front') => Mesh<any, ShaderMaterial>;
+
+/** One of the forks of the tree, where either of the brothers can peek out. */
+type Fork = {
+    place: Point,                         // of his head when he looks at the viewer
+    leftHand: number,                     // on the limb below him, across
+    rightHand: Point,                     // on the edge of the trunk
+    limbTop: (x: number) => { y: number, slope: number },
+    // he is hidden below this line along the middle of the limb, or he would show under it: its height at x = 0, and its slope
+    hiddenBelow: [number, number]
+};
+
+const LOWER_FORK: Fork = {
+    place: LOWER_FORK_PLACE, leftHand: 25.5, rightHand: [31.3, 14.2],
+    limbTop: x => topOfLimb(BRANCH, branchWidth, x), hiddenBelow: [36.2, -0.86]
+};
+const UPPER_FORK: Fork = {
+    place: UPPER_FORK_PLACE, leftHand: 26.8, rightHand: UPPER_HAND,
+    limbTop: x => topOfLimb(CROWN[1].points, twigWidth(CROWN[1].width), x), hiddenBelow: [51.3, -1.02]
+};
+const DROP_HAND_X = 28.45;                // on the upper limb, right above the head of the other one
+const SINK = 6.1;                         // how far down they are when they hide
+const SIZES = { big: 1.05, little: 0.92 };
+
+/** What it is like in the forest as they come. */
+export type WoodsmenScene = {
+    isNight: boolean,
+    isCold: boolean,
+    isSnowy: boolean,
+    /** a color of the leaves right now */
+    leafColor: () => Color
+};
+
+/** One of the brothers. Woodsmen moves his pose, and move() moves his parts to match. */
+class Woodsman extends Group {
+
+    // rise goes from 0, hidden, to 1. turn is of his head and gaze of his eyes: x to the right and y up, up to 1.
+    // The rest go from 0 to 1
+    readonly pose = {
+        rise: 0, turnX: 0, turnY: 0, gazeX: 0, gazeY: 0, tilt: 0, closed: 0, laugh: 0,
+        leftGrip: 0, rightGrip: 0, dropGrip: 0, lantern: 0
+    };
+    readonly light: Light = { value: new Color() };
+    readonly head = new Group();
+
+    private age = random(0, 10);
+    private eyeLight: Light = { value: new Color() };
+    private headParts = {} as { [part in keyof HeadParts]: Mesh };
+    private hands: { [grip in 'leftGrip' | 'rightGrip' | 'dropGrip']: Mesh };
+    private lantern = new Group();        // hangs from his left hand, in front of the limb
+    private fork = LOWER_FORK;
+    private size: number;
+    private flame: Mesh;
+    private glowStrength = { value: 0 };
+    private hiddenBelow = new Vector2();  // see Fork
+
+    /** @param daylight - the light that falls on him */
+    constructor(isLittle: boolean, addPart: AddPart, private daylight: Light) {
+        super();
+        const { light } = this;
+        this.size = isLittle ? SIZES.little : SIZES.big;
+        const parts = paintWoodsmanHead(isLittle);
+        for (const name of ['body', 'back', 'face', 'features', 'smile', 'laugh', 'pupils', 'lids', 'fringe', 'scarf', 'hat'] as const) {
+            const mesh = addPart(parts[name], name == 'pupils' ? this.eyeLight : light, 0, 0, this.head, 'behind');
+            mesh.material.uniforms.hiddenBelow.value = this.hiddenBelow;
+            this.headParts[name] = mesh;
+        }
+        this.head.scale.setScalar(this.size);
+        this.add(this.head, this.lantern);
+
+        const { lantern, flame, glow } = paintLantern();
+        const glowPart = addPart(glow, { value: GLOW_COLOR }, 0, LANTERN_FLAME, this.lantern, 'front');
+        glowPart.material.blendDst = OneFactor; // it brightens what is there
+        glowPart.material.uniforms.strength = this.glowStrength;
+        addPart(lantern, light, 0, 0, this.lantern, 'front');
+        this.flame = addPart(flame, { value: new Color(0xffffff) }, 0, LANTERN_FLAME, this.lantern, 'front');
+
+        const fingers = paintFingers();
+        const addHand = () => addPart(fingers, light, 0, 0, this, 'front');
+        this.hands = { leftGrip: addHand(), rightGrip: addHand(), dropGrip: addHand() };
+    }
+
+    get place(): Point {
+        return this.fork.place;
+    }
+
+    /** Get ready to come out of a fork. */
+    prepare(fork: Fork, { isNight, isCold }: WoodsmenScene): void {
+        this.fork = fork;
+        this.hiddenBelow.set(...fork.hiddenBelow);
+        const { leftGrip, rightGrip, dropGrip } = this.hands;
+        for (const [hand, x] of [[leftGrip, fork.leftHand], [dropGrip, DROP_HAND_X]] as const) {
+            const { y, slope } = fork.limbTop(x);
+            hand.position.set(x, y, 0);
+            hand.rotation.z = Math.atan(slope);
+        }
+        rightGrip.position.set(...fork.rightHand, 0);
+        rightGrip.rotation.z = Math.PI / 2 + 0.1; // it reaches around the trunk to the right
+        this.lantern.position.set(leftGrip.position.x, leftGrip.position.y - 0.55 * this.size, 0);
+        for (const key of Object.keys(this.pose) as (keyof Woodsman['pose'])[]) this.pose[key] = 0;
+        this.headParts.hat.visible = this.headParts.scarf.visible = isCold;
+        this.headParts.fringe.visible = !isCold;
+        this.lantern.visible = isNight;
+    }
+
+    /** First his fingers show, then his hair, and then his eyes. @returns the time when he is up */
+    climb(timeline: gsap.core.Timeline, at: number): number {
+        const { pose } = this;
+        timeline.to(pose, { rightGrip: 1, duration: 0.3, ease: 'back.out(2)' }, at);
+        timeline.to(pose, { leftGrip: 1, duration: 0.3, ease: 'back.out(2)' }, at + 0.6);
+        timeline.to(pose, { rise: 0.42, duration: 1.7, ease: 'sine.inOut' }, at + 0.9);
+        timeline.to(pose, { rise: 0.87, duration: 1.2, ease: 'sine.inOut' }, at + 3.2);
+        timeline.to(pose, { lantern: 1, duration: 1.1, ease: 'back.out(1.2)' }, at + 3.9);
+        this.blink(timeline, at + 4.9);
+        return at + 5.2;
+    }
+
+    /** @returns the time when he is gone */
+    hide(timeline: gsap.core.Timeline, at: number): number {
+        const { pose } = this;
+        this.look(timeline, at, 0, 0);
+        timeline.to(pose, { tilt: 0, laugh: 0, duration: 0.4 }, at);
+        timeline.to(pose, { lantern: 0, duration: 1.1, ease: 'sine.in' }, at);
+        timeline.to(pose, { rise: 0, duration: 1.8, ease: 'sine.inOut' }, at + 0.2);
+        timeline.to(pose, { leftGrip: 0, duration: 0.2 }, at + 1.9);
+        timeline.to(pose, { rightGrip: 0, duration: 0.2 }, at + 2.2);
+        return at + 2.4;
+    }
+
+    /** Hide at once, as when someone comes too close. */
+    duck(timeline: gsap.core.Timeline, at: number): void {
+        const { pose } = this;
+        timeline.to(pose, { turnX: 0, turnY: 0, gazeX: 0, gazeY: 0, closed: 0, duration: 0.08 }, at);
+        timeline.to(pose, { rise: 0, lantern: 0, dropGrip: 0, duration: 0.3, ease: 'power2.in' }, at + 0.1);
+        timeline.to(pose, { leftGrip: 0, rightGrip: 0, duration: 0.12 }, at + 0.35);
+    }
+
+    /** Look somewhere: 0, 0 is at the viewer. The eyes go first, and the head follows. */
+    look(timeline: gsap.core.Timeline, at: number, x: number, y: number): void {
+        const { pose } = this;
+        timeline.to(pose, { gazeX: x, gazeY: y, duration: 0.18, ease: 'power2.out' }, at);
+        timeline.to(pose, { turnX: x, turnY: y, tilt: -0.05 * x, duration: 0.55, ease: 'power2.inOut' }, at + 0.15);
+    }
+
+    /** Look to both sides. @returns the time when he is done */
+    lookAround(timeline: gsap.core.Timeline, at: number): number {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        for (const to of [side, -side]) {
+            this.look(timeline, at, to, 0);
+            if (Math.random() < 0.5) this.blink(timeline, at + 1);
+            at += random(1.5, 2.2);
+        }
+        return at;
+    }
+
+    /** Look at the viewer, and come up a little more. @returns the time when he has seen enough */
+    greet(timeline: gsap.core.Timeline, at: number): number {
+        this.look(timeline, at, 0, 0);
+        timeline.to(this.pose, { rise: 1, tilt: random(0.08, 0.13) * (Math.random() < 0.5 ? -1 : 1), duration: 0.7, ease: 'sine.inOut' }, at + 0.8);
+        this.blink(timeline, at + 2.3);
+        this.blink(timeline, at + 2.6);
+        return at + random(3.4, 4.2);
+    }
+
+    /** Laugh so that he shakes. */
+    laugh(timeline: gsap.core.Timeline, at: number, duration: number): void {
+        timeline.to(this.pose, { laugh: 1, duration: 0.15 }, at);
+        timeline.to(this.pose, { laugh: 0, duration: 0.25 }, at + duration);
+    }
+
+    blink(timeline: gsap.core.Timeline, at: number): void {
+        timeline.set(this.pose, { closed: 1 }, at).set(this.pose, { closed: 0 }, at + 0.14);
+    }
+
+    move(seconds: number): void {
+        const { rise, turnX, turnY, gazeX, gazeY, tilt, closed, laugh, lantern } = this.pose;
+        const { place, size } = this;
+        this.age += seconds;
+        const { age } = this;
+        const breath = 0.05 * Math.sin(age * 2.2);
+        const giggle = 0.13 * laugh * Math.abs(Math.sin(age * 10));
+        this.head.position.set(place[0], place[1] - SINK * (1 - rise) + breath + giggle, 0);
+        this.head.rotation.z = tilt;
+
+        // what is nearer to the viewer moves farther as he turns
+        const { body, back, face, features, smile, laugh: laughter, pupils, lids, fringe, hat, scarf } = this.headParts;
+        const shift = (part: Mesh, across: number, up: number) => part.position.set(across * turnX, up * turnY, 0);
+        shift(body, -0.05, 0);
+        shift(back, -0.14, -0.1);
+        shift(face, 0.04, 0.03);
+        for (const part of [features, smile, laughter, pupils, lids]) {
+            shift(part, 0.3, 0.27);
+            part.scale.set(1 - 0.1 * Math.abs(turnX), 1 - 0.07 * Math.abs(turnY), 1);
+        }
+        pupils.position.x += 0.13 * gazeX;
+        pupils.position.y += 0.15 * gazeY;
+        shift(fringe, 0.12, 0.1);
+        shift(hat, 0.12, 0.1);
+        shift(scarf, 0.08, 0.05);
+        lids.visible = closed > 0.5;
+        laughter.visible = laugh > 0.5;
+        smile.visible = !laughter.visible;
+
+        for (const grip of ['leftGrip', 'rightGrip', 'dropGrip'] as const) {
+            const mesh = this.hands[grip];
+            const share = this.pose[grip];
+            mesh.visible = share > 0.02;
+            mesh.scale.set(size, size * Math.max(0.02, share), 1);
+        }
+
+        this.lantern.scale.setScalar(size * Math.max(0.01, lantern));
+        this.lantern.rotation.z = 0.09 * Math.sin(age * 2.6);
+        const flicker = 0.9 + 0.06 * Math.sin(age * 9.1) + 0.04 * Math.sin(age * 23);
+        this.flame.scale.y = flicker + 0.1 * Math.sin(age * 13);
+        const shine = this.lantern.visible ? lantern * flicker : 0;
+        this.glowStrength.value = 0.45 * shine;
+        const lit = 0.85 * Math.min(1, shine);
+        this.light.value.copy(this.daylight.value).lerp(LANTERN_LIGHT, lit);
+        this.eyeLight.value.copy(this.daylight.value).lerp(LANTERN_EYE_LIGHT, lit);
+    }
+}
+
+/** A leaf that the upper one drops, or a clump of snow. */
+type Dropped = {
+    leaf: Mesh, snow: Mesh,
+    light: Light, color: Color, strength: { value: number },
+    fall: number,                         // from 0, in his hand, to 1, on the hair of the other one
+    off: number,                          // from there to 1, shaken off
+    swing: number, spin: number, start: number
+};
+
+/**
+ * The woodsman and his little brother: two shy, cheerful boys who peek out of the forks of the old tree,
+ * one above the other. They come together or one alone, and either can be the upper one. They look up and
+ * down at each other, and the upper one likes to drop leaves on the other one's head, which makes both laugh.
+ *
+ * At night they let down lanterns, and in winter they wear hats and scarves, and drop snow.
+ */
+export class Woodsmen extends ForestAnimal {
+
+    /** Set before a visit, to have both come and play. */
+    invitesBoth = false;
+
+    private big: Woodsman;
+    private little: Woodsman;
+    private upper: Woodsman;
+    private lower: Woodsman;
+    private dropped: Dropped[];
+    private isDucking = false;
+
+    /**
+     * @param behindTree - a render order
+     * @param inFrontOfTree - the one of their fingers, in front of its wood
+     * @param overLeaves - the one of what they drop, in front of the leaves of the tree
+     * @param daylight - the light that falls on them
+     */
+    constructor(addPicture: AddPicture, behindTree: number, inFrontOfTree: number, overLeaves: number, daylight: Light,
+        private getScene: () => WoodsmenScene) {
+        super(addPicture, behindTree);
+        const addPart: AddPart = (part, light, x, y, parent, layer) => {
+            this.firstOrder = layer == 'behind' ? behindTree : inFrontOfTree;
+            return this.addPart(part, light, x, y, parent);
+        };
+        this.big = new Woodsman(false, addPart, daylight);
+        this.little = new Woodsman(true, addPart, daylight);
+        this.upper = this.little;
+        this.lower = this.big;
+        this.add(this.big, this.little);
+
+        this.firstOrder = overLeaves;
+        const [leaf, snow] = [paintDroppedLeaf(), paintDroppedSnow()];
+        this.dropped = Array.from({ length: DROPPED }, () => {
+            const light = { value: new Color() };
+            const strength = { value: 0 };
+            const add = (part: Part) => {
+                const mesh = this.addPart(part, light, 0, 0);
+                mesh.material.uniforms.strength = strength;
+                return mesh;
+            };
+            return { leaf: add(leaf), snow: add(snow), light, color: new Color(), strength, fall: 0, off: 0, swing: 0, spin: 0, start: 0 };
+        });
+    }
+
+    /** Where those who are out right now have their heads. */
+    get places(): Point[] {
+        return this.visible ? [this.big, this.little].filter(({ pose }) => pose.rise > 0).map(({ place }) => place) : [];
+    }
+
+    /** Hide at once, as when someone comes too close to one of them. The other one is a moment slower. */
+    duck(place: Point): void {
+        if (!this.visible || this.isDucking) return;
+        this.isDucking = true;
+        this.replan(timeline => {
+            for (const brother of [this.big, this.little]) brother.duck(timeline, brother.place == place ? 0 : 0.25);
+            for (const { strength } of this.dropped) timeline.to(strength, { value: 0, duration: 0.3 }, 0);
+        });
+    }
+
+    protected plan(timeline: gsap.core.Timeline): void {
+        const scene = this.getScene();
+        this.isDucking = false;
+        [this.upper, this.lower] = Math.random() < 0.5 ? [this.little, this.big] : [this.big, this.little];
+        this.upper.prepare(UPPER_FORK, scene);
+        this.lower.prepare(LOWER_FORK, scene);
+        for (const one of this.dropped) {
+            one.leaf.visible = !scene.isSnowy;
+            one.snow.visible = scene.isSnowy;
+            one.strength.value = one.fall = one.off = 0;
+            if (scene.isSnowy) one.color.set(0xffffff);
+            else one.color.copy(scene.leafColor());
+        }
+        this.fadeTo(timeline, 1, 0.01, 0);
+
+        if (this.invitesBoth || Math.random() < BOTH_SHARE) this.planBoth(timeline, this.invitesBoth || Math.random() < GAME_SHARE);
+        else this.planOne(timeline, Math.random() < 0.5 ? this.big : this.little);
+        this.invitesBoth = false;
+    }
+
+    private planOne(timeline: gsap.core.Timeline, brother: Woodsman): void {
+        const up = brother.climb(timeline, 0.1);
+        brother.hide(timeline, brother.greet(timeline, brother.lookAround(timeline, up + 0.3)));
+    }
+
+    private planBoth(timeline: gsap.core.Timeline, play: boolean): void {
+        const { lower, upper } = this;
+        // one is up first and looks around, while the other one comes out
+        const [first, second] = Math.random() < 0.6 ? [lower, upper] : [upper, lower];
+        first.lookAround(timeline, first.climb(timeline, 0.1) + 0.2);
+        let at = second.climb(timeline, 4.8) + 0.2;
+
+        // the second one looks for his brother, who notices. Then they smile at each other
+        this.lookAtBrother(timeline, second, at);
+        this.lookAtBrother(timeline, first, at + 0.9);
+        first.blink(timeline, at + 1.9);
+        for (const brother of [lower, upper]) {
+            timeline.to(brother.pose, { rise: 1, duration: 0.6, ease: 'sine.inOut' }, at + 1.6);
+            brother.laugh(timeline, at + 2.3 + random(0, 0.3), 1.2);
+        }
+        at += 4.4;
+
+        if (play) at = this.dropLeaves(timeline, at);
+
+        // a look at the viewer, and one more at each other
+        lower.look(timeline, at, 0, 0);
+        upper.look(timeline, at + 0.3, 0, 0);
+        lower.blink(timeline, at + 1.3);
+        upper.blink(timeline, at + 1.7);
+        at += random(2.2, 3);
+        this.lookAtBrother(timeline, upper, at);
+        this.lookAtBrother(timeline, lower, at + 0.4);
+        at += random(1.8, 2.4);
+        const [leaves, stays] = Math.random() < 0.5 ? [upper, lower] : [lower, upper];
+        leaves.hide(timeline, at);
+        stays.look(timeline, at + 2.2, 0, 0);
+        stays.blink(timeline, at + 3);
+        stays.hide(timeline, at + 3.5);
+    }
+
+    /** @returns the time when both have laughed about it */
+    private dropLeaves(timeline: gsap.core.Timeline, at: number): number {
+        const { lower, upper } = this;
+        // the lower one looks away, and the upper one takes his hand off the trunk
+        lower.look(timeline, at, -0.7, 0);
+        timeline.to(upper.pose, { rightGrip: 0, duration: 0.2 }, at + 0.5);
+        timeline.to(upper.pose, { dropGrip: 1, duration: 0.3, ease: 'back.out(2)' }, at + 0.9);
+        const drop = at + 1.5;
+        let landed = drop;
+        this.dropped.forEach((one, i) => {
+            const start = drop + i * 0.17;
+            const duration = one.snow.visible ? random(0.7, 0.85) : random(1.3, 1.6);
+            Object.assign(one, { swing: random(0.25, 0.6) * (i % 2 ? 1 : -1), spin: random(-3, 3), start: random(0, 6) });
+            timeline.to(one.strength, { value: 1, duration: 0.12 }, start);
+            timeline.to(one, { fall: 1, duration, ease: one.snow.visible ? 'power1.in' : 'sine.in' }, start);
+            landed = Math.max(landed, start + duration);
+        });
+
+        // the first ones land: he blinks, looks up and sees who it was
+        const surprise = landed - 0.5;
+        lower.blink(timeline, surprise);
+        lower.look(timeline, surprise + 0.1, 0, 0);
+        lower.blink(timeline, surprise + 0.6);
+        upper.laugh(timeline, surprise + 0.2, 2.6);
+        this.lookAtBrother(timeline, lower, surprise + 1);
+        lower.laugh(timeline, surprise + 1.7, 1.6);
+
+        // then he shakes his head, and they fall off
+        const shake = surprise + 3.4;
+        lower.look(timeline, shake - 0.3, 0, 0);
+        timeline.to(lower.pose, { tilt: 0.17, duration: 0.09, repeat: 7, yoyo: true, ease: 'sine.inOut' }, shake + 0.45);
+        for (const one of this.dropped) {
+            const start = shake + random(0.5, 0.9);
+            const duration = random(1.1, 1.5);
+            timeline.to(one, { off: 1, duration, ease: 'sine.in' }, start);
+            timeline.to(one.strength, { value: 0, duration: 0.4 }, start + duration - 0.4);
+        }
+        timeline.to(upper.pose, { dropGrip: 0, duration: 0.2 }, shake);
+        timeline.to(upper.pose, { rightGrip: 1, duration: 0.3, ease: 'back.out(2)' }, shake + 0.4);
+        lower.laugh(timeline, shake + 1.3, 0.9);
+        return shake + 2.6;
+    }
+
+    private lookAtBrother(timeline: gsap.core.Timeline, one: Woodsman, at: number): void {
+        const up = one == this.lower;
+        one.look(timeline, at, up ? 0.25 : -0.3, up ? 1 : -1);
+    }
+
+    protected movePose(seconds: number): void {
+        const { lower, upper } = this;
+        lower.move(seconds);
+        upper.move(seconds);
+        const handY = UPPER_FORK.limbTop(DROP_HAND_X).y + DROP_FROM_Y;
+        this.dropped.forEach(({ leaf, snow, light, color, strength, fall, off, swing, spin, start }, i) => {
+            if (!strength.value) return;
+            // what lies on his hair moves along with his head
+            const [landedX, landedY] = LANDED[i];
+            const { x, y } = lower.head.localToWorld(leaf.position.clone().set(landedX, landedY, 0));
+            const side = landedX < 0 ? -1 : 1;
+            for (const mesh of [leaf, snow]) {
+                mesh.position.set(
+                    ThreeMath.lerp(DROP_HAND_X, x, fall) + swing * Math.sin(fall * 9) * (1 - fall) * (snow.visible ? 0.3 : 1.4) + side * 2.2 * Math.sqrt(off),
+                    ThreeMath.lerp(handY, y, fall) - SHAKEN_OFF * off, 0);
+                mesh.rotation.z = start + spin * (fall + off);
+            }
+            light.value.copy(color).multiply(lower.light.value);
+        });
+    }
+}
