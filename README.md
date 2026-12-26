@@ -1,14 +1,14 @@
-# Groot Clock - a computer art project
+# VineTime - a computer art project
 
 This web project experiment implements a fun analog clock constructed 
-from a growth of branches and leaves. The project is named Groot Clock after the tree-like superhero [Groot](https://en.wikipedia.org/wiki/Groot). 
+from a growth of branches and leaves. It began as Groot Clock, named after the tree-like superhero [Groot](https://en.wikipedia.org/wiki/Groot). 
 
 **[See the live demo](https://wayneparrott.github.io/genarts-groot-clock/)**. The clock takes about 25 seconds to grow in, 
 then keeps your local time. Scroll or pinch to zoom.
 
 ![The clock grows in, hanging from a tree in a misty forest, while a squirrel, a deer and butterflies pass by](screenshot-animated.gif)
 
-Like any proper timepiece it carries its maker's name on the dial, *Groot Works*, written in vines. The small line above the 6 vouches for its *Vine Movement*. 
+Like any proper timepiece it carries its name on the dial, *VineTime*, written in vines. The small line above the 6 vouches for its *Vine Movement*. 
 The artist's initials, *WP*, grow in the bottom left corner of the picture. Click them to visit the artist's LinkedIn page.
 
 ## What to watch for

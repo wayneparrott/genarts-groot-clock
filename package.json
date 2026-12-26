@@ -1,7 +1,7 @@
 {
   "name": "genarts-groot-clock",
   "version": "0.0.1",
-  "description": "Groot Clock - a computer art project",
+  "description": "VineTime - a computer art project",
   "main": "index.js",
   "scripts": {
     "start": "webpack serve",

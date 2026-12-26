@@ -58,7 +58,7 @@ const NUMBER_INSET = INSET + 0.7;         // a little behind the hands
 const NUMBER_START_SECS = 7;
 const NUMBER_GROW_SECS = [4, 13];          // all numbers start together, each grows at its own random rate
 
-const NAME_START_SECS = 11;               // the maker's name on the dial
+const NAME_START_SECS = 11;               // the name on the dial
 const NAME_GROW_SECS = 13;
 const NAME_LEAFS = 3;                     // at the end of its tail
 
@@ -450,7 +450,7 @@ export class GrootClock extends ThreeComponent {
         this.moonlight.shineOn(this.face, 0.45);
     }
 
-    /** Write the maker's name on the dial, behind the hands. */
+    /** Write the name on the dial, behind the hands. */
     private addDialName(): void {
         this.dialName = new DialName(this.timeline, NAME_START_SECS, NAME_GROW_SECS);
         this.dialName.position.z = -NUMBER_INSET;
