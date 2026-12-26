@@ -82,17 +82,20 @@ const CORNER_WIDTH = 60;                  // they are smaller where the view rea
 const ROPE_BOW = 0.35;                    // how far the middle of a rope is blown aside
 const BUTTERFLY_WIND = 0.4;               // they stay away from here on
 
-const SQUIRREL_WAIT_SECS = [4 * 60, 12 * 60]; // by day, from one visit to the next
-const DEER_WAIT_SECS = [6 * 60, 18 * 60];
-const OWL_WAIT_SECS = [5 * 60, 12 * 60];  // at night
-const BUTTERFLY_WAIT_SECS = [60, 5 * 60]; // by day, for each of them
+const SQUIRREL_WAIT_SECS = [15, 75];      // by day, from one visit to the next. Each animal has its own timer
+const DEER_WAIT_SECS = [20, 90];
+const OWL_WAIT_SECS = [20, 90];           // at night
+const BUTTERFLY_WAIT_SECS = [20, 75];     // by day, for each of them
+const ANIMAL_FIRST_WAIT_SECS = [1, 15];   // from when the forest shows, for each of them
 const BUTTERFLIES = 3;
-const WOODSMAN_WAIT_SECS = [30 * 60, 60 * 60]; // at any time of day
+const WOODSMAN_WAIT_SECS = [4, 12];       // at any time of day. With the visit itself they come at least once a minute
+const WOODSMAN_FIRST_WAIT_SECS = [2, 5];  // from when the forest shows
+const WOODSMAN_RETRY_SECS = 2;            // when the squirrel is on the branch
 const OLD_TREE_REACH = 7;                 // to each side of its trunk, near the ground
 const HIDEOUT_CLEAR = 1.75;                // the far trees closer to the clock than this fade, see CLEARING_EDGE
 const HIDEOUT_EDGE = 0.9;                 // of the view
 const WOODSMAN_SHYNESS = 5;                // they hide when the pointer comes this close
-const ANIMAL_RETRY_SECS = 60;             // when it is not the right time of day
+const ANIMAL_RETRY_SECS = 5;              // when it is not the right time of day
 const ANIMAL_MOONLIGHT = new Color(0.75, 0.85, 1);
 const WHITE = new Color(0xffffff);
 const RAIN_GLOOM = new Color(0.74, 0.81, 0.86); // tints the scene when it rains
@@ -716,9 +719,10 @@ export class Forest extends Object3D {
     private scheduleVisits(): void {
         const schedule = (waitSecs: number[], canVisit: () => boolean, animal: Squirrel | Deer | Owl | Butterfly) => new Visits(
             () => WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(waitSecs[0], waitSecs[1]),
-            canVisit, WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, onLeft => animal.visit(onLeft));
+            canVisit, WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, onLeft => animal.visit(onLeft),
+            () => MathUtils.random(ANIMAL_FIRST_WAIT_SECS[0], ANIMAL_FIRST_WAIT_SECS[1]));
         this.visits = [
-            schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.rain == 0 && !this.owl.visible && !this.woodsmen.visible, this.squirrel),
+            schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.rain == 0 && !this.owl.visible && !this.woodsmen.isInOldTree, this.squirrel),
             schedule(DEER_WAIT_SECS, () => true, this.deer),
             schedule(OWL_WAIT_SECS, () => this.light.moon > 0.9 && !this.squirrel.visible, this.owl),
             ...this.butterflies.map(butterfly => schedule(
@@ -728,10 +732,15 @@ export class Forest extends Object3D {
         this.woodsmenVisits = new Visits(
             () => WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(WOODSMAN_WAIT_SECS[0], WOODSMAN_WAIT_SECS[1]),
             () => this.canSeeWoodsmen() && !this.squirrel.visible,
-            WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, (onLeft, called) => {
+            WOODSMAN_RETRY_SECS, (onLeft, called) => {
                 this.woodsmen.isCalled = called;
                 this.woodsmen.visit(onLeft);
-            });
+            }, () => MathUtils.random(WOODSMAN_FIRST_WAIT_SECS[0], WOODSMAN_FIRST_WAIT_SECS[1]));
+    }
+
+    /** The visits of the animals that count for a lull. The butterflies are too small, and the woodsmen are no animals. */
+    get animalVisits(): Visits[] {
+        return this.visible ? this.visits.slice(0, 3) : [];
     }
 
     /** The sun lights the moon from the side, which gives its phase. updateLight() sets where from. */

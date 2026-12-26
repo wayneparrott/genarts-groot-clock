@@ -15,10 +15,16 @@ export class Visits {
      * @param canVisit - checked when a visit is due
      * @param retrySecs - when to check again if it can't
      * @param visit - starts a visit, and calls onLeft when it is over. `called` is whether someone asked for it
+     * @param firstWait - picks the seconds until the first visit
      */
     constructor(private nextWait: () => number, private canVisit: () => boolean, private retrySecs: number,
-        private visit: (onLeft: () => void, called: boolean) => void) {
-        this.untilNext = nextWait();
+        private visit: (onLeft: () => void, called: boolean) => void, firstWait = nextWait) {
+        this.untilNext = firstWait();
+    }
+
+    /** Whether a visit is going on. */
+    get isOn(): boolean {
+        return this.untilNext == Infinity;
     }
 
     /** @param seconds - since the last frame */
@@ -35,7 +41,14 @@ export class Visits {
 
     /** Start a visit right away, whether or not it is a good time. Does nothing during a visit. */
     call(): void {
-        if (this.untilNext != Infinity) this.start(true);
+        if (!this.isOn) this.start(true);
+    }
+
+    /** Start a visit right away if it is a good time. @returns whether it did */
+    activate(): boolean {
+        if (this.isOn || !this.canVisit()) return false;
+        this.start(false);
+        return true;
     }
 
     /** Wait anew, after a visit was broken off. */
@@ -46,6 +59,38 @@ export class Visits {
     private start(called: boolean): void {
         this.untilNext = Infinity;
         this.visit(() => this.untilNext = this.nextWait(), called);
+    }
+}
+
+
+const MAX_LULL_SECS = 50;                 // some take a few seconds to come into view, so nobody waits over a minute
+
+/**
+ * Ends a lull: when no animal has been there for long, one picked at random comes right away. The timers of
+ * the others run on.
+ *
+ * Call update() before each frame.
+ */
+export class LullBreaker {
+
+    private lull = 0;
+
+    /**
+     * @param seconds - since the last frame
+     * @param animals - the ones that count, and that can be picked
+     */
+    update(seconds: number, animals: Visits[]): void {
+        if (animals.some(({ isOn }) => isOn)) {
+            this.lull = 0;
+            return;
+        }
+        this.lull += Math.min(seconds, 0.1); // time in a hidden tab does not count
+        if (this.lull < MAX_LULL_SECS) return;
+        const candidates = [...animals];
+        while (candidates.length) {
+            const [animal] = candidates.splice(Math.floor(Math.random() * candidates.length), 1);
+            if (animal.activate()) return;
+        }
     }
 }
 

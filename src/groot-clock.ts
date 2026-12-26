@@ -10,7 +10,7 @@ import { Bird } from "./bird";
 import { Forest, START_DISTANCE } from "./forest";
 import { AnimalLight } from "./animal-light";
 import { Moonlight } from "./moonlight";
-import { Parade, Visits } from "./visits";
+import { LullBreaker, Parade, Visits } from "./visits";
 import { ClockSound } from "./clock-sound";
 import { leafMonth } from "./leaf-seasons";
 import { Theme, ThemePainter } from "./themes";
@@ -74,12 +74,15 @@ const LEAF_FALL_START_SECS = 26;          // once the clock has grown
 // Add ?leaf-pace=60 to the page address to see an hour of falling leafs in a minute.
 const LEAF_PACE = Math.min(200, Math.max(1, Number(new URLSearchParams(location.search).get('leaf-pace')) || 1));
 
-const VISIT_WAIT_SECS = [30 * 60, 60 * 60]; // from one visit of the aardvark to the next
-const VISIT_RETRY_SECS = 60;              // when there is no such pile yet, or it is windy
+const VISIT_WAIT_SECS = [60, 120];        // from one visit of the aardvark to the next
+const VISIT_FIRST_WAIT_SECS = [1, 15];    // from when the clock starts to grow
+const VISIT_RETRY_SECS = 5;               // when it is windy
 
-const BIRD_WAIT_SECS = [8 * 60, 25 * 60]; // from one visit of the bird to the next
+const BIRD_WAIT_SECS = [30, 150];         // from one visit of the bird to the next
 const BIRD_PERCH_SECS = [20, 180];        // how long it stays
-const BIRD_RETRY_SECS = 20;               // when it is windy
+const BIRD_FIRST_WAIT_SECS = [1, 20];
+const BIRD_RETRY_SECS = 3;                // when it is windy, or the ring has not grown yet
+const PERCH_READY_SECS = 9;               // enough of the ring has grown for the bird to land on
 const BIRD_PERCH_RADIUS = FACE_RADIUS + 0.75;
 
 // Add ?aardvark or ?bird to the page address to grow the clock and pile quickly and see that
@@ -145,8 +148,8 @@ export class GrootClock extends ThreeComponent {
     private visits = new Array<Visits>();
     private aardvarkVisits?: Visits;
     private birdVisits?: Visits;
-    private animalsCalled = false;
     private parade = new Parade(() => this.endParade());
+    private lullBreaker = new LullBreaker();
     private prevFrameTime = 0;
 
     private loader = new TextureLoader();
@@ -334,7 +337,7 @@ export class GrootClock extends ThreeComponent {
                 () => this.forest.birdsong);
             this.animalLight.shineOn(this.bird, false);
             this.scene.add(this.bird);
-            this.timeline.call(() => this.scheduleVisits(), null, LEAF_FALL_START_SECS + 0.2);
+            this.scheduleVisits();
             if (AARDVARK_PREVIEW || BIRD_PREVIEW) {
                 this.timeline.timeScale(PREVIEW_GROW_SPEED);
                 this.timeline.call(() => this.leafFall.update(PREVIEW_PILE_SECS), null, LEAF_FALL_START_SECS + 0.1);
@@ -495,38 +498,41 @@ export class GrootClock extends ThreeComponent {
     /** Let the creatures come by now and then. Call once the clock has grown. */
     private scheduleVisits(): void {
         this.visits = [
-            // on its own the aardvark comes only if there is a pile to play in
             this.aardvarkVisits = new Visits(
                 () => AARDVARK_PREVIEW ? PREVIEW_WAIT_SECS : randomIn(VISIT_WAIT_SECS),
-                () => this.aardvark.hasPile() && !this.leafFall.isWindy(),
-                VISIT_RETRY_SECS, (onLeft, called) => this.aardvark.visit(onLeft, called)),
+                () => !this.leafFall.isWindy(),
+                VISIT_RETRY_SECS, (onLeft, called) => this.aardvark.visit(onLeft, called),
+                () => AARDVARK_PREVIEW ? PREVIEW_WAIT_SECS : randomIn(VISIT_FIRST_WAIT_SECS)),
             this.birdVisits = new Visits(
                 () => BIRD_PREVIEW ? PREVIEW_WAIT_SECS : randomIn(BIRD_WAIT_SECS),
-                () => !this.leafFall.isWindy(),
-                BIRD_RETRY_SECS, onLeft => this.bird.visit(onLeft))
+                () => this.hasPerch() && !this.leafFall.isWindy(),
+                BIRD_RETRY_SECS, onLeft => this.bird.visit(onLeft),
+                () => BIRD_PREVIEW ? PREVIEW_WAIT_SECS : randomIn(BIRD_FIRST_WAIT_SECS))
         ];
-        if (this.animalsCalled) this.startParade();
     }
 
-    /** Have all the animals of the scene come soon after each other, or once the clock has grown. */
+    /** Whether the ring has grown enough for the bird to land on. */
+    private hasPerch(): boolean {
+        return this.timeline.time() >= PERCH_READY_SECS;
+    }
+
+    /** Have all the animals of the scene come soon after each other. */
     private callAnimals(): void {
         const button = document.getElementById('call-animals') as HTMLButtonElement;
         button.disabled = true;
         button.textContent = 'The animals are coming';
-        this.animalsCalled = true;
-        if (this.visits.length) this.startParade();
+        this.startParade();
     }
 
     private startParade(): void {
         this.parade.start(this.forest.shuffleAnimals([
             { visits: this.aardvarkVisits, canCome: () => true },
             // it would fly off right away
-            { visits: this.birdVisits, canCome: () => !this.leafFall.isWindy() && !this.aardvark.isDigging() }
+            { visits: this.birdVisits, canCome: () => this.hasPerch() && !this.leafFall.isWindy() && !this.aardvark.isDigging() }
         ]));
     }
 
     private endParade(): void {
-        this.animalsCalled = false;
         const button = document.getElementById('call-animals') as HTMLButtonElement;
         button.disabled = false;
         button.textContent = 'Call the animals';
@@ -534,7 +540,8 @@ export class GrootClock extends ThreeComponent {
 
     private updateCreatures(seconds: number): void {
         for (const visits of this.visits) visits.update(seconds);
-        if (this.visits.length) this.parade.update(seconds);
+        this.parade.update(seconds);
+        this.lullBreaker.update(seconds, [...this.visits, ...this.forest.animalVisits]);
         this.aardvark.update(seconds);
         if (this.leafFall.isWindy() || this.aardvark.isDigging()) this.bird.startle();
         this.bird.update(seconds);

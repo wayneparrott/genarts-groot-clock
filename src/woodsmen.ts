@@ -430,6 +430,11 @@ export class Woodsmen extends ForestAnimal {
         });
     }
 
+    /** Whether they are at the branch, rather than among the far trees. */
+    get isInOldTree(): boolean {
+        return this.visible && !this.isFar;
+    }
+
     protected plan(timeline: gsap.core.Timeline): void {
         const scene = this.getScene();
         const { isCalled } = this;
