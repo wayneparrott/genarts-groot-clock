@@ -1,4 +1,4 @@
-import { BackgroundName, Birdsong, Chime, ChimeName, WoodSound } from "./wood-sound";
+import { BackgroundName, Birdsong, Chime, ChimeName, WoodSound, WoodsmanSound } from "./wood-sound";
 
 
 const STORAGE_KEY = 'groot-clock-sound';
@@ -114,6 +114,16 @@ export class ClockSound {
     /** Hoot like an owl, if the sound is on. */
     hoot(): void {
         if (this.isPlaying()) this.wood.hoot();
+    }
+
+    /** Laugh, whisper or rustle like the woodsmen, if the sound is on. */
+    playWoodsman(sound: WoodsmanSound): void {
+        if (this.isPlaying()) this.wood.playWoodsman(sound);
+    }
+
+    /** Cut that off, as they duck. */
+    hushWoodsmen(): void {
+        this.wood?.hushWoodsmen();
     }
 
     /** Beat the wings of the bird, as it lands or takes off. */

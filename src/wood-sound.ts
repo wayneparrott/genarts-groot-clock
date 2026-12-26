@@ -32,6 +32,21 @@ const SONG_WAIT_SECS = [14, 45];          // from one bird in the woods to the n
 const CALL_WAIT_SECS = [70, 180];         // and when they only call
 const HUSH_CALL_CHANCE = 0.2;             // that one calls after such a wait all the same
 const CALL_LOUDNESS = 0.6;                // next to a song
+
+/** A voice of one of the woodsmen, small and high. The formants are what make a vowel out of a buzz: [pitch, sharpness, loudness]. */
+type Voice = { pitch: number[], syllablesPerSec: number, squeaks: number };
+type Vowel = [number, number, number][];
+const BIG_VOICE: Voice = { pitch: [395, 445], syllablesPerSec: 4.8, squeaks: 0.06 };
+const LITTLE_VOICE: Voice = { pitch: [510, 580], syllablesPerSec: 5.5, squeaks: 0.2 };
+const HEE: Vowel = [[520, 2.5, 1], [2900, 9, 0.9], [3700, 10, 0.5]];
+const HEH: Vowel = [[740, 3, 1], [2350, 8, 0.8], [3500, 10, 0.35]];
+const HAH: Vowel = [[980, 3.5, 1], [1750, 7, 0.7], [3300, 10, 0.3]];
+const LAUGH_LOUDNESS = 0.11;
+const WAVER_CENTS = 700;                  // the noise that has the voice waver is faint, so this is a lot more than what is heard
+const MAX_BREATH_SECS = 1.5;              // a longer laugh has a breath in the middle
+const FAR_VOICE = 0.8;                    // how loud they are among the far trees
+const NIGHT_VOICE = 0.55;                 // and how loud at night
+
 const FADE_IN_SECS = 2;
 const FADE_OUT_SECS = 1.2;
 
@@ -48,6 +63,12 @@ type Stream = { at: number, play: (t: number) => number };
 type Rain = { sources: AudioBufferSourceNode[], levels: GainNode[] };
 
 type Background = { air: Space, far: Space, layers: WindLayer[], streams: Stream[], rain: Rain };
+
+/** What the woodsmen do that can be heard: a laugh, a single giggle, a whisper, or the leafs that they brush against. */
+export type WoodsmanNoise = 'laugh' | 'hee' | 'psst' | 'rustle';
+
+/** Who makes a noise and where. x goes from -1 to 1 across the view, and seconds is how long he laughs. */
+export type WoodsmanSound = { noise: WoodsmanNoise, isLittle: boolean, isFar: boolean, isNight: boolean, x: number, seconds: number };
 
 export type Chime = { space: Space, start: number, end: number };
 
@@ -80,6 +101,7 @@ export class WoodSound {
     private background?: Background;
     private rain = 0;
     private chimes = new Array<Chime>();
+    private woodsmen = new Array<{ level: GainNode, end: number }>(); // what they play into, until it ends
     private pink: AudioBuffer;
     private leafs: AudioBuffer;
     private echo: AudioBuffer;
@@ -388,6 +410,128 @@ export class WoodSound {
                 tone.frequency.exponentialRampToValueAtTime(pitch * ratio, t + 0.025);
                 tone.connect(this.createFade(input, t + 0.004, 0.002, 0.045, 0.09 * share * loud));
             }
+        }
+    }
+
+    // ---- the woodsmen
+
+    /** The woodsman or his little brother. Only heard along with a background. */
+    playWoodsman({ noise, isLittle, isFar, isNight, x, seconds }: WoodsmanSound): void {
+        if (!this.background) return;
+        const { currentTime } = this.context;
+        const t = currentTime + 0.02;
+        const { air, far } = this.background;
+        const side = this.context.createStereoPanner();
+        side.pan.value = 0.6 * Math.min(1, Math.max(-1, x));
+        side.connect(isFar ? far.input : air.input);
+        const level = this.gain((isFar ? FAR_VOICE : 1) * (isNight ? NIGHT_VOICE : 1), side);
+        this.woodsmen = this.woodsmen.filter(({ end }) => end > currentTime);
+        this.woodsmen.push({ level, end: t + seconds + 1 });
+
+        const to = this.filter('lowpass', isFar ? 3000 : 6500, 0.3, level);
+        const voice = isLittle ? LITTLE_VOICE : BIG_VOICE;
+        if (noise == 'laugh') this.laugh(to, t, voice, seconds);
+        else if (noise == 'hee') this.giggle(to, t, voice, pick([1, 2, 2]), 0.75 * LAUGH_LOUDNESS);
+        else if (noise == 'psst') this.whisper(level, t);
+        else this.rustle(level, t);
+    }
+
+    /** The woodsmen fall silent, as they duck. */
+    hushWoodsmen(): void {
+        const { currentTime } = this.context;
+        for (const { level, end } of this.woodsmen) {
+            if (end > currentTime) level.gain.setTargetAtTime(0, currentTime, 0.04);
+        }
+        this.woodsmen = [];
+    }
+
+    /** One run of giggles, or two with a quick breath in between. */
+    private laugh(to: AudioNode, t: number, voice: Voice, seconds: number): void {
+        const runs = seconds > MAX_BREATH_SECS ? 2 : 1;
+        const breathSecs = 0.3;
+        const count = Math.max(3, Math.round((seconds - (runs - 1) * breathSecs) / runs * voice.syllablesPerSec));
+        for (let run = 0; run < runs; run++) {
+            const end = this.giggle(to, t, voice, count, LAUGH_LOUDNESS * (run ? 0.8 : 1));
+            // he draws his breath
+            if (run < runs - 1) this.playNoise(this.filter('bandpass', 2300, 1.5, to), this.pink, end + 0.03, 0.17, 0.07, 0.07);
+            t = end + breathSecs;
+        }
+    }
+
+    /**
+     * Hee-hee-hee: a buzz and a breath, shaped by the same mouth. Each syllable starts with the
+     * breath, and its pitch hops up and falls.
+     *
+     * @returns the time when it ends
+     */
+    private giggle(to: AudioNode, t: number, voice: Voice, syllables: number, loud: number): number {
+        const vowel = pick([HEE, HEE, HEH, HAH]);
+        const length = 1 / voice.syllablesPerSec;
+        const end = t + (syllables + 1) * length * 1.1;
+        const pitch = randomIn(voice.pitch);
+
+        const buzz = this.createTone(t, end);
+        buzz.type = 'sawtooth';
+        const breath = this.context.createBufferSource();
+        breath.buffer = this.pink;
+        breath.start(t, random() * (this.pink.duration - (end - t)));
+        breath.stop(end);
+        const mouth = this.context.createGain();
+        const formants = vowel.map(([frequency, sharpness, share]) => {
+            const formant = this.filter('bandpass', frequency, sharpness, this.gain(share, to));
+            mouth.connect(formant);
+            return formant;
+        });
+        const [buzzLevel, breathLevel] = [this.gain(0, mouth), this.gain(0, mouth)];
+        buzz.connect(buzzLevel);
+        breath.connect(breathLevel);
+        const waver = this.context.createGain();
+        waver.gain.value = WAVER_CENTS;
+        waver.connect(buzz.detune);
+        breath.connect(this.filter('lowpass', 25, 0.5, waver));
+
+        let at = t;
+        for (let i = 0; i < syllables; i++) {
+            const share = syllables > 1 ? i / (syllables - 1) : 0;
+            const swell = (0.75 + 0.25 * Math.sin(Math.PI * Math.min(1, share * 1.6))) * (1 - 0.5 * share ** 2) * randomIn([0.8, 1]);
+            const squeak = random() < voice.squeaks ? 1.3 : 1;
+            const note = pitch * (1.12 - 0.27 * share) * randomIn([0.95, 1.05]) * squeak;
+            const voiced = at + length * 0.3;                // before that it is only an h
+            const silent = voiced + length * randomIn([0.42, 0.55]);
+            buzz.frequency.setValueAtTime(note * 0.94, at);
+            buzz.frequency.setValueAtTime(note * 0.94, voiced);
+            buzz.frequency.setTargetAtTime(note * 1.1, voiced, 0.012);
+            buzz.frequency.setTargetAtTime(note * 0.78, voiced + 0.035, 0.07);
+            formants.forEach((formant, n) => formant.frequency.setValueAtTime(vowel[n][0] * randomIn([0.95, 1.05]), at));
+
+            buzzLevel.gain.setValueAtTime(0, voiced);
+            buzzLevel.gain.linearRampToValueAtTime(loud * swell, voiced + 0.018);
+            buzzLevel.gain.linearRampToValueAtTime(loud * swell * 0.7, voiced + (silent - voiced) * 0.6);
+            buzzLevel.gain.linearRampToValueAtTime(0, silent + 0.015);
+            breathLevel.gain.setValueAtTime(0, at);
+            breathLevel.gain.linearRampToValueAtTime(loud * swell * 1.6, voiced);
+            breathLevel.gain.linearRampToValueAtTime(loud * swell * 0.35, voiced + 0.03);
+            breathLevel.gain.linearRampToValueAtTime(0, at + length * 0.95);
+            at += length * randomIn([0.96, 1.06]);
+        }
+        return at;
+    }
+
+    /** Psst! */
+    private whisper(to: AudioNode, t: number): void {
+        this.playNoise(this.filter('bandpass', 1300, 0.8, to), this.pink, t, 0.002, 0.03, 0.15);
+        const teeth = this.filter('highpass', 4200, 0.7, this.filter('bandpass', 6200, 1.4, to));
+        this.playNoise(teeth, this.pink, t + 0.03, 0.05, 0.4, 0.33);
+        this.playNoise(this.filter('bandpass', 4200, 1, to), this.pink, t + 0.3, 0.002, 0.04, 0.16);
+    }
+
+    /** A few leafs that he brushes against. */
+    private rustle(to: AudioNode, t: number): void {
+        const leafy = this.filter('bandpass', randomIn([2600, 3400]), 0.5, to);
+        const brushes = Math.round(randomIn([2, 4]));
+        for (let i = 0; i < brushes; i++) {
+            this.playNoise(leafy, this.leafs, t, randomIn([0.04, 0.1]), randomIn([0.15, 0.3]), randomIn([0.25, 0.45]));
+            t += randomIn([0.12, 0.3]);
         }
     }
 
