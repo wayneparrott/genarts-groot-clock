@@ -1,5 +1,5 @@
 import { Context, Point, mix, paintGlow, paintLeaf, smooth, trace } from "./forest-art";
-import { Part, paintOval, paintPart, weave } from "./forest-animals-art";
+import { Part, fadePart, paintOval, paintPart, weave } from "./forest-animals-art";
 import { MathUtils } from "./util";
 
 /*
@@ -14,6 +14,7 @@ const HAIR = ['#e3b04a', '#efc662', '#f6d67e', '#d9a03c', '#fbe39a', '#e8bc58'];
 const HAIR_DARK = '#a87428';
 const FINE_HAIR = ['#f3d98c', '#fbe9b0', '#ecca74', '#fff2c8', '#e6bf66']; // of the little one
 const TWIG = '#4d3a22';
+const FAR_MIST = 0.16;                    // how pale they look among the far trees
 
 export const EYES: Point[] = [[-0.6, -0.16], [0.6, -0.16]];
 const HEAD_AREA = [-2.7, 2.7, -2.3, 2.9] as const;
@@ -74,7 +75,7 @@ const arc = (count: number, from: number, to: number, radiusX: number, radiusY: 
         return [radiusX * Math.cos(angle), y + radiusY * Math.sin(angle)];
     });
 
-export type HeadParts = { body: Part, back: Part, face: Part, features: Part, smile: Part, laugh: Part, pupils: Part, lids: Part, fringe: Part, hat: Part, scarf: Part };
+export type HeadParts = { body: Part, standing: Part, back: Part, face: Part, features: Part, smile: Part, laugh: Part, pupils: Part, lids: Part, fringe: Part, hat: Part, scarf: Part };
 
 /** @param isLittle - the little brother has a longer, narrower face and finer hair */
 export function paintWoodsmanHead(isLittle: boolean): HeadParts {
@@ -91,6 +92,18 @@ export function paintWoodsmanHead(isLittle: boolean): HeadParts {
             context.scale(narrow, 1);
             weave(context, [[0, -0.8], [0, -1.6], [0, -2.2]], [1, 1], SKIN_DARK, [SKIN_DARK, '#c07c50'], 8);
             weave(context, [[0, -1.75], [0, -2.4], [0, -4], [0, -6.8]], [1.3, 2.7, 3.2, 3.3, 3.3], tunic, tunicStrands, 40);
+        }),
+        // from the neck to the boots, for when he stands behind a tree
+        standing: paintPart(-2.7, 2.7, -7, 0, context => {
+            context.scale(narrow, isLittle ? 0.84 : 1);
+            for (const side of [-1, 1]) {
+                weave(context, [[side * 0.55, -4], [side * 0.6, -5.2], [side * 0.6, -6.1]], [1, 0.8, 0.75], '#6f5a3c', ['#8a7350', '#574429'], 6);
+                weave(context, [[side * 0.55, -6.15], [side * 0.75, -6.45]], [0.85, 0.95], '#4d3422', ['#6b4a30'], 4);
+                weave(context, [[side * 0.95, -2.2], [side * 1.5, -3.1], [side * 1.45, -4]], [0.8, 0.75, 0.6], tunic, tunicStrands, 8);
+            }
+            weave(context, [[0, -0.8], [0, -1.6], [0, -2.2]], [1, 1], SKIN_DARK, [SKIN_DARK, '#c07c50'], 8);
+            weave(context, [[0, -1.75], [0, -2.4], [0, -3.4], [0, -4.6]], [1.3, 2.4, 2.5, 3], tunic, tunicStrands, 34);
+            weave(context, [[-1.25, -3.55], [0, -3.65], [1.25, -3.55]], [0.26, 0.26], '#5a3d22', ['#7d5a36'], 3);
         }),
         // the hair behind his head, and his ears
         back: paintHeadPart(context => {
@@ -217,6 +230,13 @@ export function paintWoodsmanHead(isLittle: boolean): HeadParts {
             }
         })
     };
+}
+
+/** @returns the same boy, among the far trees */
+export function fadeInMist(parts: HeadParts): HeadParts {
+    const faded = { ...parts };
+    for (const name of Object.keys(parts) as (keyof HeadParts)[]) faded[name] = fadePart(parts[name], FAR_MIST);
+    return faded;
 }
 
 /** Paint four fingers that hold on to the edge of the wood, from behind. They reach down from 0,0. */

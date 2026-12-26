@@ -260,21 +260,31 @@ function paintTwigs(context: Context, x: number, y: number, angle: number, lengt
     }
 }
 
+/** The lower part of a far tree: where its middle is at a height above the ground, and half its width there. */
+export type Trunk = { middleAt: (height: number) => number, halfWidthAt: (height: number) => number };
+
 /** Paint one row of far trees, without the ground. It repeats sideways. */
-export function paintWoods({ base, trees, width, color, mist, detail }: typeof WOODS[number]): LeafyPicture {
+export function paintWoods({ base, trees, width, color, mist, detail }: typeof WOODS[number]): LeafyPicture & { trunks: Trunk[] } {
     const margin = 16;                    // trees reach over the sides of the tile
     const leaves: Leaf[] = [];
     const wood = createCanvas({ ...WOODS_AREA, left: -margin, right: WOODS_TILE + margin }, detail);
+    const trunks: Trunk[] = [];
     const colors = [color, mix(color, '#8fae5a', 0.35), mix(color, MIST, 0.25)];
     for (let i = 0; i < trees; i++) {
         const x = WOODS_TILE * (i + random(0.1, 0.9)) / trees;
         const height = random(35, 48);
         const lean = random(-0.05, 0.05) * height;
         const thickness = width * random(0.7, 1.25);
+        const bow = lean * 0.2 + random(-0.3, 0.3);
+        const widthAt = (share: number) => thickness * (1 - 0.6 * share + 1.1 * (1 - share) ** 14);
+        trunks.push({
+            middleAt: above => x + bow * above / (height * 0.3),
+            halfWidthAt: above => widthAt(above / height) / 2
+        });
         paintLimb(wood,
-            [[x, base], [x + lean * 0.2 + random(-0.3, 0.3), base + height * 0.3],
+            [[x, base], [x + bow, base + height * 0.3],
             [x + lean * 0.6 + random(-0.4, 0.4), base + height * 0.65], [x + lean, base + height]],
-            share => thickness * (1 - 0.6 * share + 1.1 * (1 - share) ** 14), color);
+            widthAt, color);
         for (let j = 0; j < 6; j++) {
             const share = random(0.38, 0.9);
             const upward = random(0.25, 0.95);
@@ -305,7 +315,7 @@ export function paintWoods({ base, trees, width, color, mist, detail }: typeof W
         }
         texture.needsUpdate = true;
     };
-    return { texture, paint };
+    return { texture, paint, trunks };
 }
 
 /** Paint the ground that a row of far trees stands on, and the mist over it. They are apart, as trees fade behind the clock. */

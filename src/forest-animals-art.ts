@@ -21,6 +21,19 @@ export function paintPart(left: number, right: number, bottom: number, top: numb
     return { texture: toTexture(context), area };
 }
 
+/** @returns the part as it looks from farther away in the mist. @param share - from 0 to 1 */
+export function fadePart({ texture, area }: Part, share: number): Part {
+    const context = createCanvas(area, DETAIL);
+    const { width, height } = context.canvas;
+    context.resetTransform();
+    context.drawImage(texture.image as HTMLCanvasElement, 0, 0);
+    context.globalCompositeOperation = 'source-atop';
+    context.globalAlpha = share;
+    context.fillStyle = MIST;
+    context.fillRect(0, 0, width, height);
+    return { texture: toTexture(context), area };
+}
+
 /** Paint a part woven from vines, as the clock is. The width is given at even steps along it. */
 export function weave(context: Context, points: Point[], widths: number[], color: string, strandColors: string[], strands: number): void {
     const widthAt = (share: number) => {
