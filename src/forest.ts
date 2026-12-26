@@ -86,8 +86,10 @@ const SQUIRREL_WAIT_SECS = [15, 75];      // by day, from one visit to the next.
 const DEER_WAIT_SECS = [20, 90];
 const OWL_WAIT_SECS = [20, 90];           // at night
 const BUTTERFLY_WAIT_SECS = [20, 75];     // by day, for each of them
+const ANIMAL_FIRST_WAIT_SECS = [1, 15];   // from when the forest shows, for each of them
 const BUTTERFLIES = 3;
 const WOODSMAN_WAIT_SECS = [4, 12];       // at any time of day. With the visit itself they come at least once a minute
+const WOODSMAN_FIRST_WAIT_SECS = [2, 5];  // from when the forest shows
 const WOODSMAN_RETRY_SECS = 2;            // when the squirrel is on the branch
 const OLD_TREE_REACH = 7;                 // to each side of its trunk, near the ground
 const HIDEOUT_CLEAR = 1.75;                // the far trees closer to the clock than this fade, see CLEARING_EDGE
@@ -717,7 +719,8 @@ export class Forest extends Object3D {
     private scheduleVisits(): void {
         const schedule = (waitSecs: number[], canVisit: () => boolean, animal: Squirrel | Deer | Owl | Butterfly) => new Visits(
             () => WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(waitSecs[0], waitSecs[1]),
-            canVisit, WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, onLeft => animal.visit(onLeft));
+            canVisit, WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, onLeft => animal.visit(onLeft),
+            () => MathUtils.random(ANIMAL_FIRST_WAIT_SECS[0], ANIMAL_FIRST_WAIT_SECS[1]));
         this.visits = [
             schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.rain == 0 && !this.owl.visible && !this.woodsmen.isInOldTree, this.squirrel),
             schedule(DEER_WAIT_SECS, () => true, this.deer),
@@ -732,7 +735,7 @@ export class Forest extends Object3D {
             WOODSMAN_RETRY_SECS, (onLeft, called) => {
                 this.woodsmen.isCalled = called;
                 this.woodsmen.visit(onLeft);
-            });
+            }, () => MathUtils.random(WOODSMAN_FIRST_WAIT_SECS[0], WOODSMAN_FIRST_WAIT_SECS[1]));
     }
 
     /** The visits of the animals that count for a lull. The butterflies are too small, and the woodsmen are no animals. */

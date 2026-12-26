@@ -32,7 +32,7 @@ Themes with leaf colors of their own keep them all year.
 
 ### Visitors
 
-Each visitor comes and goes at random, on its own time, so there may be several at once or, for a little while, none. When no animal has been there for nearly a minute, one picked at random comes along. On the other backgrounds only the aardvark and the red bird visit.
+Each visitor comes and goes at random, on its own time, so there may be several at once or, for a little while, none. When no animal has been there for nearly a minute, one picked at random comes along. The first ones arrive while the clock is still growing. On the other backgrounds only the aardvark and the red bird visit.
 
 - **An aardvark** made of vines wanders in every few minutes. It digs in the pile, rolls around in the leaves and ambles off. [See it right away](https://wayneparrott.github.io/genarts-groot-clock/?aardvark).
 - **A red bird** woven from vines perches on top of the clock every few minutes. It hops, preens, sings and watches the second hand go by, and leaves when it feels like it, or when a gust or the aardvark startles it. [See it right away](https://wayneparrott.github.io/genarts-groot-clock/?bird).
