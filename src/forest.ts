@@ -82,17 +82,18 @@ const CORNER_WIDTH = 60;                  // they are smaller where the view rea
 const ROPE_BOW = 0.35;                    // how far the middle of a rope is blown aside
 const BUTTERFLY_WIND = 0.4;               // they stay away from here on
 
-const SQUIRREL_WAIT_SECS = [4 * 60, 12 * 60]; // by day, from one visit to the next
-const DEER_WAIT_SECS = [6 * 60, 18 * 60];
-const OWL_WAIT_SECS = [5 * 60, 12 * 60];  // at night
-const BUTTERFLY_WAIT_SECS = [60, 5 * 60]; // by day, for each of them
+const SQUIRREL_WAIT_SECS = [1.5 * 60, 4 * 60]; // by day, from one visit to the next
+const DEER_WAIT_SECS = [2 * 60, 5 * 60];
+const OWL_WAIT_SECS = [2 * 60, 5 * 60];   // at night
+const BUTTERFLY_WAIT_SECS = [30, 2 * 60]; // by day, for each of them
 const BUTTERFLIES = 3;
-const WOODSMAN_WAIT_SECS = [30 * 60, 60 * 60]; // at any time of day
+const WOODSMAN_WAIT_SECS = [5 * 60, 12 * 60]; // at any time of day
+const WOODSMAN_FIRST_WAIT_SECS = [2 * 60, 4 * 60]; // so that a short look at the clock can show them too
 const OLD_TREE_REACH = 7;                 // to each side of its trunk, near the ground
 const HIDEOUT_CLEAR = 1.75;                // the far trees closer to the clock than this fade, see CLEARING_EDGE
 const HIDEOUT_EDGE = 0.9;                 // of the view
 const WOODSMAN_SHYNESS = 5;                // they hide when the pointer comes this close
-const ANIMAL_RETRY_SECS = 60;             // when it is not the right time of day
+const ANIMAL_RETRY_SECS = 20;             // when it is not the right time of day
 const ANIMAL_MOONLIGHT = new Color(0.75, 0.85, 1);
 const WHITE = new Color(0xffffff);
 const RAIN_GLOOM = new Color(0.74, 0.81, 0.86); // tints the scene when it rains
@@ -725,13 +726,20 @@ export class Forest extends Object3D {
                 BUTTERFLY_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.clouds == 0 && this.canFlutter(), butterfly))
         ];
         // the squirrel would run into them
+        const waitFor = ([min, max]: number[]) => () => WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(min, max);
         this.woodsmenVisits = new Visits(
-            () => WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(WOODSMAN_WAIT_SECS[0], WOODSMAN_WAIT_SECS[1]),
+            waitFor(WOODSMAN_WAIT_SECS),
             () => this.canSeeWoodsmen() && !this.squirrel.visible,
             WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, (onLeft, called) => {
                 this.woodsmen.isCalled = called;
                 this.woodsmen.visit(onLeft);
-            });
+            }, waitFor(WOODSMAN_FIRST_WAIT_SECS));
+    }
+
+    /** The visits of all who live in the forest, without the butterflies, as those are too small to fill it. */
+    get company(): Visits[] {
+        const [squirrel, deer, owl] = this.visits;
+        return [squirrel, deer, owl, this.woodsmenVisits];
     }
 
     /** The sun lights the moon from the side, which gives its phase. updateLight() sets where from. */
