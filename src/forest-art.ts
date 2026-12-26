@@ -24,6 +24,15 @@ export const BRANCH: Point[] = [
     [31.9, 8], [26.7, 13.6], [17.5, 16.6], [7.4, 17.8], [-2.8, 17.6], [-12, 18.8], [-19.4, 17.5], [-25.3, 18.6]
 ];
 
+/** Where the heads of the woodsmen are when they look at the viewer: where the branch leaves the trunk, and in the fork above it. */
+export const LOWER_FORK_PLACE: Point = [28.5, 16.1];
+export const UPPER_FORK_PLACE: Point = [30.4, 24.6];
+
+const FACE_ROOM = 2.2;                    // no leaves hang within this distance of their faces
+export const UPPER_HAND: Point = [32.2, 23.1];    // on the trunk
+const isAtFace = (x: number, y: number, room = FACE_ROOM) =>
+    [LOWER_FORK_PLACE, UPPER_FORK_PLACE].some(([faceX, faceY]) => Math.hypot(x - faceX, y - faceY) < room);
+
 const BRANCH_JOINT = 29;                  // the branch moves in the wind to the left of here
 const BRANCH_REACH = 54;
 
@@ -345,14 +354,15 @@ export function paintTree(): CanvasTexture {
     context.lineTo(TREE_AREA.right, TREE_AREA.top);
     context.clip();
     // thin twigs among the leaves, which show when these are gone
-    for (let x = -23; x < 26; x += random(2, 3.6)) {
+    // but none in front of the faces of the woodsmen
+    for (let x = -23; x < 22; x += random(2, 3.6)) {
         paintTwigs(context, x, branchTop(x).y - 0.2, Math.PI / 2 + random(-0.8, 0.8), random(4, 7.5), 0.42, BARK, 2);
     }
     // and long ones past the tip of the branch, or the leaves there would float in the air
     const [tipX, tipY] = BRANCH[BRANCH.length - 1];
     for (const angle of [2.35, 2.75, 3]) paintTwigs(context, tipX + 0.8, tipY - 0.2, angle, random(10, 13), 0.6, BARK, 3);
     for (const { points } of CROWN) {
-        for (const [x, y] of smooth(points).filter((_, i) => i > 6 && i % 5 == 0)) {
+        for (const [x, y] of smooth(points).filter(([x, y], i) => i > 6 && i % 5 == 0 && !isAtFace(x, y, 4))) {
             paintTwigs(context, x, y, Math.PI / 2 + random(-1.1, 1.1), random(4.5, 8), 0.5, BARK, 2);
         }
         // each limb ends in a few twigs, or it would look sawn off
@@ -392,7 +402,8 @@ export function paintFoliage(): LeafyPicture {
         [-34, 22, 7.8, 5], [-24.9, 20, 8.8, 3.2], [-14.7, 21.2, 6.9, 2.3], [-7.4, 22.1, 5.5, 1.9],
         [9.7, 22.6, 6.9, 2.2], [20.3, 20.3, 7.8, 3], [31.3, 20.7, 8.8, 4.1], [-21.2, 14.5, 3.2, 1.3], [18, 10.4, 3, 1.2]
     ]) {
-        leaves.push(...growLeaves(x, y, radiusX, radiusY, LEAF_COLORS, Math.random()));
+        leaves.push(...growLeaves(x, y, radiusX, radiusY, LEAF_COLORS, Math.random())
+            .filter(leaf => !isAtFace(leaf.x, leaf.y) && Math.hypot(leaf.x - UPPER_HAND[0], leaf.y - UPPER_HAND[1]) > 1.2));
     }
     for (const [x, y] of [[-23, 17.7], [-20, 14.4], [-17, 17.7], [-11, 18], [13.4, 16.6], [18, 10.7], [22.6, 14.3], [28.6, 11.4]]) {
         const trail = growTrail(x, y, random(3.7, 8.5));
@@ -486,8 +497,7 @@ export function paintMoon(): CanvasTexture {
 
 /** @returns the height of the upper side of the branch at x, and its slope */
 export function branchTop(x: number): { y: number, slope: number } {
-    const { y, slope, thickness } = branchAt(x);
-    return { y: y + thickness / 2, slope };
+    return topOfLimb(BRANCH, branchWidth, x);
 }
 
 /** @returns the height of the lower side of the branch at x */
@@ -496,13 +506,21 @@ export function branchUnderside(x: number): number {
     return y - thickness / 2;
 }
 
-function branchAt(x: number): { y: number, slope: number, thickness: number } {
-    const path = smooth(BRANCH);
+const branchAt = (x: number) => limbAt(BRANCH, branchWidth, x);
+
+/** @returns the height of the upper side of a limb that grows to the left, at x, and its slope */
+export function topOfLimb(points: Point[], widthAt: (share: number) => number, x: number): { y: number, slope: number } {
+    const { y, slope, thickness } = limbAt(points, widthAt, x);
+    return { y: y + thickness / 2, slope };
+}
+
+function limbAt(points: Point[], widthAt: (share: number) => number, x: number): { y: number, slope: number, thickness: number } {
+    const path = smooth(points);
     const next = Math.min(path.length - 1, Math.max(1, path.findIndex(point => point[0] <= x)));
     const [fromX, fromY] = path[next];
     const [toX, toY] = path[next - 1];
     const slope = (toY - fromY) / (toX - fromX);
-    const thickness = branchWidth(next / (path.length - 1)) * Math.hypot(1, slope);
+    const thickness = widthAt(next / (path.length - 1)) * Math.hypot(1, slope);
     return { y: fromY + (x - fromX) * slope, slope, thickness };
 }
 

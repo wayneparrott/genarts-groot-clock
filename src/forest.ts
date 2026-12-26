@@ -5,9 +5,10 @@ import {
 } from "./three-component";
 import {
     Area, BRANCH_SHAPE, CROWN_BASE, GROUND_AREA, GROUND_TILE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
-    LeafyPicture, branchShape, paintBeam, paintFoliage, paintGlow, paintMoon, paintTree, paintWoods, paintWoodsFloor
+    LOWER_FORK_PLACE, LeafyPicture, branchShape, paintBeam, paintFoliage, paintGlow, paintMoon, paintTree, paintWoods, paintWoodsFloor
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
+import { Woodsmen } from "./woodsmen";
 import {
     CORNER_AREA, FERNS_AREA, FERN_ROW_AREA, FERN_ROW_TILE, MEADOW_AREA, MEADOW_TILE, STONES_AREA, paintCorner, paintFernRow, paintFerns, paintGround,
     paintMeadow, paintStones
@@ -86,6 +87,8 @@ const DEER_WAIT_SECS = [6 * 60, 18 * 60];
 const OWL_WAIT_SECS = [5 * 60, 12 * 60];  // at night
 const BUTTERFLY_WAIT_SECS = [60, 5 * 60]; // by day, for each of them
 const BUTTERFLIES = 3;
+const WOODSMAN_WAIT_SECS = [30 * 60, 60 * 60]; // at any time of day
+const WOODSMAN_SHYNESS = 5;                // they hide when the pointer comes this close
 const ANIMAL_RETRY_SECS = 60;             // when it is not the right time of day
 const ANIMAL_MOONLIGHT = new Color(0.75, 0.85, 1);
 const WHITE = new Color(0xffffff);
@@ -114,6 +117,9 @@ const IN_FRONT = 100;
 // Add ?wildlife to see the animals of that time of day visit again and again.
 const WILDLIFE_PREVIEW = new URLSearchParams(location.search).has('wildlife');
 const PREVIEW_WAIT_SECS = 4;
+
+// Add ?woodsman to see the woodsmen again and again.
+const WOODSMAN_PREVIEW = new URLSearchParams(location.search).has('woodsman');
 
 /**
  * Blending for a picture that is already multiplied by its alpha. What is behind the clock has to be
@@ -184,7 +190,9 @@ export class Forest extends Object3D {
     private deer: Deer;
     private owl: Owl;
     private butterflies = new Array<Butterfly>();
-    private visits = new Array<Visits>();
+    private woodsmen: Woodsmen;
+    private visits = new Array<Visits>();     // of the animals
+    private woodsmenVisits: Visits;
 
     /** Called when the squirrel scolds, and when the owl hoots. */
     onChatter?: () => void;
@@ -276,7 +284,7 @@ export class Forest extends Object3D {
         gsap.killTweensOf([this.fade, this]);
         this.moonlight.set(0);
         this.animalLight.reset();
-        for (const animal of [this.squirrel, this.deer, this.owl, ...this.butterflies]) animal?.leave();
+        for (const animal of [this.squirrel, this.deer, this.owl, this.woodsmen, ...this.butterflies]) animal?.leave();
         this.weather?.clear();
         this.firefliesOut = 0;
         this.onRain?.(0);
@@ -348,8 +356,8 @@ export class Forest extends Object3D {
     }
 
     private updateAnimals(seconds: number): void {
-        for (const visits of this.visits) visits.update(seconds);
-        for (const animal of [this.squirrel, this.deer, this.owl, ...this.butterflies]) animal.update(seconds);
+        for (const visits of [...this.visits, this.woodsmenVisits]) visits.update(seconds);
+        for (const animal of [this.squirrel, this.deer, this.owl, this.woodsmen, ...this.butterflies]) animal.update(seconds);
         // these two sit on the branch
         for (const { position } of [this.squirrel, this.owl]) position.y += this.branchDip.value * branchShape(position.x);
         if (this.weather.now.rain > 0.2 || this.isTooWindy() || !this.isInFlower()) {
@@ -461,11 +469,13 @@ export class Forest extends Object3D {
             this.addPicture(paintTree(), TREE_AREA, order + 1)
         ];
         this.addSnow(paintGroundSnow(), GROUND_AREA, order, GROUND_TILE);
+        const behindTree = order + 0.5;
         order += 2;
         nearby.push(this.addPicture(paintStones(), STONES_AREA, order++));
         this.addSnow(paintStonesSnow(), STONES_AREA, order++);
         this.thermometer = new Thermometer(this.addPart, () => order++, this.animalLight.tint);
         const branchSnow = this.addSnow(paintBranchSnow(), BRANCH_SNOW_AREA, order++);
+        const inFrontOfTree = order++;
         const ringSnow = this.addSnow(paintRingSnow(this.ringRadius), ringSnowArea(this.ringRadius), IN_FRONT - 1);
         ringSnow.material.uniforms.light = this.ringSnowLight;
         ringSnow.material.side = DoubleSide;
@@ -487,6 +497,7 @@ export class Forest extends Object3D {
         this.bend(foliage[1].material, FERNS_BEND, -24, -16);
         this.bend(foliage[2].material, FLOWERS_BEND, FLOWERS_AREA.bottom, FLOWERS_AREA.top);
         this.thermometer.show(this.temperature.celsius, this.temperature.unit);
+        this.createWoodsmen(behindTree, inFrontOfTree, order++);
         this.createBranchAnimals(order++);
         addMist(IN_FRONT + 2, -25, -13, 0.8, 0.75);
         this.weather.addRain(rainOrder, IN_FRONT + 3);
@@ -558,6 +569,48 @@ export class Forest extends Object3D {
         this.scenery.add(this.deer);
     }
 
+    private createWoodsmen(behindTree: number, inFrontOfTree: number, overLeaves: number): void {
+        this.woodsmen = new Woodsmen(this.addPart, behindTree, inFrontOfTree, overLeaves, this.animalLight.tint, () => ({
+            isNight: this.light.moon > 0.3,
+            isCold: this.weather.snowCover > 0 || this.weather.now.snow > 0 || isWinter(this.time(), this.latitude),
+            isSnowy: this.weather.snowCover > 0,
+            leafColor: () => seasonColor(new Color('#8dbb4a'), this.month, Math.random(), Math.random())
+        }));
+        this.scenery.add(this.woodsmen);
+    }
+
+    /** Where the woodsmen peek out: across and up the view, each from -1 to 1. It can be out of view. */
+    private woodsmanSpot(): Vector3 {
+        return new Vector3(...LOWER_FORK_PLACE, 0).project(this.camera);
+    }
+
+    private canSeeWoodsmen(): boolean {
+        const { x, y } = this.woodsmanSpot();
+        return Math.abs(x) < 0.95 && Math.abs(y) < 0.95;
+    }
+
+    /**
+     * Have the woodsman and his little brother peek out right away.
+     *
+     * @returns where in the view they do, see woodsmanSpot(), or nothing if that is out of view
+     */
+    callWoodsmen(): { x: number, y: number } | undefined {
+        if (!this.visible || !this.canSeeWoodsmen()) return undefined;
+        this.woodsmenVisits.call();
+        return this.woodsmanSpot();
+    }
+
+    /** Tell where the pointer moves, as the woodsmen are shy. Both go from -1 to 1 across the view. */
+    pointAt(x: number, y: number): void {
+        if (!this.visible) return;
+        for (const place of this.woodsmen.places) {
+            const [placeX, placeY] = place;
+            const spot = new Vector3(placeX, placeY, 0).project(this.camera);
+            const reach = new Vector3(placeX, placeY + WOODSMAN_SHYNESS, 0).project(this.camera).y - spot.y;
+            if (Math.hypot((x - spot.x) * this.camera.aspect, y - spot.y) < reach) return this.woodsmen.duck(place);
+        }
+    }
+
     private createBranchAnimals(renderOrder: number): void {
         this.squirrel = new Squirrel(this.addPart, renderOrder, this.animalLight.tint);
         this.squirrel.onChatter = () => this.onChatter?.();
@@ -577,11 +630,12 @@ export class Forest extends Object3D {
         if (this.visible) {
             const [squirrel, deer, owl, ...butterflies] = this.visits;
             performers.push(
-                { visits: squirrel, canCome: () => !this.owl.visible },
+                { visits: squirrel, canCome: () => !this.owl.visible && !this.woodsmen.visible },
                 { visits: deer, canCome: () => true },
                 { visits: owl, canCome: () => !this.squirrel.visible },
                 // without flowers they would only keep the others waiting
                 ...(this.isInFlower() ? butterflies : []).map(visits => ({ visits, canCome: () => this.canFlutter() })));
+            if (this.canSeeWoodsmen()) performers.push({ visits: this.woodsmenVisits, canCome: () => !this.squirrel.visible });
         }
         for (let i = performers.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
@@ -624,12 +678,20 @@ export class Forest extends Object3D {
             () => WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(waitSecs[0], waitSecs[1]),
             canVisit, WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, onLeft => animal.visit(onLeft));
         this.visits = [
-            schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.rain == 0 && !this.owl.visible, this.squirrel),
+            schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.rain == 0 && !this.owl.visible && !this.woodsmen.visible, this.squirrel),
             schedule(DEER_WAIT_SECS, () => true, this.deer),
             schedule(OWL_WAIT_SECS, () => this.light.moon > 0.9 && !this.squirrel.visible, this.owl),
             ...this.butterflies.map(butterfly => schedule(
                 BUTTERFLY_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.clouds == 0 && this.canFlutter(), butterfly))
         ];
+        // the squirrel would run into them
+        this.woodsmenVisits = new Visits(
+            () => WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(WOODSMAN_WAIT_SECS[0], WOODSMAN_WAIT_SECS[1]),
+            () => this.canSeeWoodsmen() && !this.squirrel.visible,
+            WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, (onLeft, called) => {
+                this.woodsmen.invitesBoth = called;
+                this.woodsmen.visit(onLeft);
+            });
     }
 
     /** The sun lights the moon from the side, which gives its phase. updateLight() sets where from. */
@@ -870,23 +932,26 @@ export class Forest extends Object3D {
                 frost: { value: 0 },
                 clearing: { value: 1 },       // radius of the ring
                 cleared: { value: 0 },        // how much the picture fades behind the clock
+                hiddenBelow: { value: new Vector2(-1e4, 0) }, // a line in the scene: its height at x = 0, and its slope
                 size: { value: new Vector2(area.right - area.left, area.top - area.bottom) }
             },
             vertexShader: `
-                varying vec2 vUv, vPlace;
+                varying vec2 vUv, vPlace, vInScene;
                 void main() {
                     vUv = uv;
                     vPlace = position.xy;
+                    vInScene = (modelMatrix * vec4(position, 1.0)).xy;
                     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
                 }`,
             fragmentShader: `
                 uniform sampler2D picture;
                 uniform float fade, time, strength, shift, sway, frost, clearing, cleared, blow, bend, branchDip, onBranch;
-                uniform vec2 size, roots;
+                uniform vec2 size, roots, hiddenBelow;
                 uniform vec3 light;
-                varying vec2 vUv, vPlace;
+                varying vec2 vUv, vPlace, vInScene;
                 ${BRANCH_SHAPE}
                 void main() {
+                    if (vInScene.y < hiddenBelow.x + hiddenBelow.y * vInScene.x) discard;
                     vec2 uv = vUv + vec2(shift, 0.0);
                     if (bend > 0.0) {
                         float up = clamp((vPlace.y - roots.x) / roots.y, 0.0, 1.0);

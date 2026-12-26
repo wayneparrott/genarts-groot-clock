@@ -5,9 +5,9 @@ import { MathUtils } from "./util";
 import { gsap } from "gsap";
 
 /** Adds a picture to the forest, see Forest.addPicture(). */
-type AddPicture = (texture: Texture, area: Area, renderOrder: number) => Mesh<any, ShaderMaterial>;
+export type AddPicture = (texture: Texture, area: Area, renderOrder: number) => Mesh<any, ShaderMaterial>;
 
-type Light = { value: Color };
+export type Light = { value: Color };
 
 const random = MathUtils.random;
 const MAX_EDGE = 75;                      // they come from no farther to the side than this, however wide the view is
@@ -18,15 +18,15 @@ const MAX_EDGE = 75;                      // they come from no farther to the si
  *
  * Call update() before each frame.
  */
-abstract class ForestAnimal extends Group {
+export abstract class ForestAnimal extends Group {
 
     private timeline?: gsap.core.Timeline;
     private onLeft?: () => void;
     private strength = { value: 0 };
     private parts = 0;
 
-    /** @param renderOrder - of its first part. The others follow in tiny steps */
-    constructor(private addPicture: AddPicture, private firstOrder: number) {
+    /** @param firstOrder - the render order of its first part. The others follow in tiny steps */
+    constructor(private addPicture: AddPicture, protected firstOrder: number) {
         super();
         this.visible = false;
     }
@@ -63,7 +63,7 @@ abstract class ForestAnimal extends Group {
     protected abstract plan(timeline: gsap.core.Timeline): void;
     protected abstract movePose(seconds: number): void;
 
-    protected addPart({ texture, area }: Part, light: Light, x: number, y: number, parent: Group = this): Mesh {
+    protected addPart({ texture, area }: Part, light: Light, x: number, y: number, parent: Group = this): Mesh<any, ShaderMaterial> {
         const mesh = this.addPicture(texture, area, this.firstOrder + this.parts++ * 0.01);
         mesh.material.uniforms.light = light;
         mesh.material.uniforms.strength = this.strength;

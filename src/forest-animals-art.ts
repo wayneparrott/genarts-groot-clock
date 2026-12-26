@@ -14,7 +14,7 @@ const DETAIL = 48;
 
 const random = MathUtils.random;
 
-function paintPart(left: number, right: number, bottom: number, top: number, paint: (context: Context) => void): Part {
+export function paintPart(left: number, right: number, bottom: number, top: number, paint: (context: Context) => void): Part {
     const area = { left, right, bottom, top };
     const context = createCanvas(area, DETAIL);
     paint(context);
@@ -22,7 +22,7 @@ function paintPart(left: number, right: number, bottom: number, top: number, pai
 }
 
 /** Paint a part woven from vines, as the clock is. The width is given at even steps along it. */
-function weave(context: Context, points: Point[], widths: number[], color: string, strandColors: string[], strands: number): void {
+export function weave(context: Context, points: Point[], widths: number[], color: string, strandColors: string[], strands: number): void {
     const widthAt = (share: number) => {
         const at = share * (widths.length - 1);
         const i = Math.min(widths.length - 2, Math.floor(at));
@@ -31,7 +31,7 @@ function weave(context: Context, points: Point[], widths: number[], color: strin
     paintLimb(context, points, widthAt, color, strands, () => strandColors[Math.floor(Math.random() * strandColors.length)]);
 }
 
-function paintOval(context: Context, x: number, y: number, radiusX: number, radiusY: number, color: string, tilt = 0): void {
+export function paintOval(context: Context, x: number, y: number, radiusX: number, radiusY: number, color: string, tilt = 0): void {
     context.fillStyle = color;
     context.beginPath();
     context.ellipse(x, y, radiusX, radiusY, tilt, 0, 2 * Math.PI);
