@@ -3,20 +3,20 @@ import { Part, paintOval, paintPart, weave } from "./forest-animals-art";
 import { MathUtils } from "./util";
 
 /*
- * Paints the parts of the watcher in forest-watcher.ts. He looks at the viewer. The parts of his head
+ * Paints the parts of the woodsman in woodsman.ts. He looks at the viewer. The parts of his head
  * have its middle at 0,0, and all fit on top of each other.
  */
 
-const SKIN = '#dba878';
-const SKIN_STRANDS = ['#e9bd8f', '#c98f5f', '#f0cba0', '#d39c6b'];
-const SKIN_DARK = '#a8683f';
-const HAIR = ['#5b3619', '#754821', '#8d5a2b', '#a87038', '#6a4a1e', '#7b6a2e'];
-const HAIR_DARK = '#42260f';
+const SKIN = '#f3c9a2';
+const SKIN_STRANDS = ['#f9d8b8', '#eab98f', '#fbe0c4', '#efc199'];
+const SKIN_DARK = '#c98a60';
+const HAIR = ['#e3b04a', '#efc662', '#f6d67e', '#d9a03c', '#fbe39a', '#e8bc58'];
+const HAIR_DARK = '#a87428';
 const WOOL = '#b8452f';
 const WOOL_STRANDS = ['#d1614a', '#9c3522', '#e07d5f', '#8a2e1e'];
 const TWIG = '#4d3a22';
 
-export const EYES: Point[] = [[-0.56, 0.02], [0.56, 0.02]];
+export const EYES: Point[] = [[-0.6, -0.16], [0.6, -0.16]];
 const HEAD_AREA = [-2.7, 2.7, -2.3, 2.9] as const;
 
 const random = MathUtils.random;
@@ -36,7 +36,7 @@ function paintCurl(context: Context, x: number, y: number, size: number): void {
     });
     paintOval(context, x, y, size, size, HAIR_DARK);
     const color = pick(HAIR);
-    for (const [width, stroke] of [[0.17, color], [0.05, mix(color, '#f0c078', 0.45)]] as const) {
+    for (const [width, stroke] of [[0.17, color], [0.05, mix(color, '#fff4cc', 0.6)]] as const) {
         context.strokeStyle = stroke;
         context.lineWidth = width;
         trace(context, path);
@@ -57,7 +57,7 @@ const arc = (count: number, from: number, to: number, radiusX: number, radiusY: 
 
 export type HeadParts = { body: Part, back: Part, face: Part, features: Part, pupils: Part, lids: Part, fringe: Part, hat: Part, scarf: Part };
 
-export function paintWatcherHead(): HeadParts {
+export function paintWoodsmanHead(): HeadParts {
     return {
         // his neck and shoulders, in a tunic. The tree hides the rest
         body: paintPart(-2.7, 2.7, -7, 0, context => {
@@ -69,47 +69,48 @@ export function paintWatcherHead(): HeadParts {
             paintOval(context, 0, 0.35, 1.7, 1.65, HAIR_DARK);
             paintCurls(context, arc(17, -0.5, Math.PI + 0.5, 1.72, 1.6, 0.3), 0.4);
             for (const side of [-1, 1]) {
-                weave(context, [[side * 1.2, -0.12], [side * 1.75, 0.08], [side * 2.45, 0.62]], [0.55, 0.78, 0.55, 0.04], SKIN, SKIN_STRANDS, 10);
-                weave(context, [[side * 1.45, -0.05], [side * 1.75, 0.1], [side * 2.15, 0.4]], [0.2, 0.34, 0.03], SKIN_DARK, ['#c07c50'], 3);
+                weave(context, [[side * 1.2, -0.3], [side * 1.6, -0.18], [side * 2.05, 0.18]], [0.55, 0.72, 0.5, 0.08], SKIN, SKIN_STRANDS, 9);
+                weave(context, [[side * 1.45, -0.22], [side * 1.62, -0.14], [side * 1.88, 0.06]], [0.18, 0.28, 0.03], '#e0a078', ['#d08c64'], 3);
             }
         }),
         face: paintHeadPart(context => {
-            weave(context, [[0, -1.35], [0, -0.7], [0, 0.2], [0, 1.1]], [1.1, 2.25, 2.72, 2.75, 2.5, 1.7], SKIN, SKIN_STRANDS, 44);
+            weave(context, [[0, -1.32], [0, -0.7], [0, 0.2], [0, 1.1]], [1.3, 2.65, 2.98, 2.9, 2.6, 1.8], SKIN, SKIN_STRANDS, 44);
             for (const side of [-1, 1]) {
-                context.globalAlpha = 0.35;
-                paintOval(context, side * 0.88, -0.52, 0.34, 0.24, '#d8623f');
+                context.globalAlpha = 0.4;
+                paintOval(context, side * 0.95, -0.72, 0.36, 0.26, '#f08a72');
                 context.globalAlpha = 1;
             }
         }),
         // what moves across his face as he turns his head
         features: paintHeadPart(context => {
             for (const [x, y] of EYES) {
-                paintOval(context, x, y, 0.42, 0.47, SKIN_DARK);
-                paintOval(context, x, y - 0.01, 0.37, 0.42, '#fffaf0');
+                paintOval(context, x, y, 0.45, 0.51, SKIN_DARK);
+                paintOval(context, x, y - 0.01, 0.41, 0.47, '#fffdf8');
                 const side = Math.sign(x);
-                weave(context, [[x - side * 0.36, y + 0.6], [x, y + 0.74], [x + side * 0.42, y + 0.56]], [0.12, 0.2, 0.05], HAIR_DARK, HAIR, 4);
+                weave(context, [[x - side * 0.26, y + 0.68], [x, y + 0.77], [x + side * 0.3, y + 0.66]], [0.06, 0.11, 0.04], '#c08a38', HAIR, 2);
             }
-            // a mouth with a small smile, under a round nose
-            context.strokeStyle = '#7d3f26';
-            context.lineWidth = 0.09;
-            trace(context, smooth([[-0.42, -0.86], [-0.2, -1], [0.1, -1.02], [0.44, -0.82]]));
+            // a small smile, under a button nose
+            context.strokeStyle = '#b0563f';
+            context.lineWidth = 0.08;
+            trace(context, smooth([[-0.32, -0.9], [-0.14, -1], [0.14, -1], [0.32, -0.9]]));
             context.stroke();
-            paintOval(context, 0, -0.45, 0.35, 0.29, SKIN_DARK);
-            paintOval(context, 0, -0.42, 0.32, 0.27, '#e39a6d');
-            paintOval(context, -0.09, -0.33, 0.1, 0.07, '#f7cfa6');
+            paintOval(context, 0, -0.62, 0.19, 0.15, '#dc9c74');
+            paintOval(context, 0, -0.6, 0.17, 0.135, '#f4bd98');
+            paintOval(context, -0.05, -0.56, 0.06, 0.04, '#fff0de');
         }),
         pupils: paintHeadPart(context => {
             for (const [x, y] of EYES) {
-                paintOval(context, x, y, 0.25, 0.28, '#3f5a1f');
-                paintOval(context, x, y, 0.21, 0.24, '#7ba034');
-                paintOval(context, x, y, 0.13, 0.16, '#150e07');
-                paintOval(context, x + 0.08, y + 0.11, 0.065, 0.065, '#ffffff');
+                paintOval(context, x, y, 0.3, 0.34, '#1f4f8f');
+                paintOval(context, x, y, 0.26, 0.3, '#4a9be0');
+                paintOval(context, x, y - 0.1, 0.17, 0.15, '#86c6f4');
+                paintOval(context, x, y, 0.145, 0.18, '#10161f');
+                paintOval(context, x + 0.09, y + 0.13, 0.085, 0.085, '#ffffff');
             }
         }),
         lids: paintHeadPart(context => {
             for (const [x, y] of EYES) {
-                paintOval(context, x, y, 0.42, 0.47, '#cf9767');
-                context.strokeStyle = '#5a321b';
+                paintOval(context, x, y, 0.45, 0.51, '#eebd94');
+                context.strokeStyle = '#a06a3c';
                 context.lineWidth = 0.08;
                 context.beginPath();
                 context.arc(x, y + 0.12, 0.4, Math.PI * 1.17, Math.PI * 1.83);
@@ -157,7 +158,7 @@ export function paintWatcherHead(): HeadParts {
 /** Paint four fingers that hold on to the edge of the wood, from behind. They reach down from 0,0. */
 export function paintFingers(): Part {
     return paintPart(-1, 1, -1.1, 0.5, context => {
-        [0.62, 0.8, 0.76, 0.58].forEach((length, i) => {
+        [0.48, 0.6, 0.58, 0.46].forEach((length, i) => {
             const x = (i - 1.5) * 0.35;
             const finger: Point[] = [[x, 0.12], [x * 1.04, -length * 0.5], [x * 1.08, -length]];
             weave(context, finger, [0.4, 0.42, 0.38], SKIN_DARK, [SKIN_DARK], 0);

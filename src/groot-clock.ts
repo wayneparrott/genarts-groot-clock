@@ -778,9 +778,9 @@ export class GrootClock extends ThreeComponent {
         return { ...this.forest.conditions, latitude: this.latitude };
     }
 
-    /** Have the forest watcher peek out right away. @returns where on the page, or nothing if that is out of view */
-    callWatcher(): { x: number, y: number } | undefined {
-        const spot = this.forest?.callWatcher();
+    /** Have the woodsman peek out right away. @returns where on the page, or nothing if that is out of view */
+    callWoodsman(): { x: number, y: number } | undefined {
+        const spot = this.forest?.callWoodsman();
         if (!spot) return undefined;
         const { left, top, width, height } = this.canvas.getBoundingClientRect();
         return { x: left + (spot.x + 1) / 2 * width, y: top + (1 - spot.y) / 2 * height };
@@ -840,7 +840,7 @@ export class GrootClock extends ThreeComponent {
         this.viewpoint = new PerspectiveCamera().copy(this.camera, false);
         this.controls.object = this.viewpoint;
 
-        // the forest watcher hides when someone comes close
+        // the woodsman hides when someone comes close
         const pointAt = ({ offsetX, offsetY }: PointerEvent) =>
             this.forest?.pointAt(offsetX / this.canvas.clientWidth * 2 - 1, 1 - offsetY / this.canvas.clientHeight * 2);
         this.canvas.addEventListener('pointermove', pointAt);

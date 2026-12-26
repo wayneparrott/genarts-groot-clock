@@ -35,14 +35,14 @@ Themes with leaf colors of their own keep them all year.
 - **An aardvark** made of vines wanders in once or twice an hour, when there is a pile to play in. It digs, rolls around in the leaves and ambles off. [See it right away](https://wayneparrott.github.io/genarts-groot-clock/?aardvark).
 - **A red bird** woven from vines perches on top of the clock a few times an hour. It hops, preens, sings and watches the second hand go by, and leaves when it feels like it, or when a gust or the aardvark startles it. [See it right away](https://wayneparrott.github.io/genarts-groot-clock/?bird).
 - **The animals of the forest** come only in the forest clearing. A squirrel runs along the branch by day, an owl glides in from the side at night and turns to you as it lands on it, and now and then a deer passes in the mist. Butterflies visit the wildflowers by day.
-- **The forest watcher** lives in the old tree of the forest clearing. Once or twice an hour he peeks out of the fork where the big branch leaves the trunk, looks left and right, then at you, and slides back down. He is shy: come close with the mouse or a finger and he ducks. At night he lets down a small lantern, and in winter he wears a hat and a scarf. On a phone held upright, zoom out to see his tree. [See him right away](https://wayneparrott.github.io/genarts-groot-clock/?watcher).
+- **The woodsman**, a small boy with blond curls and blue eyes, lives in the old tree of the forest clearing. Once or twice an hour he peeks out of the fork where the big branch leaves the trunk, looks left and right, then at you, and slides back down. He is shy: come close with the mouse or a finger and he ducks. At night he lets down a small lantern, and in winter he wears a hat and a scarf. On a phone held upright, zoom out to see his tree. [See him right away](https://wayneparrott.github.io/genarts-groot-clock/?woodsman).
 
-**Call the animals** in the panel behind the leaf button brings all the animals of the scene, and the forest watcher, in soon after each other, in random order. 
+**Call the animals** in the panel behind the leaf button brings all the animals of the scene, and the woodsman, in soon after each other, in random order. 
 If there is no pile yet, the aardvark looks up at the clock until a few leaves come down.
 
 ### Try out the effects
 
-The **Preview** tab behind the leaf button has sliders for the time of day, the season, the moon and the wind, and buttons for snow, rain, a storm and fireflies. **Call the forest watcher** there has him peek out right away. 
+The **Preview** tab behind the leaf button has sliders for the time of day, the season, the moon and the wind, and buttons for snow, rain, a storm and fireflies. **Call the woodsman** there has him peek out right away. 
 What you change shows in the forest clearing within seconds. The hands keep the real time. **Back to now** brings back the real conditions, and so does loading the page again. 
 On the soft backgrounds you can preview the season too.
 

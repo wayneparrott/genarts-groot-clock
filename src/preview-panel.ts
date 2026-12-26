@@ -6,7 +6,7 @@ const JULY = 6.5;                         // see Preview.season
 const JANUARY = 0.5;
 const REFRESH_SECS = 10;                  // while the tab shows, as the real time goes on
 
-const WATCHER_ROOM = 60;                  // pixels around the forest watcher that the panel may not cover
+const WOODSMAN_ROOM = 60;                  // pixels around the woodsman that the panel may not cover
 
 const MOONS = [
     'New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous',
@@ -17,7 +17,7 @@ const MOONS = [
 type Scene = {
     setPreview(preview: Preview): void,
     getConditions(): { time: Date, moon: number, wind: number, preview: Preview, latitude?: number },
-    callWatcher(): { x: number, y: number } | undefined
+    callWoodsman(): { x: number, y: number } | undefined
 };
 
 type Slider = {
@@ -36,7 +36,7 @@ export class PreviewPanel {
     private tab = document.getElementById('preview-settings');
     private elsewhere = document.getElementById('preview-elsewhere');
     private endButton = document.getElementById('preview-end') as HTMLButtonElement;
-    private watcherHidden = document.getElementById('preview-watcher-hidden');
+    private woodsmanHidden = document.getElementById('preview-woodsman-hidden');
     private buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('#preview-buttons button'));
 
     private sliders: Slider[] = [
@@ -67,7 +67,7 @@ export class PreviewPanel {
             this.scene.setPreview({});
             this.show();
         });
-        document.getElementById('preview-watcher').addEventListener('click', () => this.callWatcher());
+        document.getElementById('preview-woodsman').addEventListener('click', () => this.callWoodsman());
         for (const id of ['sound-button', 'preview-tab']) document.getElementById(id).addEventListener('click', () => this.show());
         setInterval(() => {
             if (this.tab.offsetParent) this.show();
@@ -84,7 +84,7 @@ export class PreviewPanel {
         for (const part of Array.from(this.tab.querySelectorAll<HTMLElement>('[data-shows-in]'))) {
             part.hidden = !(inForest || hasSeasons && part.dataset.showsIn == 'leaves');
         }
-        this.watcherHidden.hidden = true;
+        this.woodsmanHidden.hidden = true;
         this.elsewhere.hidden = inForest;
         this.elsewhere.textContent = hasSeasons ?
             'To preview the time of day, moon, wind and weather too, pick the forest clearing in the Scene tab.' :
@@ -99,14 +99,14 @@ export class PreviewPanel {
         return { input, value, describe };
     }
 
-    /** Have the forest watcher peek out, and close the panel if it is in front of him. */
-    private callWatcher(): void {
-        const spot = this.scene.callWatcher();
-        this.watcherHidden.hidden = !!spot;
+    /** Have the woodsman peek out, and close the panel if it is in front of him. */
+    private callWoodsman(): void {
+        const spot = this.scene.callWoodsman();
+        this.woodsmanHidden.hidden = !!spot;
         if (!spot) return;
         const { left, right, top, bottom } = this.tab.closest('form').getBoundingClientRect();
-        const isCovered = spot.x > left - WATCHER_ROOM && spot.x < right + WATCHER_ROOM &&
-            spot.y > top - WATCHER_ROOM && spot.y < bottom + WATCHER_ROOM;
+        const isCovered = spot.x > left - WOODSMAN_ROOM && spot.x < right + WOODSMAN_ROOM &&
+            spot.y > top - WOODSMAN_ROOM && spot.y < bottom + WOODSMAN_ROOM;
         if (!isCovered) return;
         const panelButton = document.getElementById('sound-button');
         panelButton.click();

@@ -5,10 +5,10 @@ import {
 } from "./three-component";
 import {
     Area, BRANCH_SHAPE, CROWN_BASE, GROUND_AREA, GROUND_TILE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
-    WATCHER_PLACE, LeafyPicture, branchShape, paintBeam, paintFoliage, paintGlow, paintMoon, paintTree, paintWoods, paintWoodsFloor
+    WOODSMAN_PLACE, LeafyPicture, branchShape, paintBeam, paintFoliage, paintGlow, paintMoon, paintTree, paintWoods, paintWoodsFloor
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
-import { ForestWatcher } from "./forest-watcher";
+import { Woodsman } from "./woodsman";
 import {
     CORNER_AREA, FERNS_AREA, FERN_ROW_AREA, FERN_ROW_TILE, MEADOW_AREA, MEADOW_TILE, STONES_AREA, paintCorner, paintFernRow, paintFerns, paintGround,
     paintMeadow, paintStones
@@ -87,8 +87,8 @@ const DEER_WAIT_SECS = [6 * 60, 18 * 60];
 const OWL_WAIT_SECS = [5 * 60, 12 * 60];  // at night
 const BUTTERFLY_WAIT_SECS = [60, 5 * 60]; // by day, for each of them
 const BUTTERFLIES = 3;
-const WATCHER_WAIT_SECS = [30 * 60, 60 * 60]; // at any time of day
-const WATCHER_SHYNESS = 5;                // he hides when the pointer comes this close
+const WOODSMAN_WAIT_SECS = [30 * 60, 60 * 60]; // at any time of day
+const WOODSMAN_SHYNESS = 5;                // he hides when the pointer comes this close
 const ANIMAL_RETRY_SECS = 60;             // when it is not the right time of day
 const ANIMAL_MOONLIGHT = new Color(0.75, 0.85, 1);
 const WHITE = new Color(0xffffff);
@@ -118,8 +118,8 @@ const IN_FRONT = 100;
 const WILDLIFE_PREVIEW = new URLSearchParams(location.search).has('wildlife');
 const PREVIEW_WAIT_SECS = 4;
 
-// Add ?watcher to see the forest watcher again and again.
-const WATCHER_PREVIEW = new URLSearchParams(location.search).has('watcher');
+// Add ?woodsman to see the woodsman again and again.
+const WOODSMAN_PREVIEW = new URLSearchParams(location.search).has('woodsman');
 
 /**
  * Blending for a picture that is already multiplied by its alpha. What is behind the clock has to be
@@ -190,9 +190,9 @@ export class Forest extends Object3D {
     private deer: Deer;
     private owl: Owl;
     private butterflies = new Array<Butterfly>();
-    private watcher: ForestWatcher;
+    private woodsman: Woodsman;
     private visits = new Array<Visits>();     // of the animals
-    private watcherVisits: Visits;
+    private woodsmanVisits: Visits;
 
     /** Called when the squirrel scolds, and when the owl hoots. */
     onChatter?: () => void;
@@ -284,7 +284,7 @@ export class Forest extends Object3D {
         gsap.killTweensOf([this.fade, this]);
         this.moonlight.set(0);
         this.animalLight.reset();
-        for (const animal of [this.squirrel, this.deer, this.owl, this.watcher, ...this.butterflies]) animal?.leave();
+        for (const animal of [this.squirrel, this.deer, this.owl, this.woodsman, ...this.butterflies]) animal?.leave();
         this.weather?.clear();
         this.firefliesOut = 0;
         this.onRain?.(0);
@@ -356,8 +356,8 @@ export class Forest extends Object3D {
     }
 
     private updateAnimals(seconds: number): void {
-        for (const visits of [...this.visits, this.watcherVisits]) visits.update(seconds);
-        for (const animal of [this.squirrel, this.deer, this.owl, this.watcher, ...this.butterflies]) animal.update(seconds);
+        for (const visits of [...this.visits, this.woodsmanVisits]) visits.update(seconds);
+        for (const animal of [this.squirrel, this.deer, this.owl, this.woodsman, ...this.butterflies]) animal.update(seconds);
         // these two sit on the branch
         for (const { position } of [this.squirrel, this.owl]) position.y += this.branchDip.value * branchShape(position.x);
         if (this.weather.now.rain > 0.2 || this.isTooWindy() || !this.isInFlower()) {
@@ -475,7 +475,7 @@ export class Forest extends Object3D {
         this.addSnow(paintStonesSnow(), STONES_AREA, order++);
         this.thermometer = new Thermometer(this.addPart, () => order++, this.animalLight.tint);
         const branchSnow = this.addSnow(paintBranchSnow(), BRANCH_SNOW_AREA, order++);
-        this.createWatcher(behindTree, order++);
+        this.createWoodsman(behindTree, order++);
         const ringSnow = this.addSnow(paintRingSnow(this.ringRadius), ringSnowArea(this.ringRadius), IN_FRONT - 1);
         ringSnow.material.uniforms.light = this.ringSnowLight;
         ringSnow.material.side = DoubleSide;
@@ -568,42 +568,42 @@ export class Forest extends Object3D {
         this.scenery.add(this.deer);
     }
 
-    private createWatcher(behindTree: number, inFrontOfTree: number): void {
-        this.watcher = new ForestWatcher(this.addPart, behindTree, inFrontOfTree, this.animalLight.tint, () => ({
+    private createWoodsman(behindTree: number, inFrontOfTree: number): void {
+        this.woodsman = new Woodsman(this.addPart, behindTree, inFrontOfTree, this.animalLight.tint, () => ({
             isNight: this.light.moon > 0.3,
             isCold: this.weather.snowCover > 0 || this.weather.now.snow > 0 || isWinter(this.time(), this.latitude)
         }));
-        this.scenery.add(this.watcher);
+        this.scenery.add(this.woodsman);
     }
 
-    /** Where the forest watcher peeks out: across and up the view, each from -1 to 1. It can be out of view. */
-    private watcherSpot(): Vector3 {
-        return new Vector3(...WATCHER_PLACE, 0).project(this.camera);
+    /** Where the woodsman peeks out: across and up the view, each from -1 to 1. It can be out of view. */
+    private woodsmanSpot(): Vector3 {
+        return new Vector3(...WOODSMAN_PLACE, 0).project(this.camera);
     }
 
-    private canSeeWatcher(): boolean {
-        const { x, y } = this.watcherSpot();
+    private canSeeWoodsman(): boolean {
+        const { x, y } = this.woodsmanSpot();
         return Math.abs(x) < 0.95 && Math.abs(y) < 0.95;
     }
 
     /**
-     * Have the forest watcher peek out right away.
+     * Have the woodsman peek out right away.
      *
-     * @returns where in the view he does, see watcherSpot(), or nothing if that is out of view
+     * @returns where in the view he does, see woodsmanSpot(), or nothing if that is out of view
      */
-    callWatcher(): { x: number, y: number } | undefined {
-        if (!this.visible || !this.canSeeWatcher()) return undefined;
-        this.watcherVisits.call();
-        return this.watcherSpot();
+    callWoodsman(): { x: number, y: number } | undefined {
+        if (!this.visible || !this.canSeeWoodsman()) return undefined;
+        this.woodsmanVisits.call();
+        return this.woodsmanSpot();
     }
 
-    /** Tell where the pointer moves, as the watcher is shy. Both go from -1 to 1 across the view. */
+    /** Tell where the pointer moves, as the woodsman is shy. Both go from -1 to 1 across the view. */
     pointAt(x: number, y: number): void {
-        if (!this.visible || !this.watcher.visible) return;
-        const spot = this.watcherSpot();
-        const [placeX, placeY] = WATCHER_PLACE;
-        const reach = new Vector3(placeX, placeY + WATCHER_SHYNESS, 0).project(this.camera).y - spot.y;
-        if (Math.hypot((x - spot.x) * this.camera.aspect, y - spot.y) < reach) this.watcher.duck();
+        if (!this.visible || !this.woodsman.visible) return;
+        const spot = this.woodsmanSpot();
+        const [placeX, placeY] = WOODSMAN_PLACE;
+        const reach = new Vector3(placeX, placeY + WOODSMAN_SHYNESS, 0).project(this.camera).y - spot.y;
+        if (Math.hypot((x - spot.x) * this.camera.aspect, y - spot.y) < reach) this.woodsman.duck();
     }
 
     private createBranchAnimals(renderOrder: number): void {
@@ -625,12 +625,12 @@ export class Forest extends Object3D {
         if (this.visible) {
             const [squirrel, deer, owl, ...butterflies] = this.visits;
             performers.push(
-                { visits: squirrel, canCome: () => !this.owl.visible && !this.watcher.visible },
+                { visits: squirrel, canCome: () => !this.owl.visible && !this.woodsman.visible },
                 { visits: deer, canCome: () => true },
                 { visits: owl, canCome: () => !this.squirrel.visible },
                 // without flowers they would only keep the others waiting
                 ...(this.isInFlower() ? butterflies : []).map(visits => ({ visits, canCome: () => this.canFlutter() })));
-            if (this.canSeeWatcher()) performers.push({ visits: this.watcherVisits, canCome: () => !this.squirrel.visible });
+            if (this.canSeeWoodsman()) performers.push({ visits: this.woodsmanVisits, canCome: () => !this.squirrel.visible });
         }
         for (let i = performers.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
@@ -673,17 +673,17 @@ export class Forest extends Object3D {
             () => WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(waitSecs[0], waitSecs[1]),
             canVisit, WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, onLeft => animal.visit(onLeft));
         this.visits = [
-            schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.rain == 0 && !this.owl.visible && !this.watcher.visible, this.squirrel),
+            schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.rain == 0 && !this.owl.visible && !this.woodsman.visible, this.squirrel),
             schedule(DEER_WAIT_SECS, () => true, this.deer),
             schedule(OWL_WAIT_SECS, () => this.light.moon > 0.9 && !this.squirrel.visible, this.owl),
             ...this.butterflies.map(butterfly => schedule(
                 BUTTERFLY_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.clouds == 0 && this.canFlutter(), butterfly))
         ];
         // the squirrel would run into him
-        this.watcherVisits = new Visits(
-            () => WATCHER_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(WATCHER_WAIT_SECS[0], WATCHER_WAIT_SECS[1]),
-            () => this.canSeeWatcher() && !this.squirrel.visible,
-            WATCHER_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, onLeft => this.watcher.visit(onLeft));
+        this.woodsmanVisits = new Visits(
+            () => WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(WOODSMAN_WAIT_SECS[0], WOODSMAN_WAIT_SECS[1]),
+            () => this.canSeeWoodsman() && !this.squirrel.visible,
+            WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, onLeft => this.woodsman.visit(onLeft));
     }
 
     /** The sun lights the moon from the side, which gives its phase. updateLight() sets where from. */

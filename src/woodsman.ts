@@ -1,7 +1,7 @@
 import { Color, Group, Mesh, OneFactor, ShaderMaterial } from "./three-component";
 import { AddPicture, ForestAnimal, Light } from "./forest-animals";
-import { HeadParts, paintFingers, paintLantern, paintWatcherHead } from "./forest-watcher-art";
-import { Point, WATCHER_PLACE, branchTop } from "./forest-art";
+import { HeadParts, paintFingers, paintLantern, paintWoodsmanHead } from "./woodsman-art";
+import { Point, WOODSMAN_PLACE, branchTop } from "./forest-art";
 import { MathUtils } from "./util";
 import { gsap } from "gsap";
 
@@ -14,21 +14,23 @@ const HIDDEN_BELOW = [36.2, -0.86];
 
 const LANTERN_FLAME = -1.6;               // how far below his hand it is
 const LANTERN_LIGHT = new Color(1, 0.85, 0.6);
+const LANTERN_EYE_LIGHT = new Color(0.85, 1, 1.25); // or his blue eyes would look gray
 const GLOW_COLOR = new Color(1, 0.6, 0.22);
 
 const random = MathUtils.random;
 
 /**
- * The forest watcher: a shy fellow with curly hair who peeks out of the fork of the old tree, looks
+ * The woodsman: a shy little boy with blond curls who peeks out of the fork of the old tree, looks
  * around and slides back down. At night he lets down a lantern, and in winter he wears a hat and a scarf.
  */
-export class ForestWatcher extends ForestAnimal {
+export class Woodsman extends ForestAnimal {
 
     // rise goes from 0, hidden, to 1. turn goes from -1, to the left, to 1
     private pose = { rise: 0, turn: 0, gaze: 0, tilt: 0, closed: 0, leftGrip: 0, rightGrip: 0, lantern: 0 };
     private isDucking = false;
     private age = 0;
     private light: Light = { value: new Color() };
+    private eyeLight: Light = { value: new Color() };
 
     private head = new Group();
     private headParts = {} as { [part in keyof HeadParts]: Mesh };
@@ -48,9 +50,9 @@ export class ForestWatcher extends ForestAnimal {
         private getScene: () => { isNight: boolean, isCold: boolean }) {
         super(addPicture, renderOrder);
         const { light } = this;
-        const parts = paintWatcherHead();
+        const parts = paintWoodsmanHead();
         for (const name of ['body', 'back', 'face', 'features', 'pupils', 'lids', 'fringe', 'scarf', 'hat'] as const) {
-            const mesh = this.headParts[name] = this.addPart(parts[name], light, 0, 0, this.head);
+            const mesh = this.headParts[name] = this.addPart(parts[name], name == 'pupils' ? this.eyeLight : light, 0, 0, this.head);
             mesh.material.uniforms.hiddenBelow.value.set(...HIDDEN_BELOW);
         }
         this.head.scale.setScalar(HEAD_SIZE);
@@ -132,7 +134,7 @@ export class ForestWatcher extends ForestAnimal {
         this.age += seconds;
         const { age } = this;
         const breath = 0.05 * Math.sin(age * 2.2);
-        this.head.position.set(WATCHER_PLACE[0], WATCHER_PLACE[1] - SINK * (1 - rise) + breath, 0);
+        this.head.position.set(WOODSMAN_PLACE[0], WOODSMAN_PLACE[1] - SINK * (1 - rise) + breath, 0);
         this.head.rotation.z = tilt;
 
         // what is nearer to the viewer moves farther as he turns
@@ -159,6 +161,8 @@ export class ForestWatcher extends ForestAnimal {
         this.flame.scale.y = flicker + 0.1 * Math.sin(age * 13);
         const shine = lantern * flicker;
         this.glowStrength.value = 0.55 * shine;
-        this.light.value.copy(this.daylight.value).lerp(LANTERN_LIGHT, 0.85 * Math.min(1, shine));
+        const lit = 0.85 * Math.min(1, shine);
+        this.light.value.copy(this.daylight.value).lerp(LANTERN_LIGHT, lit);
+        this.eyeLight.value.copy(this.daylight.value).lerp(LANTERN_EYE_LIGHT, lit);
     }
 }
