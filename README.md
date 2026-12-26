@@ -32,7 +32,7 @@ Themes with leaf colors of their own keep them all year.
 
 ### Visitors
 
-In the forest clearing there is an animal around most of the time: soon after one has left, the next one shows up. On the other backgrounds only the aardvark and the red bird visit, now and then.
+Each visitor comes and goes at random, on its own time, so there may be several at once or, for a little while, none. In the forest clearing there is an animal around most of the time. On the other backgrounds only the aardvark and the red bird visit.
 
 - **An aardvark** made of vines wanders in several times an hour, when there is a pile to play in. It digs, rolls around in the leaves and ambles off. [See it right away](https://wayneparrott.github.io/genarts-groot-clock/?aardvark).
 - **A red bird** woven from vines perches on top of the clock every few minutes. It hops, preens, sings and watches the second hand go by, and leaves when it feels like it, or when a gust or the aardvark startles it. [See it right away](https://wayneparrott.github.io/genarts-groot-clock/?bird).

@@ -10,7 +10,7 @@ import { Bird } from "./bird";
 import { Forest, START_DISTANCE } from "./forest";
 import { AnimalLight } from "./animal-light";
 import { Moonlight } from "./moonlight";
-import { Company, Parade, Visits } from "./visits";
+import { Parade, Visits } from "./visits";
 import { ClockSound } from "./clock-sound";
 import { leafMonth } from "./leaf-seasons";
 import { Theme, ThemePainter } from "./themes";
@@ -77,7 +77,7 @@ const LEAF_PACE = Math.min(200, Math.max(1, Number(new URLSearchParams(location.
 const VISIT_WAIT_SECS = [5 * 60, 10 * 60]; // from one visit of the aardvark to the next
 const VISIT_RETRY_SECS = 60;              // when there is no such pile yet, or it is windy
 
-const BIRD_WAIT_SECS = [90, 4 * 60];    // from one visit of the bird to the next
+const BIRD_WAIT_SECS = [30, 150];         // from one visit of the bird to the next
 const BIRD_PERCH_SECS = [20, 180];        // how long it stays
 const BIRD_RETRY_SECS = 20;               // when it is windy
 const BIRD_PERCH_RADIUS = FACE_RADIUS + 0.75;
@@ -147,7 +147,6 @@ export class GrootClock extends ThreeComponent {
     private birdVisits?: Visits;
     private animalsCalled = false;
     private parade = new Parade(() => this.endParade());
-    private company = new Company();
     private prevFrameTime = 0;
 
     private loader = new TextureLoader();
@@ -536,8 +535,6 @@ export class GrootClock extends ThreeComponent {
     private updateCreatures(seconds: number): void {
         for (const visits of this.visits) visits.update(seconds);
         if (this.visits.length) this.parade.update(seconds);
-        // the other backdrops stay calm, as only these two come there
-        if (this.visits.length && this.forest?.visible) this.company.update(seconds, [...this.visits, ...this.forest.company]);
         this.aardvark.update(seconds);
         if (this.leafFall.isWindy() || this.aardvark.isDigging()) this.bird.startle();
         this.bird.update(seconds);

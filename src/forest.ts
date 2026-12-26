@@ -82,10 +82,10 @@ const CORNER_WIDTH = 60;                  // they are smaller where the view rea
 const ROPE_BOW = 0.35;                    // how far the middle of a rope is blown aside
 const BUTTERFLY_WIND = 0.4;               // they stay away from here on
 
-const SQUIRREL_WAIT_SECS = [40, 100];  // by day, from one visit to the next
-const DEER_WAIT_SECS = [60, 150];
-const OWL_WAIT_SECS = [60, 150];       // at night
-const BUTTERFLY_WAIT_SECS = [20, 75];   // by day, for each of them
+const SQUIRREL_WAIT_SECS = [15, 75];      // by day, from one visit to the next. Each animal has its own timer
+const DEER_WAIT_SECS = [20, 90];
+const OWL_WAIT_SECS = [20, 90];           // at night
+const BUTTERFLY_WAIT_SECS = [20, 75];     // by day, for each of them
 const BUTTERFLIES = 3;
 const WOODSMAN_WAIT_SECS = [4, 12];       // at any time of day. With the visit itself they come at least once a minute
 const WOODSMAN_RETRY_SECS = 2;            // when the squirrel is on the branch
@@ -719,7 +719,7 @@ export class Forest extends Object3D {
             () => WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(waitSecs[0], waitSecs[1]),
             canVisit, WILDLIFE_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, onLeft => animal.visit(onLeft));
         this.visits = [
-            schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.rain == 0 && !this.owl.visible && !this.woodsmen.visible, this.squirrel),
+            schedule(SQUIRREL_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.rain == 0 && !this.owl.visible && !this.woodsmen.isInOldTree, this.squirrel),
             schedule(DEER_WAIT_SECS, () => true, this.deer),
             schedule(OWL_WAIT_SECS, () => this.light.moon > 0.9 && !this.squirrel.visible, this.owl),
             ...this.butterflies.map(butterfly => schedule(
@@ -733,15 +733,6 @@ export class Forest extends Object3D {
                 this.woodsmen.isCalled = called;
                 this.woodsmen.visit(onLeft);
             });
-    }
-
-    /**
-     * The visits of the animals that keep the forest from being empty. The butterflies are too small for that,
-     * and the woodsmen come so often that hardly any animal would be called early if they counted.
-     */
-    get company(): Visits[] {
-        const [squirrel, deer, owl] = this.visits;
-        return [squirrel, deer, owl];
     }
 
     /** The sun lights the moon from the side, which gives its phase. updateLight() sets where from. */

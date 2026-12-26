@@ -21,16 +21,6 @@ export class Visits {
         this.untilNext = nextWait();
     }
 
-    /** Whether a visit is going on. */
-    get isOn(): boolean {
-        return this.untilNext == Infinity;
-    }
-
-    /** The seconds until the next visit is due. */
-    get dueIn(): number {
-        return this.untilNext;
-    }
-
     /** @param seconds - since the last frame */
     update(seconds: number): void {
         // after a break, as when the page was hidden, there is time to notice the clock first
@@ -45,14 +35,7 @@ export class Visits {
 
     /** Start a visit right away, whether or not it is a good time. Does nothing during a visit. */
     call(): void {
-        if (!this.isOn) this.start(true);
-    }
-
-    /** Start the next visit early. @returns whether it did, as it has to be a good time */
-    hurry(): boolean {
-        if (this.isOn || !this.canVisit()) return false;
-        this.start(false);
-        return true;
+        if (this.untilNext != Infinity) this.start(true);
     }
 
     /** Wait anew, after a visit was broken off. */
@@ -63,34 +46,6 @@ export class Visits {
     private start(called: boolean): void {
         this.untilNext = Infinity;
         this.visit(() => this.untilNext = this.nextWait(), called);
-    }
-}
-
-
-const QUIET_SECS = [4, 10];               // the longest that none of them is there
-
-/**
- * Keeps animals in a scene most of the time: soon after the last creature has left, the one that is due
- * next comes early. So those that come rarely still do.
- *
- * Call update() before each frame.
- */
-export class Company {
-
-    private untilNext = QUIET_SECS[0];
-
-    /**
-     * @param seconds - since the last frame
-     * @param creatures - the ones that count as company
-     */
-    update(seconds: number, creatures: Visits[]): void {
-        if (creatures.some(({ isOn }) => isOn)) {
-            this.untilNext = MathUtils.random(QUIET_SECS[0], QUIET_SECS[1]);
-            return;
-        }
-        this.untilNext -= Math.min(seconds, 0.1); // not right away after a break
-        if (this.untilNext > 0) return;
-        [...creatures].sort((a, b) => a.dueIn - b.dueIn).some(visits => visits.hurry());
     }
 }
 
