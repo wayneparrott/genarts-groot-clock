@@ -5,10 +5,10 @@ import {
 } from "./three-component";
 import {
     Area, BRANCH_SHAPE, CROWN_BASE, GROUND_AREA, GROUND_TILE, ROPE_X, ROPE_Y, TREE_AREA, WOODS, WOODS_AREA, WOODS_FLOOR_AREA, WOODS_TILE,
-    LOWER_FORK_PLACE, LeafyPicture, branchShape, paintBeam, paintFoliage, paintGlow, paintMoon, paintTree, paintWoods, paintWoodsFloor
+    LOWER_FORK_PLACE, LeafyPicture, TRUNK, Trunk, branchShape, paintBeam, paintFoliage, paintGlow, paintMoon, paintTree, paintWoods, paintWoodsFloor
 } from "./forest-art";
 import { Butterfly, Deer, Owl, Squirrel } from "./forest-animals";
-import { Woodsmen } from "./woodsmen";
+import { Woodsmen, isWideEnough } from "./woodsmen";
 import {
     CORNER_AREA, FERNS_AREA, FERN_ROW_AREA, FERN_ROW_TILE, MEADOW_AREA, MEADOW_TILE, STONES_AREA, paintCorner, paintFernRow, paintFerns, paintGround,
     paintMeadow, paintStones
@@ -88,6 +88,9 @@ const OWL_WAIT_SECS = [5 * 60, 12 * 60];  // at night
 const BUTTERFLY_WAIT_SECS = [60, 5 * 60]; // by day, for each of them
 const BUTTERFLIES = 3;
 const WOODSMAN_WAIT_SECS = [30 * 60, 60 * 60]; // at any time of day
+const OLD_TREE_REACH = 7;                 // to each side of its trunk, near the ground
+const HIDEOUT_CLEAR = 1.75;                // the far trees closer to the clock than this fade, see CLEARING_EDGE
+const HIDEOUT_EDGE = 0.9;                 // of the view
 const WOODSMAN_SHYNESS = 5;                // they hide when the pointer comes this close
 const ANIMAL_RETRY_SECS = 60;             // when it is not the right time of day
 const ANIMAL_MOONLIGHT = new Color(0.75, 0.85, 1);
@@ -193,6 +196,7 @@ export class Forest extends Object3D {
     private woodsmen: Woodsmen;
     private visits = new Array<Visits>();     // of the animals
     private woodsmenVisits: Visits;
+    private trunks: Trunk[];              // of the nearest row of far trees, on one tile of the picture
 
     /** Called when the squirrel scolds, and when the owl hoots. */
     onChatter?: () => void;
@@ -422,6 +426,7 @@ export class Forest extends Object3D {
         this.add(this.scenery);
 
         let order = BEHIND;
+        let [behindWoods, frontOfWoods] = [BEHIND, BEHIND];
         this.weather = new ForestWeather(this.scenery, this.ringRadius, this.fade, this.branchDip);
         const addMist = (renderOrder: number, bottom: number, top: number, drift: number, strength: number) =>
             this.weather.addMist(this.addPart, this.woodsLight, renderOrder, bottom, top, drift, strength);
@@ -430,7 +435,13 @@ export class Forest extends Object3D {
             if (i == MOON_ROW) this.createMoon(order++);
             if (i == DEER_ROW) this.createDeer(order++);
             const scale = (PAINTED_FROM + WOODS_DEPTHS[i]) / PAINTED_FROM;
-            const trees = this.addPicture(this.addLeafy(paintWoods(row)), WOODS_AREA, order++, WOODS_TILE);
+            const woods = paintWoods(row);
+            if (i == WOODS.length - 1) {
+                this.trunks = woods.trunks;
+                behindWoods = order++;
+            }
+            const trees = this.addPicture(this.addLeafy(woods), WOODS_AREA, order++, WOODS_TILE);
+            if (i == WOODS.length - 1) frontOfWoods = order++;
             trees.material.uniforms.light = this.woodsLight;
             trees.material.uniforms.cleared.value = CLEARED[i];
             this.bend(trees.material, WOODS_BEND[i], row.base, WOODS_AREA.top);
@@ -497,7 +508,7 @@ export class Forest extends Object3D {
         this.bend(foliage[1].material, FERNS_BEND, -24, -16);
         this.bend(foliage[2].material, FLOWERS_BEND, FLOWERS_AREA.bottom, FLOWERS_AREA.top);
         this.thermometer.show(this.temperature.celsius, this.temperature.unit);
-        this.createWoodsmen(behindTree, inFrontOfTree, order++);
+        this.createWoodsmen({ behind: behindTree, front: inFrontOfTree, behindWoods, frontOfWoods }, order++);
         this.createBranchAnimals(order++);
         addMist(IN_FRONT + 2, -25, -13, 0.8, 0.75);
         this.weather.addRain(rainOrder, IN_FRONT + 3);
@@ -569,45 +580,74 @@ export class Forest extends Object3D {
         this.scenery.add(this.deer);
     }
 
-    private createWoodsmen(behindTree: number, inFrontOfTree: number, overLeaves: number): void {
-        this.woodsmen = new Woodsmen(this.addPart, behindTree, inFrontOfTree, overLeaves, this.animalLight.tint, () => ({
+    private createWoodsmen(orders: ConstructorParameters<typeof Woodsmen>[1], overLeaves: number): void {
+        const depth = WOODS_DEPTHS[WOODS_DEPTHS.length - 1];
+        const woods = new Group();
+        woods.scale.setScalar((PAINTED_FROM + depth) / PAINTED_FROM);
+        woods.position.z = -depth;
+        this.woodsmen = new Woodsmen(this.addPart, orders, overLeaves, this.animalLight.tint, woods, () => ({
             isNight: this.light.moon > 0.3,
             isCold: this.weather.snowCover > 0 || this.weather.now.snow > 0 || isWinter(this.time(), this.latitude),
             isSnowy: this.weather.snowCover > 0,
-            leafColor: () => seasonColor(new Color('#8dbb4a'), this.month, Math.random(), Math.random())
+            leafColor: () => seasonColor(new Color('#8dbb4a'), this.month, Math.random(), Math.random()),
+            canClimb: this.canSeeFork(),
+            trunks: this.findHideouts()
         }));
         this.scenery.add(this.woodsmen);
     }
 
-    /** Where the woodsmen peek out: across and up the view, each from -1 to 1. It can be out of view. */
-    private woodsmanSpot(): Vector3 {
-        return new Vector3(...LOWER_FORK_PLACE, 0).project(this.camera);
+    /** The trees of the nearest row that the woodsmen can hide behind: in view, and not behind the clock or the old tree. */
+    private findHideouts(): Trunk[] {
+        const depth = WOODS_DEPTHS[WOODS_DEPTHS.length - 1];
+        const { base } = WOODS[WOODS.length - 1];
+        const scale = (PAINTED_FROM + depth) / PAINTED_FROM;
+        const clearing: number = this.clearings[this.clearings.length - 1].material.uniforms.clearing.value;
+        const project = (x: number, y: number, z: number) => new Vector3(x, y, z).project(this.camera);
+        const footY = base + 3;
+        const treeX = TRUNK[1][0];
+        const [treeLeft, treeRight] = [-1, 1].map(side => project(treeX + side * OLD_TREE_REACH, footY, 0).x);
+        const found: Trunk[] = [];
+        for (const { middleAt, halfWidthAt } of this.trunks.filter(isWideEnough)) {
+            for (let tile = -4; tile < 4; tile++) {
+                const shift = tile * WOODS_TILE;
+                const x = middleAt(0) + shift;
+                const spot = project(x * scale, footY * scale, -depth);
+                if (Math.abs(spot.x) > HIDEOUT_EDGE || Math.abs(spot.y) > HIDEOUT_EDGE) continue;
+                if (spot.x > treeLeft && spot.x < treeRight) continue;
+                if (Math.hypot(x, footY * 0.55) < clearing * HIDEOUT_CLEAR) continue;
+                found.push({ middleAt: height => middleAt(height) + shift, halfWidthAt });
+            }
+        }
+        return found;
     }
 
-    private canSeeWoodsmen(): boolean {
-        const { x, y } = this.woodsmanSpot();
+    private canSeeFork(): boolean {
+        const { x, y } = new Vector3(...LOWER_FORK_PLACE, 0).project(this.camera);
         return Math.abs(x) < 0.95 && Math.abs(y) < 0.95;
     }
 
+    private canSeeWoodsmen(): boolean {
+        return this.canSeeFork() || this.findHideouts().length > 0;
+    }
+
     /**
-     * Have the woodsman and his little brother peek out right away.
+     * Have the woodsman and his little brother peek out right away, in the old tree or behind the far ones in turn.
      *
-     * @returns where in the view they do, see woodsmanSpot(), or nothing if that is out of view
+     * @returns where they do, across and up the view, each from -1 to 1. It is empty if all these trees are out of view
      */
-    callWoodsmen(): { x: number, y: number } | undefined {
-        if (!this.visible || !this.canSeeWoodsmen()) return undefined;
+    callWoodsmen(): { x: number, y: number }[] {
+        if (!this.visible || !this.canSeeWoodsmen()) return [];
         this.woodsmenVisits.call();
-        return this.woodsmanSpot();
+        return this.woodsmen.visitedPlaces.map(place => place.clone().project(this.camera));
     }
 
     /** Tell where the pointer moves, as the woodsmen are shy. Both go from -1 to 1 across the view. */
     pointAt(x: number, y: number): void {
         if (!this.visible) return;
-        for (const place of this.woodsmen.places) {
-            const [placeX, placeY] = place;
-            const spot = new Vector3(placeX, placeY, 0).project(this.camera);
-            const reach = new Vector3(placeX, placeY + WOODSMAN_SHYNESS, 0).project(this.camera).y - spot.y;
-            if (Math.hypot((x - spot.x) * this.camera.aspect, y - spot.y) < reach) return this.woodsmen.duck(place);
+        for (const { place, brother } of this.woodsmen.places) {
+            const spot = place.clone().project(this.camera);
+            const reach = place.clone().setY(place.y + WOODSMAN_SHYNESS).project(this.camera).y - spot.y;
+            if (Math.hypot((x - spot.x) * this.camera.aspect, y - spot.y) < reach) return this.woodsmen.duck(brother);
         }
     }
 
@@ -689,7 +729,7 @@ export class Forest extends Object3D {
             () => WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(WOODSMAN_WAIT_SECS[0], WOODSMAN_WAIT_SECS[1]),
             () => this.canSeeWoodsmen() && !this.squirrel.visible,
             WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, (onLeft, called) => {
-                this.woodsmen.invitesBoth = called;
+                this.woodsmen.isCalled = called;
                 this.woodsmen.visit(onLeft);
             });
     }

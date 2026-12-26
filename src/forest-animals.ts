@@ -64,7 +64,7 @@ export abstract class ForestAnimal extends Group {
     protected abstract movePose(seconds: number): void;
 
     protected addPart({ texture, area }: Part, light: Light, x: number, y: number, parent: Group = this): Mesh<any, ShaderMaterial> {
-        const mesh = this.addPicture(texture, area, this.firstOrder + this.parts++ * 0.01);
+        const mesh = this.addPicture(texture, area, this.firstOrder + this.parts++ * 0.002);
         mesh.material.uniforms.light = light;
         mesh.material.uniforms.strength = this.strength;
         mesh.material.side = DoubleSide; // it is turned over to look the other way

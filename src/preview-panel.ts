@@ -17,7 +17,7 @@ const MOONS = [
 type Scene = {
     setPreview(preview: Preview): void,
     getConditions(): { time: Date, moon: number, wind: number, preview: Preview, latitude?: number },
-    callWoodsmen(): { x: number, y: number } | undefined
+    callWoodsmen(): { x: number, y: number }[]
 };
 
 type Slider = {
@@ -101,12 +101,11 @@ export class PreviewPanel {
 
     /** Have the woodsmen peek out, and close the panel if it is in front of them. */
     private callWoodsmen(): void {
-        const spot = this.scene.callWoodsmen();
-        this.woodsmenHidden.hidden = !!spot;
-        if (!spot) return;
+        const spots = this.scene.callWoodsmen();
+        this.woodsmenHidden.hidden = spots.length > 0;
         const { left, right, top, bottom } = this.tab.closest('form').getBoundingClientRect();
-        const isCovered = spot.x > left - WOODSMEN_ROOM && spot.x < right + WOODSMEN_ROOM &&
-            spot.y > top - WOODSMEN_ROOM && spot.y < bottom + WOODSMEN_ROOM;
+        const isCovered = spots.some(({ x, y }) => x > left - WOODSMEN_ROOM && x < right + WOODSMEN_ROOM &&
+            y > top - WOODSMEN_ROOM && y < bottom + WOODSMEN_ROOM);
         if (!isCovered) return;
         const panelButton = document.getElementById('sound-button');
         panelButton.click();

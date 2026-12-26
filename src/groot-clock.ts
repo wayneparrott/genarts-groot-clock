@@ -778,12 +778,10 @@ export class GrootClock extends ThreeComponent {
         return { ...this.forest.conditions, latitude: this.latitude };
     }
 
-    /** Have the woodsman and his little brother peek out right away. @returns where on the page, or nothing if that is out of view */
-    callWoodsmen(): { x: number, y: number } | undefined {
-        const spot = this.forest?.callWoodsmen();
-        if (!spot) return undefined;
+    /** Have the woodsman and his little brother peek out right away. @returns where on the page. It is empty if their trees are out of view */
+    callWoodsmen(): { x: number, y: number }[] {
         const { left, top, width, height } = this.canvas.getBoundingClientRect();
-        return { x: left + (spot.x + 1) / 2 * width, y: top + (1 - spot.y) / 2 * height };
+        return (this.forest?.callWoodsmen() ?? []).map(({ x, y }) => ({ x: left + (x + 1) / 2 * width, y: top + (1 - y) / 2 * height }));
     }
 
     /** Tell the clock where the town is, as that sets the season. */
