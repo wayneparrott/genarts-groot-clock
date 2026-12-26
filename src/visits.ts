@@ -15,11 +15,10 @@ export class Visits {
      * @param canVisit - checked when a visit is due
      * @param retrySecs - when to check again if it can't
      * @param visit - starts a visit, and calls onLeft when it is over. `called` is whether someone asked for it
-     * @param firstWait - picks the seconds until the first visit
      */
     constructor(private nextWait: () => number, private canVisit: () => boolean, private retrySecs: number,
-        private visit: (onLeft: () => void, called: boolean) => void, firstWait = nextWait) {
-        this.untilNext = firstWait();
+        private visit: (onLeft: () => void, called: boolean) => void) {
+        this.untilNext = nextWait();
     }
 
     /** Whether a visit is going on. */

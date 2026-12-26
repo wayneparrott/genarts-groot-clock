@@ -87,13 +87,13 @@ const DEER_WAIT_SECS = [2 * 60, 5 * 60];
 const OWL_WAIT_SECS = [2 * 60, 5 * 60];   // at night
 const BUTTERFLY_WAIT_SECS = [30, 2 * 60]; // by day, for each of them
 const BUTTERFLIES = 3;
-const WOODSMAN_WAIT_SECS = [5 * 60, 12 * 60]; // at any time of day
-const WOODSMAN_FIRST_WAIT_SECS = [2 * 60, 4 * 60]; // so that a short look at the clock can show them too
+const WOODSMAN_WAIT_SECS = [8, 20];       // at any time of day. With the visit itself they come at least once a minute
+const WOODSMAN_RETRY_SECS = 2;            // when the squirrel is on the branch
 const OLD_TREE_REACH = 7;                 // to each side of its trunk, near the ground
 const HIDEOUT_CLEAR = 1.75;                // the far trees closer to the clock than this fade, see CLEARING_EDGE
 const HIDEOUT_EDGE = 0.9;                 // of the view
 const WOODSMAN_SHYNESS = 5;                // they hide when the pointer comes this close
-const ANIMAL_RETRY_SECS = 20;             // when it is not the right time of day
+const ANIMAL_RETRY_SECS = 5;              // when it is not the right time of day
 const ANIMAL_MOONLIGHT = new Color(0.75, 0.85, 1);
 const WHITE = new Color(0xffffff);
 const RAIN_GLOOM = new Color(0.74, 0.81, 0.86); // tints the scene when it rains
@@ -726,14 +726,13 @@ export class Forest extends Object3D {
                 BUTTERFLY_WAIT_SECS, () => this.light.moon == 0 && this.weather.now.clouds == 0 && this.canFlutter(), butterfly))
         ];
         // the squirrel would run into them
-        const waitFor = ([min, max]: number[]) => () => WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(min, max);
         this.woodsmenVisits = new Visits(
-            waitFor(WOODSMAN_WAIT_SECS),
+            () => WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(WOODSMAN_WAIT_SECS[0], WOODSMAN_WAIT_SECS[1]),
             () => this.canSeeWoodsmen() && !this.squirrel.visible,
-            WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : ANIMAL_RETRY_SECS, (onLeft, called) => {
+            WOODSMAN_RETRY_SECS, (onLeft, called) => {
                 this.woodsmen.isCalled = called;
                 this.woodsmen.visit(onLeft);
-            }, waitFor(WOODSMAN_FIRST_WAIT_SECS));
+            });
     }
 
     /** The visits of all who live in the forest, without the butterflies, as those are too small to fill it. */
