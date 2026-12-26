@@ -43,6 +43,7 @@ const UPPER_FORK: Fork = {
 const DROP_HAND_X = 28.45;                // on the upper limb, right above the head of the other one
 const SINK = 6.1;                         // how far down they are when they hide
 const SIZES = { big: 1.05, little: 0.92 };
+const HAND_SIZES = { big: 1.05, little: 0.62 };
 
 /** What it is like in the forest as they come. */
 export type WoodsmenScene = {
@@ -72,6 +73,7 @@ class Woodsman extends Group {
     private lantern = new Group();        // hangs from his left hand, in front of the limb
     private fork = LOWER_FORK;
     private size: number;
+    private handSize: number;
     private flame: Mesh;
     private glowStrength = { value: 0 };
     private hiddenBelow = new Vector2();  // see Fork
@@ -81,6 +83,7 @@ class Woodsman extends Group {
         super();
         const { light } = this;
         this.size = isLittle ? SIZES.little : SIZES.big;
+        this.handSize = isLittle ? HAND_SIZES.little : HAND_SIZES.big;
         const parts = paintWoodsmanHead(isLittle);
         for (const name of ['body', 'back', 'face', 'features', 'smile', 'laugh', 'pupils', 'lids', 'fringe', 'scarf', 'hat'] as const) {
             const mesh = addPart(parts[name], name == 'pupils' ? this.eyeLight : light, 0, 0, this.head, 'behind');
@@ -118,7 +121,7 @@ class Woodsman extends Group {
         }
         rightGrip.position.set(...fork.rightHand, 0);
         rightGrip.rotation.z = Math.PI / 2 + 0.1; // it reaches around the trunk to the right
-        this.lantern.position.set(leftGrip.position.x, leftGrip.position.y - 0.55 * this.size, 0);
+        this.lantern.position.set(leftGrip.position.x, leftGrip.position.y - 0.55 * this.handSize, 0);
         for (const key of Object.keys(this.pose) as (keyof Woodsman['pose'])[]) this.pose[key] = 0;
         this.headParts.hat.visible = this.headParts.scarf.visible = isCold;
         this.headParts.fringe.visible = !isCold;
@@ -227,10 +230,10 @@ class Woodsman extends Group {
             const mesh = this.hands[grip];
             const share = this.pose[grip];
             mesh.visible = share > 0.02;
-            mesh.scale.set(size, size * Math.max(0.02, share), 1);
+            mesh.scale.set(this.handSize, this.handSize * Math.max(0.02, share), 1);
         }
 
-        this.lantern.scale.setScalar(size * Math.max(0.01, lantern));
+        this.lantern.scale.setScalar((size + this.handSize) / 2 * Math.max(0.01, lantern));
         this.lantern.rotation.z = 0.09 * Math.sin(age * 2.6);
         const flicker = 0.9 + 0.06 * Math.sin(age * 9.1) + 0.04 * Math.sin(age * 23);
         this.flame.scale.y = flicker + 0.1 * Math.sin(age * 13);
