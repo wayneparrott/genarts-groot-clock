@@ -27,7 +27,7 @@ import { MathUtils } from "./util";
 import { Preview, isPreviewing, previewFromAddress, previewTime, previewWeather, windOf } from "./preview";
 import { TemperatureUnit, Thermometer } from "./thermometer";
 import { Performer, Visits } from "./visits";
-import { Birdsong } from "./wood-sound";
+import { Birdsong, WoodsmanSound } from "./wood-sound";
 import { Breeze } from "./breeze";
 import { gsap } from "gsap";
 
@@ -204,6 +204,10 @@ export class Forest extends Object3D {
     /** Called when the squirrel scolds, and when the owl hoots. */
     onChatter?: () => void;
     onHoot?: () => void;
+    /** Called when one of the woodsmen laughs, whispers or rustles the leaves. */
+    onWoodsman?: (sound: WoodsmanSound) => void;
+    /** Called when they fall silent at once. */
+    onWoodsmenHush?: () => void;
 
     /** Called in each frame, with how much it rains, from 0 to 1. */
     onRain?: (rain: number) => void;
@@ -596,6 +600,8 @@ export class Forest extends Object3D {
             canClimb: this.canSeeFork(),
             trunks: this.findHideouts()
         }));
+        this.woodsmen.onSound = (sound, place) => this.onWoodsman?.({ ...sound, x: place.project(this.camera).x });
+        this.woodsmen.onHush = () => this.onWoodsmenHush?.();
         this.scenery.add(this.woodsmen);
     }
 

@@ -4,6 +4,7 @@ import { BRANCH, CROWN, LOWER_FORK_PLACE, Point, Trunk, UPPER_FORK_PLACE, UPPER_
 import { HeadParts, paintDroppedLeaf, paintDroppedSnow, paintFingers, paintLantern, fadeInMist, paintWoodsmanHead } from "./woodsmen-art";
 import { Part } from "./forest-animals-art";
 import { MathUtils } from "./util";
+import { WoodsmanNoise, WoodsmanSound } from "./wood-sound";
 import { gsap } from "gsap";
 
 const LANTERN_FLAME = -1.6;               // how far below his hand it is
@@ -17,6 +18,9 @@ const DROPPED = 5;                        // leaves
 const DROP_FROM_Y = -0.75;                // below the hand that lets them go
 const LANDED: Point[] = [[-0.5, 1.75], [0.35, 1.95], [-0.05, 1.6], [0.8, 1.55], [-0.95, 1.35]]; // on his hair
 const SHAKEN_OFF = 5;                     // they fall this far when he shakes his head
+
+const PEEK_SOUND_SHARE = 0.2;             // how often one of them giggles or whispers as he comes out
+const QUIET_NIGHTS = 0.5;                 // how many of their visits at night are silent
 
 const random = MathUtils.random;
 
@@ -87,6 +91,9 @@ class Woodsman extends Group {
     };
     readonly light: Light = { value: new Color() };
     readonly head = new Group();
+
+    /** Called when he can be heard. seconds is how long he laughs. */
+    onNoise?: (noise: WoodsmanNoise, seconds: number) => void;
 
     private age = random(0, 10);
     private eyeLight: Light = { value: new Color() };
@@ -200,6 +207,8 @@ class Woodsman extends Group {
         timeline.to(pose, { rise: 0.87, duration: 1.2, ease: 'sine.inOut' }, at + 3.2);
         timeline.to(pose, { lantern: 1, duration: 1.1, ease: 'back.out(1.2)' }, at + 3.9);
         this.blink(timeline, at + 4.9);
+        this.makeNoise(timeline, at + 0.9, 'rustle');
+        if (Math.random() < PEEK_SOUND_SHARE) this.makeNoise(timeline, at + 4.5, Math.random() < 0.6 ? 'hee' : 'psst');
         return at + 5.2;
     }
 
@@ -236,6 +245,7 @@ class Woodsman extends Group {
         timeline.to(this.pose, { rightGrip: 1, duration: 0.2, ease: 'back.out(2)' }, at);
         timeline.to(this.pose, { rise: 1, duration: 0.6, ease: 'back.out(1.3)' }, at + 0.35);
         timeline.to(this.pose, { lantern: 1, duration: 0.8, ease: 'back.out(1.2)' }, at + 0.6);
+        this.makeNoise(timeline, at + 0.35, 'rustle');
         return at + 1;
     }
 
@@ -270,6 +280,11 @@ class Woodsman extends Group {
     laugh(timeline: gsap.core.Timeline, at: number, duration: number): void {
         timeline.to(this.pose, { laugh: 1, duration: 0.15 }, at);
         timeline.to(this.pose, { laugh: 0, duration: 0.25 }, at + duration);
+        this.makeNoise(timeline, at, 'laugh', duration);
+    }
+
+    private makeNoise(timeline: gsap.core.Timeline, at: number, noise: WoodsmanNoise, seconds = 0): void {
+        timeline.call(() => this.onNoise?.(noise, seconds), null, at);
     }
 
     blink(timeline: gsap.core.Timeline, at: number): void {
@@ -356,6 +371,11 @@ export class Woodsmen extends ForestAnimal {
     /** Set before a visit, to have both come and play. They take turns between the old tree and the far ones. */
     isCalled = false;
 
+    /** Called when one of them can be heard, with the place of his head in the scene. */
+    onSound?: (sound: Omit<WoodsmanSound, 'x'>, place: Vector3) => void;
+    /** Called when they have to be silent at once. */
+    onHush?: () => void;
+
     private big: Woodsman;
     private little: Woodsman;
     private farBig: Woodsman;
@@ -367,6 +387,8 @@ export class Woodsmen extends ForestAnimal {
     private lower: Woodsman;
     private dropped: Dropped[];
     private isDucking = false;
+    private isNight = false;
+    private isQuiet = false;              // for this visit
 
     /**
      * @param orders - the render order of each layer
@@ -391,6 +413,14 @@ export class Woodsmen extends ForestAnimal {
         this.upper = this.little;
         this.lower = this.big;
         this.add(this.big, this.little);
+
+        for (const brother of [this.big, this.little, this.farBig, this.farLittle]) {
+            brother.onNoise = (noise, seconds) => {
+                if (this.isQuiet) return;
+                const { isLittle } = brother;
+                this.onSound?.({ noise, seconds, isLittle, isFar: this.isFar, isNight: this.isNight }, brother.place);
+            };
+        }
 
         this.firstOrder = overLeaves;
         const [leaf, snow] = [paintDroppedLeaf(), paintDroppedSnow()];
@@ -424,10 +454,16 @@ export class Woodsmen extends ForestAnimal {
     duck(shyOne: Woodsman): void {
         if (!this.visible || this.isDucking) return;
         this.isDucking = true;
+        this.onHush?.();
         this.replan(timeline => {
             for (const brother of this.brothers) brother.duck(timeline, brother == shyOne ? 0 : 0.25);
             for (const { strength } of this.dropped) timeline.to(strength, { value: 0, duration: 0.3 }, 0);
         });
+    }
+
+    leave(): void {
+        this.onHush?.();
+        super.leave();
     }
 
     /** Whether they are at the branch, rather than among the far trees. */
@@ -442,6 +478,8 @@ export class Woodsmen extends ForestAnimal {
         this.isDucking = false;
         this.isFar = scene.trunks.length > 0 && (!scene.canClimb || (isCalled ? !this.wasFar : Math.random() < FAR_SHARE));
         if (isCalled) this.wasFar = this.isFar;
+        this.isNight = scene.isNight;
+        this.isQuiet = scene.isNight && !isCalled && Math.random() < QUIET_NIGHTS;
         for (const brother of [this.big, this.little, this.farBig, this.farLittle]) brother.prepare(scene);
         for (const { strength } of this.dropped) strength.value = 0;
         this.fadeTo(timeline, 1, 0.01, 0);

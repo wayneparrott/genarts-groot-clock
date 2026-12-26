@@ -193,6 +193,8 @@ export class GrootClock extends ThreeComponent {
         this.aardvark.onClick = (count, seconds) => sound.click(count, seconds);
         this.forest.onChatter = () => sound.chatter();
         this.forest.onHoot = () => sound.hoot();
+        this.forest.onWoodsman = woodsman => sound.playWoodsman(woodsman);
+        this.forest.onWoodsmenHush = () => sound.hushWoodsmen();
         this.forest.onRain = rain => sound.setRain(rain);
         this.forest.onWind = wind => sound.setWind(wind);
         this.forest.onThunder = seconds => sound.thunder(seconds);
