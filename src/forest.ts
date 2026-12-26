@@ -735,6 +735,11 @@ export class Forest extends Object3D {
             });
     }
 
+    /** The visits of the animals that count for a lull. The butterflies are too small, and the woodsmen are no animals. */
+    get animalVisits(): Visits[] {
+        return this.visible ? this.visits.slice(0, 3) : [];
+    }
+
     /** The sun lights the moon from the side, which gives its phase. updateLight() sets where from. */
     private createMoon(renderOrder: number): void {
         const material = new ShaderMaterial({
