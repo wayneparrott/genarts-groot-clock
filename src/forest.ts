@@ -82,12 +82,12 @@ const CORNER_WIDTH = 60;                  // they are smaller where the view rea
 const ROPE_BOW = 0.35;                    // how far the middle of a rope is blown aside
 const BUTTERFLY_WIND = 0.4;               // they stay away from here on
 
-const SQUIRREL_WAIT_SECS = [1.5 * 60, 4 * 60]; // by day, from one visit to the next
-const DEER_WAIT_SECS = [2 * 60, 5 * 60];
-const OWL_WAIT_SECS = [2 * 60, 5 * 60];   // at night
-const BUTTERFLY_WAIT_SECS = [30, 2 * 60]; // by day, for each of them
+const SQUIRREL_WAIT_SECS = [40, 100];  // by day, from one visit to the next
+const DEER_WAIT_SECS = [60, 150];
+const OWL_WAIT_SECS = [60, 150];       // at night
+const BUTTERFLY_WAIT_SECS = [20, 75];   // by day, for each of them
 const BUTTERFLIES = 3;
-const WOODSMAN_WAIT_SECS = [8, 20];       // at any time of day. With the visit itself they come at least once a minute
+const WOODSMAN_WAIT_SECS = [4, 12];       // at any time of day. With the visit itself they come at least once a minute
 const WOODSMAN_RETRY_SECS = 2;            // when the squirrel is on the branch
 const OLD_TREE_REACH = 7;                 // to each side of its trunk, near the ground
 const HIDEOUT_CLEAR = 1.75;                // the far trees closer to the clock than this fade, see CLEARING_EDGE
@@ -735,10 +735,13 @@ export class Forest extends Object3D {
             });
     }
 
-    /** The visits of all who live in the forest, without the butterflies, as those are too small to fill it. */
+    /**
+     * The visits of the animals that keep the forest from being empty. The butterflies are too small for that,
+     * and the woodsmen come so often that hardly any animal would be called early if they counted.
+     */
     get company(): Visits[] {
         const [squirrel, deer, owl] = this.visits;
-        return [squirrel, deer, owl, this.woodsmenVisits];
+        return [squirrel, deer, owl];
     }
 
     /** The sun lights the moon from the side, which gives its phase. updateLight() sets where from. */

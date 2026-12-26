@@ -32,9 +32,9 @@ Themes with leaf colors of their own keep them all year.
 
 ### Visitors
 
-In the forest clearing somebody comes by most of the time: soon after one visitor has left, the next one shows up. On the other backgrounds only the aardvark and the red bird visit, now and then.
+In the forest clearing there is an animal around most of the time: soon after one has left, the next one shows up. On the other backgrounds only the aardvark and the red bird visit, now and then.
 
-- **An aardvark** made of vines wanders in a few times an hour, when there is a pile to play in. It digs, rolls around in the leaves and ambles off. [See it right away](https://wayneparrott.github.io/genarts-groot-clock/?aardvark).
+- **An aardvark** made of vines wanders in several times an hour, when there is a pile to play in. It digs, rolls around in the leaves and ambles off. [See it right away](https://wayneparrott.github.io/genarts-groot-clock/?aardvark).
 - **A red bird** woven from vines perches on top of the clock every few minutes. It hops, preens, sings and watches the second hand go by, and leaves when it feels like it, or when a gust or the aardvark startles it. [See it right away](https://wayneparrott.github.io/genarts-groot-clock/?bird).
 - **The animals of the forest** come only in the forest clearing. A squirrel runs along the branch by day, an owl glides in from the side at night and turns to you as it lands on it, and a deer passes in the mist. Butterflies visit the wildflowers by day.
 - **The woodsman and his little brother** live in the old tree of the forest clearing. Both have blond hair and blue eyes. At least once a minute one of them, or more often both, peek out of the two forks in the trunk, one above the other. They look around, then up and down at each other, and laugh. Whoever is on top likes to drop leaves on the other one's head, or snow when it lies. About one time in three they are among the trees in the background instead. There they lean out from behind the trunks, play hide and seek from tree to tree, or find each other around the same trunk. They are shy: come close with the mouse or a finger and they duck. At night they let down small lanterns, and in winter they wear hats and scarves. On a phone held upright, zoom out to see their trees. [See them right away](https://wayneparrott.github.io/genarts-groot-clock/?woodsman).

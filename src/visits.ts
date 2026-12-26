@@ -67,10 +67,10 @@ export class Visits {
 }
 
 
-const QUIET_SECS = [6, 18];               // the longest that nobody is there
+const QUIET_SECS = [4, 10];               // the longest that none of them is there
 
 /**
- * Keeps a scene from being empty for long: soon after the last creature has left, the one that is due
+ * Keeps animals in a scene most of the time: soon after the last creature has left, the one that is due
  * next comes early. So those that come rarely still do.
  *
  * Call update() before each frame.
