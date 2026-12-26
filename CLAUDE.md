@@ -1,4 +1,4 @@
-# Groot Clock
+# VineTime
 
 A browser-only analog clock drawn as growing vines and leaves, using TypeScript, three.js and GSAP.
 
@@ -54,6 +54,7 @@ When a change alters what a visitor sees or does, update `README.md` in the same
 
 ## Things to know
 
+- The app is called VineTime, and was Groot Clock before. The name is in the `<title>` of `src/index.html`, `description` in `package.json`, and the headings of `README.md` and this file. The repository, its web address, `GrootClock` in the code and the `groot-clock-` storage keys keep the old name: changing the address breaks shared links, and changing the keys loses the settings visitors have saved.
 - `src/three-component.ts` turns off three.js color management so colors render as written. Turning it on changes the look of the vines and leaves.
 - After upgrading three.js or GSAP, compare the clock before and after in a browser, including zooming, and run `npm audit`.
 - The backgrounds are CSS on `body` in `src/index.html`, seen through the transparent canvas. They stay put when the clock is moved or zoomed. The option marked `selected` in the panel's `backdrop` select is the theme for anyone who has not picked one. To add a theme, add its background there, an option in the panel's `backdrop` select and its colors in `THEMES`. Without colors in `THEMES` the clock keeps its own. On a dark background, also add it to the `#sound-button` styles.
