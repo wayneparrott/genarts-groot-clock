@@ -3,8 +3,8 @@ import { Glyph, SCRIPT, SCRIPT_GAP, VineLettering } from "./vine-lettering";
 import { gsap } from "gsap";
 
 
-const NAME_Y = 4.2;                       // baseline of the maker's name, below the 12
-const NAME_HEIGHT = 0.64;                 // of its capitals
+const NAME_Y = 4.2;                       // baseline of the name, below the 12
+const NAME_HEIGHT = 0.76;                 // of its capitals
 const NAME_VINES = 4;                     // in each stroke
 const NAME_WOBBLE = [0.005, 0.02];
 const NAME_SLANT = 0.18;
@@ -16,7 +16,7 @@ const MOTTO_WOBBLE = [0, 0.01];
 
 const MOTTO_START = 0.55;                 // when the small line starts, as a share of the time to grow
 
-// The tail of the s sweeps back under the whole name. x is a share of the name's width.
+// A tail sweeps back under the whole name. x is a share of the name's width.
 const TAIL = [[1.02, -0.14], [0.94, -0.28], [0.8, -0.3], [0.62, -0.25], [0.44, -0.3], [0.28, -0.42], [0.14, -0.42], [0.06, -0.26]];
 
 // Plain capitals, whose strokes run straight from point to point.
@@ -33,7 +33,7 @@ const CAPITALS: { [letter: string]: Glyph } = {
 const CAPITALS_GAP = 0.3;
 
 
-/** The maker's name on the dial, handwritten in vines, with a small line of capitals near the 6. */
+/** The name on the dial, handwritten in vines, with a small line of capitals near the 6. */
 export class DialName extends VineLettering {
 
     /** Where the tail of the name ends, a good place for leafs. */
@@ -47,7 +47,7 @@ export class DialName extends VineLettering {
     constructor(timeline: gsap.core.Timeline, startTime: number, growTime: number) {
         super();
 
-        const name = this.layOut('Groot Works', SCRIPT, SCRIPT_GAP);
+        const name = this.layOut('VineTime', SCRIPT, SCRIPT_GAP);
         this.left = -name.width / 2 * NAME_HEIGHT;
         this.right = -this.left;
         name.strokes.push(TAIL.map(([x, y]) => [x * name.width, y]));
