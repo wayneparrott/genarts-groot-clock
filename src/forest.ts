@@ -717,6 +717,11 @@ export class Forest extends Object3D {
         return weather?.snowCover > 0 || isWinter(this.time(), this.latitude) ? 'calls' : 'song';
     }
 
+    /** Whether it snows or snow lies in the forest, and it is in view. */
+    get isSnowy(): boolean {
+        return this.visible && (this.weather.now.snow > 0 || this.weather.snowCover > 0);
+    }
+
     /** No flowers in winter, while it snows, or while any snow lies. */
     private isInFlower(): boolean {
         return this.weather.now.snow == 0 && this.weather.snowCover == 0 && !isWinter(this.time(), this.latitude);

@@ -31,6 +31,13 @@ Buds open from March, pale green at first, and by May the clock is in full leaf.
 Enter your town in the forest clearing to get its seasons: they are half a year later in the southern half of the world, and in the tropics the leaves stay green. 
 Themes with leaf colors of their own keep them all year.
 
+### Flowers
+
+Flowers of different kinds and sizes open at random places on the ring, stay for a few minutes, and then lose their petals one by one. Now and then a small one or two bloom on the minute hand and one on the hour hand, so zoom in to find them. 
+The petals land among the fallen leaves, or beside them, and keep their colors. They fade a little and are gone after about 20 minutes, unless a gust blows them away first. 
+The first few come in March, there are most from the middle of May to the middle of September, and the last ones fade in November. There are none in winter, nor in the forest clearing while it snows or snow lies. 
+[See them open and fade quickly](https://wayneparrott.github.io/genarts-groot-clock/?flowers&month=7).
+
 ### Visitors
 
 Each visitor comes and goes at random, on its own time, so there may be several at once or, for a little while, none. When no animal has been there for nearly a minute, one picked at random comes along. The first ones arrive while the clock is still growing. On the other backgrounds only the aardvark and the red bird visit.
