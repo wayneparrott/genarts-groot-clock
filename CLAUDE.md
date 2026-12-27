@@ -14,6 +14,8 @@ When a change alters what a visitor sees or does, update `README.md` in the same
 
 `screenshot-animated.gif` in the README and `screenshot.png` show the forest clearing. Take them again when the look of the clock changes a lot. They were made in headless Chromium with `?leaf-pace=60&wildlife&hour=10&month=7`, by replacing `Date`, `performance.now()`, `requestAnimationFrame()` and `setInterval()` with a clock that moves 0.15 seconds per frame. The view was zoomed in by five steps of the mouse wheel, so that the dial is easy to see, and the recording starts 1.8 seconds in, once the forest has faded in. That gives smooth frames without a graphics card.
 
+`src/link-preview.jpg` is the picture that LinkedIn, X and other sites show for a link to the clock. It was made the same way, at 1200 by 630 pixels, with both woodsmen, the bird and the squirrel in view. Keep it that size and below 300 KB. Its address and the text beside it are in the `og:` tags in `src/index.html`, which need full addresses, so change them if the clock moves.
+
 ## Layout
 
 - `src/index.ts` is the entry point. It starts `GrootClock`; the demos are commented out there.
@@ -109,6 +111,6 @@ When a change alters what a visitor sees or does, update `README.md` in the same
 
 ## Deployment
 
-Browsers keep files from GitHub Pages for 10 minutes. The build adds a hash to the script's address, so a new page never runs with an old script. Do not link to a file of our own from the page without such a hash.
+Browsers keep files from GitHub Pages for 10 minutes. The build adds a hash to the script's address, so a new page never runs with an old script, and to that of the link preview picture. Do not link to a file of our own from the page without such a hash.
 
 A push to `master` publishes `dist/` to https://wayneparrott.github.io/vinetime/ through `.github/workflows/pages.yml`. Pull requests only run the build.
