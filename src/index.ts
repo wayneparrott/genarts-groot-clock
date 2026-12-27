@@ -1,4 +1,5 @@
 import { gsap } from "gsap";
+import { AboutWindow } from "./about";
 import { GrootClock } from "./groot-clock";
 import { PreviewPanel } from "./preview-panel";
 import { ScenePanel } from "./scene-panel";
@@ -20,6 +21,7 @@ bindThemePicker((theme, name) => {
     scenePanel.setBackdrop(name);
     previewPanel.setBackdrop(name, !theme);
 });
+new AboutWindow();
 clock.start();
 
 // (new CrookedLinesExample()).start();
