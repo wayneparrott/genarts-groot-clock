@@ -449,7 +449,7 @@
             position: relative;
             box-sizing: border-box;
             display: flex;
-            width: min(560px, 100%);
+            width: min(620px, 100%);
             max-height: 100%;
             min-height: 0;
             border-radius: 12px 72px 12px 72px;
@@ -468,6 +468,8 @@
             padding: 30px 52px 32px;
             overflow-y: auto;
             overscroll-behavior: contain;
+            -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent); /* shows that there is more to scroll to */
+            mask-image: linear-gradient(#000 calc(100% - 30px), transparent);
             scrollbar-width: thin;
             scrollbar-color: #9ccc5c transparent;
         }
@@ -495,6 +497,14 @@
         #about ul {
             margin: 0;
             padding: 0;
+        }
+
+        #about .tagline {
+            margin-bottom: 12px;
+            color: #f3cf86;
+            font-size: 1.15em;
+            font-style: italic;
+            text-align: center;
         }
 
         #about li {
@@ -595,12 +605,19 @@
 
             #about h1 svg {
                 width: min(260px, 82%);
-                margin-left: 0;
             }
 
             #about-close {
                 top: 8px;
                 right: 8px;
+            }
+        }
+
+        /* keep the title clear of the close button */
+        @media (max-width: 500px) {
+
+            #about h1 svg {
+                margin-left: 0;
             }
         }
 
@@ -739,17 +756,18 @@
             </button>
             <div id="about-text">
                 <h1 id="about-title" aria-label="VineTime"></h1>
-                <p>A clock that grows. Vines tangle into a dial, leaves open, and from then on it keeps your time. Night falls in its forest when it does for you, and its leaves turn with the seasons. Tell it your town and your weather comes along too.</p>
+                <p class="tagline">A little world that grows with time.</p>
+                <p>Deep in a woodland clearing, vines weave themselves into a clock, curious creatures come and go, and the forest changes with the rhythm of your day. It follows your local weather, welcomes the seasons and occasionally has a surprise or two waiting for you.</p>
                 <h2>Worth watching for</h2>
                 <ul>
-                    <li>Someone lives in the old tree. They are shy, but they laugh a lot.</li>
-                    <li>A red bird likes the top of the ring, and an aardvark can’t resist a pile of leaves.</li>
-                    <li>Come back after dark, in another season, and in the last minutes of the year.</li>
+                    <li>The old tree has a few shy inhabitants. Listen carefully and you might hear them laugh.</li>
+                    <li>A red bird has a favorite perch, and an aardvark has a peculiar fondness for fallen leaves.</li>
+                    <li>Visit after dark, return in another season, or stop by on a special day. The forest has its own way of celebrating.</li>
                 </ul>
                 <h2>Finding your way</h2>
                 <ul>
-                    <li>Drag to look around. Scroll or pinch to zoom.</li>
-                    <li>The leaf in the corner has the sounds, the weather and other backgrounds.</li>
+                    <li>Drag to explore the forest. Scroll or pinch to zoom.</li>
+                    <li>Tap the leaf in the corner to explore sounds, local weather and other backgrounds.</li>
                 </ul>
                 <p class="credit">Made by <a href="https://www.linkedin.com/in/wparrott/" target="_blank" rel="noopener">Wayne Parrott</a> &nbsp;·&nbsp; <a href="https://github.com/wayneparrott/genarts-groot-clock#readme" target="_blank" rel="noopener">Read the full story</a></p>
             </div>
