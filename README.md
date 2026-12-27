@@ -5,6 +5,7 @@ from a growth of branches and leaves. It began as Groot Clock, named after the t
 
 **[See the live demo](https://wayneparrott.github.io/genarts-groot-clock/)**. The clock takes about 25 seconds to grow in, 
 then keeps your local time. Scroll or pinch to zoom.
+Drag with the mouse or a finger to move the view left and right, and up or down to move away or closer.
 
 ![The clock grows in, hanging from a tree in a misty forest, while a red bird, an aardvark, a squirrel, a deer and butterflies visit](screenshot-animated.gif)
 
