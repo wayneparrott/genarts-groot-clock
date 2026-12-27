@@ -1,11 +1,12 @@
 import {
     CanvasTexture, Group, MathUtils as ThreeMath, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, Vector3
 } from "./three-component";
+import { LeafFall, PetalImages } from "./leaf-fall";
 import { MathUtils } from "./util";
 
 /*
  * Flowers that open on the ring and the hands of the clock, stay for a few minutes and then lose their petals.
- * There are none in winter, and none while it snows or snow lies.
+ * LeafFall has the petals fall, and lie on the ground for a while. There are none in winter, and none while it snows or snow lies.
  */
 
 // Add ?flowers to the page address to see them open and fade within seconds. In winter it needs ?month=7 too.
@@ -39,11 +40,12 @@ const TURN = 0.7;                                          // how far a flower t
 const SWAY = 0.05;
 const WIND_SWAY = 0.35;
 
-const FALL_SPEED = [1.6, 2.6];
-const WIND_SPEED = 7;
-const LAND_SECS = 1;                                       // a petal shrinks away before it lands
+const MAX_STEP_SECS = 2;                                   // the page was hidden for longer than that
+const LITTER_SECS = 20 * 60;                               // then petals are added as if they had fallen for at most this long
 
 const PIXELS = 160;                                        // of a petal, enough for the closest zoom
+const MARGIN = 0.1;                                        // around it in the image for the ground, so that none shows the next one
+const IN_MARGIN = 1 - 2 * MARGIN;
 
 type Kind = {
     petals: number,
@@ -73,7 +75,10 @@ const KINDS: Kind[] = [
 ];
 
 /** What a flower is made of, shared by all of its kind. Its petals come in several colors. */
-type Bloom = { kind: Kind, petals: MeshBasicMaterial[], heart: MeshBasicMaterial };
+type Bloom = { kind: Kind, petals: Petal[], heart: MeshBasicMaterial };
+
+/** @param image - which one it is in the images for the ground */
+type Petal = { material: MeshBasicMaterial, image: number };
 
 const petalShape = new PlaneGeometry(1, 1).translate(0, 0.5, 0);    // it turns around its foot
 const heartShape = new PlaneGeometry(1, 1);
@@ -81,6 +86,18 @@ const heartShape = new PlaneGeometry(1, 1);
 const { clamp, smoothstep } = ThreeMath;
 const randomIn = ([min, max]: number[]) => MathUtils.random(min, max);
 const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+
+/** Put all petals side by side in one picture. Each is stretched to its full width, as on the flower. */
+function joinPetals(petals: Petal[]): PetalImages {
+    const canvas = document.createElement('canvas');
+    canvas.width = PIXELS * petals.length;
+    canvas.height = PIXELS;
+    const context = canvas.getContext('2d');
+    const edge = MARGIN * PIXELS;
+    petals.forEach(({ material, image }) =>
+        context.drawImage(material.map.image as HTMLCanvasElement, image * PIXELS + edge, edge, PIXELS - 2 * edge, PIXELS - 2 * edge));
+    return { texture: new CanvasTexture(canvas), count: petals.length };
+}
 
 function paint(draw: (context: CanvasRenderingContext2D) => void): MeshBasicMaterial {
     const canvas = document.createElement('canvas');
@@ -157,6 +174,7 @@ class Flower extends Group {
 
     private petals: { mesh: Mesh, delay: number }[];
     private heart: Mesh;
+    private petal = pick(this.bloom.petals);
     private turned = MathUtils.random(0, 2 * Math.PI);
     private phase = MathUtils.random(0, 2 * Math.PI);
     private age = 0;
@@ -168,9 +186,8 @@ class Flower extends Group {
     constructor(private bloom: Bloom, readonly size: number, private staySecs: number) {
         super();
         const { kind } = bloom;
-        const petal = pick(bloom.petals);
         this.petals = Array.from({ length: kind.petals }, (_, i) => {
-            const mesh = new Mesh(petalShape, petal);
+            const mesh = new Mesh(petalShape, this.petal.material);
             mesh.rotation.z = 2 * Math.PI * (i + MathUtils.random(-0.12, 0.12)) / kind.petals;
             mesh.position.z = 0.002 * i;
             this.add(mesh);
@@ -195,13 +212,13 @@ class Flower extends Group {
      * @param air - how hard the wind blows on it, from -1 to 1
      * @param letGo - takes over a petal that falls
      */
-    update(seconds: number, air: number, letGo: (petal: Mesh) => void): void {
+    update(seconds: number, air: number, letGo: (petal: Mesh, image: number) => void): void {
         this.age += seconds;
         this.pose(air);
         if (this.age < this.staySecs) return;
         this.fading += seconds;
         const staying = this.petals.filter(({ delay }) => this.fading < delay * this.fadeSecs);
-        for (const petal of this.petals) if (staying.indexOf(petal) < 0) letGo(petal.mesh);
+        for (const petal of this.petals) if (staying.indexOf(petal) < 0) letGo(petal.mesh, this.petal.image);
         this.petals = staying;
         const left = 1 - smoothstep(this.fading, this.fadeSecs, this.fadeSecs + HEART_SECS);
         this.heart.scale.setScalar(this.size * this.bloom.kind.heart * this.openAt(0) * left + 1e-4);
@@ -227,9 +244,6 @@ class Flower extends Group {
     }
 }
 
-/** A petal on its way down. */
-type FallingPetal = { mesh: Mesh, speed: number, spin: number, phase: number, age: number, width: number, length: number };
-
 /** A place for one flower after another. */
 type Spot = {
     parent: Object3D,
@@ -247,18 +261,15 @@ export class ClockFlowers extends Group {
     private blooms: Bloom[];
     private ringSpots: Spot[];
     private handSpots: Spot[];
-    private falling = new Array<FallingPetal>();
     private share = 1;                      // how many of the flowers there are in this season, from 0 to 1
 
-    /**
-     * @param groundY - where the petals land
-     * @param airAt - how hard the wind blows at x, from -1 to 1
-     */
-    constructor(minuteHand: Object3D, hourHand: Object3D, private groundY: number, private airAt: (x: number) => number) {
+    constructor(minuteHand: Object3D, hourHand: Object3D, private leafFall: LeafFall) {
         super();
+        let image = 0;
         this.blooms = KINDS.map(kind => ({
-            kind, petals: kind.colors.map(colors => paintPetal(kind, colors)), heart: paintHeart(kind.heartColors)
+            kind, petals: kind.colors.map(colors => ({ material: paintPetal(kind, colors), image: image++ })), heart: paintHeart(kind.heartColors)
         }));
+        leafFall.setPetalImages(joinPetals(this.blooms.reduce<Petal[]>((all, { petals }) => all.concat(petals), [])));
 
         this.ringSpots = RING_SIZES.map(size => ({
             parent: this, pickSize: () => size * MathUtils.random(0.9, 1.1), pickPlace: size => this.pickRingPlace(size),
@@ -284,18 +295,35 @@ export class ClockFlowers extends Group {
     /** @param canBloom - whether the clock has grown and is free of snow */
     update(seconds: number, canBloom: boolean): void {
         const share = canBloom ? this.share : 0;
+        if (!share) this.leafFall.clearPetals();
+        if (seconds > MAX_STEP_SECS) {
+            this.catchUp(Math.min(seconds, LITTER_SECS), share);
+            seconds = 0;
+        }
         for (const spots of [this.ringSpots, this.handSpots]) {
             const count = Math.ceil(share * spots.length);
             spots.forEach((spot, i) => this.updateSpot(spot, seconds, i < count));
         }
-        this.updateFalling(seconds);
+    }
+
+    /** Add the petals that would have fallen from the ring while the page was hidden. The flowers stay as they were. */
+    private catchUp(seconds: number, share: number): void {
+        const cycle = (RING_SECS[0] + RING_SECS[1] + RING_WAIT_SECS[0] + RING_WAIT_SECS[1]) / 2;
+        for (const spot of this.ringSpots.slice(0, Math.ceil(share * this.ringSpots.length))) {
+            for (let time = MathUtils.random(0, cycle); time < seconds; time += cycle) {
+                const { kind, petals } = pick(this.blooms);
+                const { image } = pick(petals);
+                const length = spot.pickSize() / 2;
+                for (let i = 0; i < kind.petals; i++) this.leafFall.addLyingPetal(image, length / IN_MARGIN, kind.width, time);
+            }
+        }
     }
 
     private updateSpot(spot: Spot, seconds: number, inBloom: boolean): void {
         const { flower } = spot;
         if (flower) {
             if (!inBloom) flower.fade();
-            flower.update(seconds, this.airAt(flower.getWorldPosition(new Vector3()).x), petal => this.letGo(petal));
+            flower.update(seconds, this.leafFall.airAt(flower.getWorldPosition(new Vector3()).x), (petal, image) => this.letGo(petal, image));
             if (!flower.isGone) return;
             flower.removeFromParent();
             spot.flower = undefined;
@@ -325,28 +353,8 @@ export class ClockFlowers extends Group {
         return undefined;
     }
 
-    private letGo(mesh: Mesh): void {
-        this.attach(mesh); // it stays where it is, but no longer moves with the hand
-        this.falling.push({
-            mesh, speed: randomIn(FALL_SPEED), spin: MathUtils.random(-1.5, 1.5), phase: MathUtils.random(0, 2 * Math.PI), age: 0,
-            width: mesh.scale.x, length: mesh.scale.y
-        });
-    }
-
-    private updateFalling(seconds: number): void {
-        this.falling = this.falling.filter(petal => {
-            const { mesh, speed, spin, phase, width, length } = petal;
-            petal.age += seconds;
-            const { position, rotation, scale } = mesh;
-            position.y -= speed * Math.min(1, petal.age) * seconds;
-            position.x += (0.7 * Math.sin(petal.age * 1.9 + phase) + WIND_SPEED * this.airAt(position.x)) * seconds;
-            rotation.z += spin * seconds;
-            const left = clamp((position.y - this.groundY) / (speed * LAND_SECS), 0, 1);
-            // it tumbles, so at times it is seen from the side
-            scale.set(width * left * (0.65 + 0.35 * Math.cos(petal.age * 2.3)) + 1e-4, length * left + 1e-4, 1);
-            if (left > 0) return true;
-            mesh.removeFromParent();
-            return false;
-        });
+    private letGo(mesh: Mesh, image: number): void {
+        this.leafFall.dropPetal(mesh, image, IN_MARGIN);
+        mesh.removeFromParent();
     }
 }

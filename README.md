@@ -34,6 +34,7 @@ Themes with leaf colors of their own keep them all year.
 ### Flowers
 
 Flowers of different kinds and sizes open at random places on the ring, stay for a few minutes, and then lose their petals one by one. Now and then a small one or two bloom on the minute hand and one on the hour hand, so zoom in to find them. 
+The petals land among the fallen leaves, or beside them, and keep their colors. They fade a little and are gone after about 20 minutes, unless a gust blows them away first. 
 The first few come in March, there are most from the middle of May to the middle of September, and the last ones fade in November. There are none in winter, nor in the forest clearing while it snows or snow lies. 
 [See them open and fade quickly](https://wayneparrott.github.io/genarts-groot-clock/?flowers&month=7).
 

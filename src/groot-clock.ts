@@ -328,7 +328,7 @@ export class GrootClock extends ThreeComponent {
             this.leafFall = new LeafFall(this.leafMaterial.map, GROUND_Y, LEAF_MAX_RADIUS, this.camera, this.animalLight.tint, LEAF_PACE);
             this.scene.add(this.leafFall.mesh);
             this.timeline.call(() => this.leafFall.start(), null, LEAF_FALL_START_SECS);
-            this.flowers = new ClockFlowers(this.minuteHand, this.hourHand, GROUND_Y, x => this.leafFall.airAt(x));
+            this.flowers = new ClockFlowers(this.minuteHand, this.hourHand, this.leafFall);
             this.scene.add(this.flowers);
             this.createGround(material);
             this.scene.add(this.ground);

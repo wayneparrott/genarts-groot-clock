@@ -1,6 +1,6 @@
 import {
     Camera, Color, DoubleSide, DynamicDrawUsage, Euler, InstancedBufferAttribute, InstancedMesh,
-    Matrix4, PlaneGeometry, Quaternion, ShaderMaterial, Sprite, Texture, Vector2, Vector3
+    Matrix4, Object3D, PlaneGeometry, Quaternion, ShaderMaterial, Sprite, Texture, Vector2, Vector3
 } from "./three-component";
 import { leafStage } from "./leaf-seasons";
 import { colorAt } from "./gradients";
@@ -67,7 +67,15 @@ const DRIFT = 2.5;                        // how far falling leafs swerve before
 const GRAVITY = 17;
 const KICKED_FALL_SPEED = 5;              // they flutter down no faster than this
 
-const MAX_LEAFS = 2000;                   // falling, lying and blowing leafs together
+// petals of the flowers on the clock. They lie on the pile and move along with it, but are too thin to raise it
+const PETAL_FALL_SPEED = [1.6, 2.8];
+const PETAL_STRAY_CHANCE = 0.4;
+const PETAL_SECS = 20 * 60;               // how long they lie there
+const PETAL_SHRINK_SECS = 20;             // at the end of that
+const PETAL_CLEAR_SECS = 15;              // in which they all go when the flowers are out of season
+const MAX_PETALS = 350;                   // the oldest make way for more
+
+const MAX_LEAFS = 2400;                   // falling, lying and blowing leafs and petals together
 const MAX_CATCH_UP_SECS = 2 * 60 * 60;
 const NEVER = 1e9;
 
@@ -88,22 +96,26 @@ const VERTEX_SHADER = `
     attribute vec3 autumnColor;
     attribute float opacity;
     attribute float landedAt;
+    attribute float petal;
     uniform float now;
     uniform vec3 tint;
     varying vec2 vUv;
     varying vec3 vColor;
     varying float vAutumn;
     varying float vOpacity;
+    varying float vPetal;
 
     void main() {
         vUv = uv;
+        vPetal = petal;
         vOpacity = opacity;
         float lying = now - landedAt;
         vAutumn = smoothstep(${AUTUMN_SECS[0].toFixed(1)}, ${AUTUMN_SECS[1].toFixed(1)}, lying);
         // a lying leaf is shaded by how it tilts, so the leafs of the pile stand apart
         float up = abs(normalize(mat3(instanceMatrix) * vec3(0.0, 0.0, 1.0)).y);
         float shade = mix(1.0, 0.45 + 0.6 * up, smoothstep(0.0, 1.0, lying));
-        vColor = mix(leafColor, autumnColor, vAutumn) * shade;
+        // a petal has its colors in its image, and only dries a little
+        vColor = (petal < 0.0 ? mix(leafColor, autumnColor, vAutumn) : mix(vec3(1.0), vec3(0.88, 0.76, 0.62), vAutumn)) * shade;
         vec4 place = instanceMatrix * vec4(position, 1.0);
         // the leafs on the clock keep their colors in any light, so a falling leaf takes on the light on its way
         vColor *= mix(tint, vec3(1.0), smoothstep(${LIT_HEIGHT[0].toFixed(1)}, ${LIT_HEIGHT[1].toFixed(1)}, place.y));
@@ -112,17 +124,21 @@ const VERTEX_SHADER = `
 
 const FRAGMENT_SHADER = `
     uniform sampler2D map;
+    uniform sampler2D petals;
+    uniform float petalKinds;
     varying vec2 vUv;
     varying vec3 vColor;
     varying float vAutumn;
     varying float vOpacity;
+    varying float vPetal;
 
     void main() {
-        vec4 texel = texture2D(map, vUv);
+        bool isPetal = vPetal > -0.5;
+        vec4 texel = isPetal ? texture2D(petals, vec2((floor(vPetal + 0.5) + vUv.x) / petalKinds, vUv.y)) : texture2D(map, vUv);
         float alpha = texel.a * vOpacity;
         if (texel.a < 0.4 || alpha < 0.02) discard;
         // the leaf image is green, so an autumn color replaces it instead of tinting it
-        gl_FragColor = vec4(mix(texel.rgb, vec3(1.0), vAutumn) * vColor, alpha);
+        gl_FragColor = vec4(mix(texel.rgb, vec3(1.0), isPetal ? 0.0 : vAutumn) * vColor, alpha);
     }`;
 
 /** A leaf that has let go of its vine. */
@@ -133,6 +149,8 @@ type FallenLeaf = {
     position: Vector3,
     rotation: Quaternion,
     scale: number,
+    width: number,          // as a share of its length
+    isPetal: boolean,
     opacity: number,
 
     // where the leaf's current move starts and ends
@@ -164,6 +182,12 @@ type WavingLeaf = {
     rate: number,
     phase: number
 };
+
+/** The images of all petals side by side, so that they are drawn along with the leafs. */
+export type PetalImages = { texture: Texture, count: number };
+
+/** A petal on the ground. The time is that of LeafFall.now. */
+type LyingPetal = { leaf: FallenLeaf, goneAt: number, length: number };
 
 const randomIn = ([min, max]: number[]) => MathUtils.random(min, max);
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -207,9 +231,11 @@ export class LeafFall {
 
     private leafColor = new InstancedBufferAttribute(new Float32Array(MAX_LEAFS * 3), 3);
     private autumnColor = new InstancedBufferAttribute(new Float32Array(MAX_LEAFS * 3), 3);
+    private petal = new InstancedBufferAttribute(new Float32Array(MAX_LEAFS).fill(-1), 1); // which image, or -1 for a leaf
     private opacity = new InstancedBufferAttribute(new Float32Array(MAX_LEAFS), 1);
     private landedAt = new InstancedBufferAttribute(new Float32Array(MAX_LEAFS), 1);
 
+    private petals = new Array<LyingPetal>(); // those that have landed, the oldest first
     private theme?: Theme;
     private running = false;
     private now = 0;
@@ -236,16 +262,17 @@ export class LeafFall {
         private camera: Camera, tint: { value: Color }, private pace = 1) {
 
         const geometry = new PlaneGeometry(1, 1);
-        for (const attribute of [this.leafColor, this.autumnColor, this.opacity, this.landedAt]) {
+        for (const attribute of [this.leafColor, this.autumnColor, this.opacity, this.landedAt, this.petal]) {
             attribute.setUsage(DynamicDrawUsage);
         }
         geometry.setAttribute('leafColor', this.leafColor);
         geometry.setAttribute('autumnColor', this.autumnColor);
         geometry.setAttribute('opacity', this.opacity);
         geometry.setAttribute('landedAt', this.landedAt);
+        geometry.setAttribute('petal', this.petal);
 
         const material = new ShaderMaterial({
-            uniforms: { map: { value: map }, now: { value: 0 }, tint },
+            uniforms: { map: { value: map }, now: { value: 0 }, tint, petals: { value: map }, petalKinds: { value: 1 } },
             vertexShader: VERTEX_SHADER,
             fragmentShader: FRAGMENT_SHADER,
             transparent: true,
@@ -360,6 +387,13 @@ export class LeafFall {
         return color.multiplyScalar(MathUtils.random(0.85, 1.25));
     }
 
+    /** Call before the first petal falls. */
+    setPetalImages({ texture, count }: PetalImages): void {
+        const { uniforms } = this.mesh.material;
+        uniforms.petals.value = texture;
+        uniforms.petalKinds.value = count;
+    }
+
     /** Start shedding leafs. */
     start(): void {
         this.running = true;
@@ -421,6 +455,7 @@ export class LeafFall {
             else if (leaf.state == 'carried') this.carry(leaf, seconds);
             else this.blow(leaf, seconds);
         }
+        this.wither();
         this.mesh.instanceMatrix.needsUpdate = true;
         this.opacity.needsUpdate = true;
     }
@@ -563,10 +598,12 @@ export class LeafFall {
         color.toArray(this.leafColor.array, slot * 3);
         this.oldLeafColor(from).toArray(this.autumnColor.array, slot * 3);
         this.landedAt.setX(slot, NEVER);
+        this.petal.setX(slot, -1);
+        this.petal.needsUpdate = true;
         this.leafColor.needsUpdate = this.autumnColor.needsUpdate = this.landedAt.needsUpdate = true;
 
         return {
-            slot, scale, state: 'falling', age: 0, opacity: 1, fromOpacity: 1, cell: -1,
+            slot, scale, width: 1, isPetal: false, state: 'falling', age: 0, opacity: 1, fromOpacity: 1, cell: -1,
             position: new Vector3(), from: new Vector3(), to: new Vector3(),
             rotation: new Quaternion(), fromRotation: new Quaternion(), toRotation: new Quaternion(),
             velocity: new Vector3(), speed: randomIn(FALL_SPEED), hop: randomIn(HOP), duration: 0, sway: randomIn(SWAY), swayRate: MathUtils.random(1.6, 2.8),
@@ -581,9 +618,9 @@ export class LeafFall {
      * pile up there. Instead the spots across the ring map, in order, to spots spread in a
      * triangle: each leaf drifts towards the middle, the outer ones the most.
      */
-    private landingPoint(x: number): Vector3 {
+    private landingPoint(x: number, strayChance = STRAY_CHANCE): Vector3 {
         const z = (Math.random() + Math.random() - 1) * GROUND_HALF_DEPTH;
-        if (Math.random() < STRAY_CHANCE) {
+        if (Math.random() < strayChance) {
             return new Vector3(MathUtils.random(-GROUND_HALF_WIDTH, GROUND_HALF_WIDTH), 0, z);
         }
         const share = 0.5 + Math.asin(clamp(x / this.sourceRadius, -1, 1)) / Math.PI;
@@ -591,6 +628,85 @@ export class LeafFall {
             PILE_HALF_WIDTH * (Math.sqrt(2 * share) - 1) :
             PILE_HALF_WIDTH * (1 - Math.sqrt(2 * (1 - share)));
         return new Vector3(landingX + MathUtils.random(-1, 1), 0, z);
+    }
+
+    /**
+     * Let a petal fall, and lie on the ground for a while.
+     *
+     * @param mesh - the petal so far. Its foot is at its origin. The caller takes it away
+     * @param image - which of the petal images it has
+     * @param share - how much of that image the petal fills
+     */
+    dropPetal(mesh: Object3D, image: number, share: number): void {
+        const { x: width, y: length } = mesh.getWorldScale(new Vector3());
+        const petal = this.createPetal(image, length / share, width / length);
+        if (!petal) return;
+        mesh.localToWorld(petal.from.set(0, 0.5, 0));
+        mesh.getWorldQuaternion(petal.fromRotation);
+        petal.position.copy(petal.from);
+        petal.rotation.copy(petal.fromRotation);
+        petal.to.copy(this.landingPoint(petal.from.x, PETAL_STRAY_CHANCE));
+        if (Math.random() < CARRIED_CHANCE * Math.abs(this.breeze?.at(petal.from.x) ?? 0)) this.carryOff(petal);
+        this.moving.add(petal);
+        this.draw(petal);
+    }
+
+    /** Add a petal that fell while the page was hidden. @param secondsAgo - when it landed */
+    addLyingPetal(image: number, length: number, width: number, secondsAgo: number): void {
+        if (secondsAgo * this.pace >= PETAL_SECS) return;
+        const petal = this.createPetal(image, length, width);
+        if (!petal) return;
+        petal.to.copy(this.landingPoint(this.sourceRadius * Math.cos(MathUtils.random(0, 2 * Math.PI)), PETAL_STRAY_CHANCE));
+        this.place(petal);
+        this.rest(petal);
+        this.landedAt.setX(petal.slot, this.now - secondsAgo * this.pace);
+        this.addToPetals(petal);
+        this.draw(petal);
+    }
+
+    private createPetal(image: number, length: number, width: number): FallenLeaf | undefined {
+        if (!this.freeSlots.length) return undefined;
+        const petal = this.createLeaf(new Color(), length);
+        this.petal.setX(petal.slot, image);
+        petal.isPetal = true;
+        petal.width = width;
+        petal.speed = randomIn(PETAL_FALL_SPEED);
+        return petal;
+    }
+
+    private addToPetals(leaf: FallenLeaf): void {
+        this.petals.push({ leaf, goneAt: this.landedAt.getX(leaf.slot) + PETAL_SECS, length: leaf.scale });
+    }
+
+    /** Have the petals on the ground go soon, as the flowers are out of season. */
+    clearPetals(): void {
+        const latest = this.now + (PETAL_SHRINK_SECS + PETAL_CLEAR_SECS) * this.pace;
+        for (const petal of this.petals) {
+            if (petal.goneAt > latest) petal.goneAt = latest - MathUtils.random(0, PETAL_CLEAR_SECS) * this.pace;
+        }
+    }
+
+    /** Shrink the petals that have lain for long, and take them away. */
+    private wither(): void {
+        const shrinkTime = PETAL_SHRINK_SECS * this.pace;
+        for (let i = 0; i < this.petals.length - MAX_PETALS; i++) {
+            this.petals[i].goneAt = Math.min(this.petals[i].goneAt, this.now + shrinkTime);
+        }
+        this.petals = this.petals.filter(({ leaf, goneAt, length }) => {
+            if (!leaf.scale) return false; // blown away
+            const left = (goneAt - this.now) / shrinkTime;
+            if (left >= 1) return true;
+            if (left > 0) {
+                leaf.scale = length * left;
+                this.draw(leaf);
+                return true;
+            }
+            const stack = this.stacks[leaf.cell];
+            const at = stack.indexOf(leaf);
+            if (at >= 0) stack.splice(at, 1);
+            this.remove(leaf);
+            return false;
+        });
     }
 
     private fall(leaf: FallenLeaf, seconds: number): void {
@@ -654,7 +770,7 @@ export class LeafFall {
     private skim(): void {
         this.untilNextSkim = SKIM_SECS * MathUtils.random(0.5, 1.5);
         if (this.pileHeight() < SKIM_HEIGHT) return;
-        const leaf = this.stacks.reduce((a, b) => b.length > a.length ? b : a).pop();
+        const leaf = this.stacks.reduce((a, b) => this.layers(b) > this.layers(a) ? b : a).pop();
         // one that has just landed may still be settling
         leaf.age = 0;
         leaf.fromOpacity = leaf.opacity;
@@ -674,6 +790,7 @@ export class LeafFall {
         if (this.landedAt.getX(leaf.slot) == NEVER) {
             this.landedAt.setX(leaf.slot, this.now);
             this.landedAt.needsUpdate = true;
+            if (leaf.isPetal) this.addToPetals(leaf);
         }
         this.draw(leaf);
 
@@ -703,6 +820,7 @@ export class LeafFall {
         }
         // spread over the height of the leaf's layer, so the layers do not show
         leaf.to.y = this.groundY + 0.05 + this.stackHeight(cell) + MathUtils.random(-0.5, 0.5) * LEAF_THICKNESS;
+        if (leaf.isPetal) leaf.to.y = this.groundY + 0.1 + this.stackHeight(cell); // on top, or it would hardly show
         leaf.to.y = Math.max(leaf.to.y, this.groundY + 0.05);
 
         // lie flat, turned any way, then tilt at random and a little towards the viewer
@@ -748,8 +866,13 @@ export class LeafFall {
             // the thin sides lose a larger share, which keeps the pile a triangle
             const side = Math.abs(Math.floor(cell / ROWS) + 0.5 - COLUMNS / 2) / (COLUMNS / 2);
             // round at random, so that low stacks lose a leaf now and then too
-            const count = Math.floor(stack.length * (share + 0.06 * side) + Math.random());
-            taken.push(...stack.splice(Math.max(0, stack.length - count)));
+            let count = Math.floor(this.layers(stack) * (share + 0.06 * side) + Math.random());
+            // the petals on a leaf go along with it
+            while (count > 0 && stack.length) {
+                const leaf = stack.pop();
+                taken.push(leaf);
+                if (!leaf.isPetal) count--;
+            }
         });
         return taken;
     }
@@ -862,7 +985,7 @@ export class LeafFall {
         const heightOf = (column: number) => {
             if (column < 0 || column >= COLUMNS) return 0;
             const stacks = this.stacks.slice(column * ROWS, (column + 1) * ROWS);
-            return Math.max(...stacks.map(stack => stack.length)) * LEAF_THICKNESS;
+            return Math.max(...stacks.map(stack => this.layers(stack))) * LEAF_THICKNESS;
         };
         // blend the columns on both sides of x, or leafs would jump from one to the next
         const at = x + COLUMNS / 2 - 0.5;
@@ -916,8 +1039,15 @@ export class LeafFall {
         return neighbors.filter(neighbor => neighbor >= 0 && neighbor < this.stacks.length);
     }
 
+    /** How many leafs lie on each other in a stack. Petals do not count. */
+    private layers(stack: FallenLeaf[]): number {
+        let count = 0;
+        for (const { isPetal } of stack) if (!isPetal) count++;
+        return count;
+    }
+
     private stackHeight(cell: number): number {
-        return this.stacks[cell].length * LEAF_THICKNESS;
+        return this.layers(this.stacks[cell]) * LEAF_THICKNESS;
     }
 
     /** Whether a run of gusts is going on. */
@@ -932,12 +1062,12 @@ export class LeafFall {
 
     /** Height of the tallest stack. */
     pileHeight(): number {
-        return Math.max(...this.stacks.map(stack => stack.length)) * LEAF_THICKNESS;
+        return Math.max(...this.stacks.map(stack => this.layers(stack))) * LEAF_THICKNESS;
     }
 
     private draw(leaf: FallenLeaf): void {
         this.mesh.setMatrixAt(leaf.slot, new Matrix4().compose(
-            leaf.position, leaf.rotation, new Vector3(leaf.scale, leaf.scale, leaf.scale)));
+            leaf.position, leaf.rotation, new Vector3(leaf.scale * leaf.width, leaf.scale, leaf.scale)));
         this.opacity.setX(leaf.slot, leaf.opacity);
     }
 }
