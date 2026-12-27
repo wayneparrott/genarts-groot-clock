@@ -5,6 +5,9 @@ import {
 } from "./three-component";
 
 
+/** Whether the device asks for less motion. It can change at any time. */
+export const prefersCalm = matchMedia('(prefers-reduced-motion: reduce)');
+
 export class MathUtils {
 
     // returns random 0 or 1

@@ -51,6 +51,11 @@ export class Visits {
         return true;
     }
 
+    /** Count as on, for something that is not a usual visit. postpone() ends it. */
+    hold(): void {
+        this.untilNext = Infinity;
+    }
+
     /** Wait anew, after a visit was broken off. */
     postpone(): void {
         this.untilNext = this.nextWait();

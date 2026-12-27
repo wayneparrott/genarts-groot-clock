@@ -1,3 +1,4 @@
+import type { Firework } from "./fireworks";
 import { BackgroundName, Birdsong, Chime, ChimeName, WoodSound, WoodsmanSound } from "./wood-sound";
 
 
@@ -47,6 +48,7 @@ export class ClockSound {
     private preview?: Chime;
     private rain = 0;
     private wind = 0;
+    private needsVoices = false;
 
     private button = document.getElementById('sound-button') as HTMLButtonElement;
     private panel = document.getElementById('sound-panel') as HTMLFormElement;
@@ -104,6 +106,27 @@ export class ClockSound {
     /** Roll the thunder of a far-off storm, some seconds from now. */
     thunder(seconds: number): void {
         if (this.isPlaying()) this.wood.thunder(seconds);
+    }
+
+    /** Get the voices for the countdown ready. Call some time before. */
+    prepareVoices(): void {
+        this.needsVoices = true;
+        this.wood?.loadVoices();
+    }
+
+    /** The brothers call out a number, or 'happy' for the greeting. */
+    callOut(word: string): void {
+        if (this.isPlaying()) this.wood.callOut(word);
+    }
+
+    /** A rocket hisses as it climbs. */
+    launch(firework: Firework, seconds: number): void {
+        if (this.isPlaying()) this.wood.launch(firework, seconds);
+    }
+
+    /** The pop and crackle of a firework. */
+    firework(firework: Firework): void {
+        if (this.isPlaying()) this.wood.firework(firework);
     }
 
     /** Scold like a squirrel, if the sound is on. */
@@ -224,6 +247,7 @@ export class ClockSound {
             this.wood.setRain(this.rain);
             this.wood.wind = this.wind;
             this.wood.birdsong = this.birdsong;
+            if (this.needsVoices) this.wood.loadVoices();
         }
         this.context.resume();
         this.apply();

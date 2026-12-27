@@ -1,3 +1,5 @@
+import type { Firework } from "./fireworks";
+import { PARTY_VOICES } from "./party-voices";
 import { MathUtils } from "./util";
 
 
@@ -47,6 +49,7 @@ const MAX_BREATH_SECS = 1.5;              // a longer laugh has a breath in the 
 const FAR_VOICE = 0.8;                    // how loud they are among the far trees
 const NIGHT_VOICE = 0.55;                 // and how loud at night
 
+const FIREWORK_DELAY_SECS = 0.7;          // after its light, as it is far away
 const FADE_IN_SECS = 2;
 const FADE_OUT_SECS = 1.2;
 
@@ -102,6 +105,8 @@ export class WoodSound {
     private rain = 0;
     private chimes = new Array<Chime>();
     private woodsmen = new Array<{ level: GainNode, end: number }>(); // what they play into, until it ends
+    private voices = new Map<string, AudioBuffer>();
+    private partySpaces?: { near: Space, sky: Space };
     private pink: AudioBuffer;
     private leafs: AudioBuffer;
     private echo: AudioBuffer;
@@ -316,6 +321,65 @@ export class WoodSound {
             // small speakers can't play the lowest part
             this.playNoise(this.filter('bandpass', randomIn([240, 340]), 0.7, air.input), this.pink, t, attack, fade * 0.7, 0.22 * loud);
             t += randomIn([0.4, 1.3]);
+        }
+    }
+
+    /** Get the voices of the brothers ready. */
+    async loadVoices(): Promise<void> {
+        if (this.voices.size) return;
+        await Promise.all(Object.keys(PARTY_VOICES).map(who => Promise.all(Object.keys(PARTY_VOICES[who]).map(async word => {
+            const bytes = Uint8Array.from(atob(PARTY_VOICES[who][word]), char => char.charCodeAt(0));
+            this.voices.set(who + word, await this.context.decodeAudioData(bytes.buffer));
+        }))));
+    }
+
+    /** The new year is heard whether or not a background plays. */
+    private get party(): { near: Space, sky: Space } {
+        return this.partySpaces ??= { near: this.createSpace(this.backgroundVolume, 1, 0.22), sky: this.createSpace(this.backgroundVolume, 0.7, 1.6) };
+    }
+
+    private panned(x: number, to: AudioNode): AudioNode {
+        const side = this.context.createStereoPanner();
+        side.pan.value = Math.min(1, Math.max(-1, x));
+        side.connect(to);
+        return side;
+    }
+
+    /** The brothers call out a number, or 'happy' for the greeting. */
+    callOut(word: string): void {
+        const t = this.context.currentTime + 0.02;
+        // the little one is always behind, now more and now less
+        for (const [who, late, x, loud] of [['big', randomIn([0, 0.05]), 0.42, 0.34], ['little', randomIn([0.1, 0.24]), 0.52, 0.27]] as const) {
+            const buffer = this.voices.get(who + word);
+            if (!buffer) continue;
+            const voice = this.context.createBufferSource();
+            voice.buffer = buffer;
+            voice.connect(this.gain(loud * randomIn([0.85, 1.1]), this.panned(x, this.party.near.input)));
+            voice.start(t + late);
+        }
+    }
+
+    /** From far away the rockets are only a faint hiss, now and then. */
+    launch({ x }: Firework, seconds: number): void {
+        if (random() > 0.35) return;
+        const t = this.context.currentTime + FIREWORK_DELAY_SECS;
+        const hiss = this.filter('bandpass', 900, 1.2, this.panned(x * 0.5, this.party.sky.input));
+        hiss.frequency.setValueAtTime(700, t);
+        hiss.frequency.exponentialRampToValueAtTime(1500, t + seconds);
+        this.playNoise(hiss, this.pink, t, 0.3, seconds, 0.05);
+    }
+
+    /** A soft pop far behind the woods, which rolls away between the trees. */
+    firework({ x, size, willow }: Firework): void {
+        const t = this.context.currentTime + FIREWORK_DELAY_SECS + randomIn([-0.1, 0.15]);
+        const loud = 0.6 + 0.4 * size;
+        const to = this.filter('highpass', 170, 0.5, this.panned(x * 0.5, this.party.sky.input));
+        this.playNoise(this.filter('bandpass', randomIn([420, 560]), 0.8, to), this.pink, t, 0.006, 0.22, 0.34 * loud);
+        this.playNoise(this.filter('bandpass', 300, 0.6, to), this.pink, t + 0.03, 0.05, 1, 0.1 * loud);
+        const crackles = willow ? 30 : Math.round(randomIn([0, 9]));
+        for (let i = 0; i < crackles; i++) {
+            const at = t + (willow ? randomIn([0.7, 2.8]) : randomIn([0.6, 1.6]));
+            this.playNoise(this.filter('bandpass', randomIn([1500, 3000]), 1.5, to), this.pink, at, 0.001, randomIn([0.012, 0.04]), randomIn([0.05, 0.16]));
         }
     }
 

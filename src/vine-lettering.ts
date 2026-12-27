@@ -19,6 +19,12 @@ export type Glyph = { width: number, strokes: number[][][] };
 const JOIN: number[] = [];
 export const SCRIPT: { [letter: string]: Glyph } = {
     W: { width: 1.16, strokes: [[[-0.06, 0.86], [0.03, 0.99], [0.12, 0.9], [0.19, 0.5], [0.3, 0.02], [0.45, 0.4], [0.6, 0.78], [0.67, 0.4], [0.78, 0.02], [0.94, 0.45], [1.04, 0.82], [1.12, 1]]] },
+    ' ': { width: 0.3, strokes: [] },
+    H: { width: 0.82, strokes: [[[0.1, 0.98], [0.12, 0.66], [0.1, 0.33], [0.04, 0]], [[0.74, 1], [0.7, 0.66], [0.68, 0.33], [0.72, 0]], [[-0.02, 0.46], [0.22, 0.56], [0.48, 0.5], [0.78, 0.56]]] },
+    N: { width: 0.84, strokes: [[[0.02, 0], [0.08, 0.34], [0.12, 0.68], [0.14, 0.98], [0.34, 0.66], [0.52, 0.32], [0.68, 0.02], [0.7, 0.36], [0.74, 0.72], [0.84, 1.02]]] },
+    Y: { width: 0.72, strokes: [[[0, 1], [0.06, 0.72], [0.22, 0.54], [0.42, 0.62], [0.58, 0.82], [0.66, 1], [0.6, 0.7], [0.5, 0.34], [0.36, 0.06], [0.16, -0.04]]] },
+    w: { width: 0.72, strokes: [[JOIN, [0.05, 0.5], [0.05, 0.2], [0.16, 0], [0.28, 0.12], [0.34, 0.44], [0.36, 0.14], [0.48, 0], [0.6, 0.16], [0.63, 0.5], [0.74, 0.44]]] },
+    p: { width: 0.52, strokes: [[JOIN, [0.06, 0.5], [0.05, 0.2], [0.03, -0.14], [0, -0.44], [0.05, -0.1], [0.08, 0.26], [0.2, 0.49], [0.36, 0.46], [0.42, 0.26], [0.34, 0.06], [0.2, 0], [0.1, 0.06], [0.28, -0.01], [0.52, 0.12]]] },
     P: { width: 0.7, strokes: [[[0.2, 0.93], [0.17, 0.62], [0.12, 0.3], [0.04, 0.02]], [[-0.06, 0.76], [0.06, 0.93], [0.3, 1.01], [0.56, 0.95], [0.67, 0.77], [0.58, 0.57], [0.37, 0.46], [0.14, 0.47]]] },
     a: { width: 0.54, strokes: [[JOIN, [0.38, 0.43], [0.22, 0.52], [0.07, 0.38], [0.04, 0.14], [0.16, 0], [0.31, 0.13], [0.39, 0.46], [0.37, 0.14], [0.45, 0], [0.55, 0.12]]] },
     y: { width: 0.5, strokes: [[JOIN, [0.05, 0.5], [0.05, 0.2], [0.17, 0.05], [0.31, 0.16], [0.39, 0.5], [0.37, 0.1], [0.32, -0.3], [0.19, -0.44], [0.1, -0.32], [0.24, -0.1], [0.5, 0.14]]] },
@@ -33,6 +39,28 @@ export const SCRIPT_GAP = 0.05;
 
 type Vine = { line: Line, shades: number[] };
 
+
+/** Put letters next to each other, starting at x = 0. */
+export function layOut(text: string, font: { [letter: string]: Glyph }, gap: number): Glyph {
+    const strokes: number[][][] = [];
+    let joinable: number[][];   // the stroke that the next letter can carry on
+    let x = 0;
+    for (const letter of text) {
+        if (letter == ' ') joinable = undefined;
+        const glyph = font[letter];
+        glyph.strokes.forEach((stroke, i) => {
+            const points = stroke.filter(point => point != JOIN).map(([px, py]) => [x + px, py]);
+            if (stroke[0] == JOIN && joinable) {
+                joinable.push(...points);
+            } else {
+                strokes.push(points);
+                if (i == 0) joinable = letter == letter.toUpperCase() ? undefined : points;
+            }
+        });
+        x += glyph.width + gap;
+    }
+    return { width: x - gap, strokes };
+}
 
 /** Letters written in thin vines, which grow as if written by hand. */
 export abstract class VineLettering extends Group {
@@ -58,27 +86,6 @@ export abstract class VineLettering extends Group {
             }
             colors.needsUpdate = true;
         }
-    }
-
-    /** Put letters next to each other, starting at x = 0. */
-    protected layOut(text: string, font: { [letter: string]: Glyph }, gap: number): Glyph {
-        const strokes: number[][][] = [];
-        let joinable: number[][];   // the stroke that the next letter can carry on
-        let x = 0;
-        for (const letter of text) {
-            const glyph = font[letter];
-            glyph.strokes.forEach((stroke, i) => {
-                const points = stroke.filter(point => point != JOIN).map(([px, py]) => [x + px, py]);
-                if (stroke[0] == JOIN && joinable) {
-                    joinable.push(...points);
-                } else {
-                    strokes.push(points);
-                    if (i == 0) joinable = letter == letter.toUpperCase() ? undefined : points;
-                }
-            });
-            x += glyph.width + gap;
-        }
-        return { width: x - gap, strokes };
     }
 
     /** Grow vines along the strokes, one stroke after the other, as if written by hand. */

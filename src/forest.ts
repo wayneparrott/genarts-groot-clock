@@ -119,6 +119,7 @@ const ROPE_COLORS = ['#6b5a35', '#4f6b35', '#7f8a45', '#8a6a48', '#5d4a2c'];
 
 const BEHIND = -100;                      // render orders. The clock itself has 0
 const IN_FRONT = 100;
+export const BEHIND_WOODS = BEHIND + 1;   // for something far away in the sky
 
 // Add ?wildlife to see the animals of that time of day visit again and again.
 const WILDLIFE_PREVIEW = new URLSearchParams(location.search).has('wildlife');
@@ -217,6 +218,11 @@ export class Forest extends Object3D {
 
     /** Called when lightning strikes, with the seconds until the thunder. */
     onThunder?: (seconds: number) => void;
+
+    /** The light of fireworks on the woods. */
+    fireGlow = new Color(0, 0, 0);
+    /** Set around the new year, so that no other visit is in the way of the brothers. */
+    isPartyNear = false;
 
     private ropes = new Array<Rope>();
     private ropeLines: LineSegments;
@@ -395,6 +401,8 @@ export class Forest extends Object3D {
         const { glow, bolt, x, seed } = this.lightning;
         this.woodsLight.value.copy(light.woods).multiply(gloom).multiplyScalar(byMoon(MOON_BRIGHTENS)).lerp(LIGHTNING, LIGHTNING_ON_WOODS * glow);
         this.nearLight.value.copy(light.near).multiply(gloom).multiplyScalar(byMoon(MOON_BRIGHTENS)).lerp(LIGHTNING, LIGHTNING_NEARBY * glow);
+        this.woodsLight.value.add(this.fireGlow.clone().multiplyScalar(0.55));
+        this.nearLight.value.add(this.fireGlow.clone().multiplyScalar(0.3));
         this.sky.uniforms.glow.value = glow;
         this.sky.uniforms.bolt.value = this.camera.aspect > BOLT_ASPECT ? bolt : 0;
         this.sky.uniforms.strike.value.set(x, seed);
@@ -438,6 +446,7 @@ export class Forest extends Object3D {
         const addMist = (renderOrder: number, bottom: number, top: number, drift: number, strength: number) =>
             this.weather.addMist(this.addPart, this.woodsLight, renderOrder, bottom, top, drift, strength);
         this.createSky(order++);
+        order++; // for BEHIND_WOODS
         WOODS.forEach((row, i) => {
             if (i == MOON_ROW) this.createMoon(order++);
             if (i == DEER_ROW) this.createDeer(order++);
@@ -630,7 +639,8 @@ export class Forest extends Object3D {
         return found;
     }
 
-    private canSeeFork(): boolean {
+    /** Whether the brothers would be in view in the forks of the old tree. */
+    canSeeFork(): boolean {
         const { x, y } = new Vector3(...LOWER_FORK_PLACE, 0).project(this.camera);
         return Math.abs(x) < 0.95 && Math.abs(y) < 0.95;
     }
@@ -648,6 +658,29 @@ export class Forest extends Object3D {
         if (!this.visible || !this.canSeeWoodsmen()) return [];
         this.woodsmenVisits.call();
         return this.woodsmen.visitedPlaces.map(place => place.clone().project(this.camera));
+    }
+
+    /**
+     * Have the brothers celebrate the new year in the old tree, see Woodsmen.
+     *
+     * @param toMidnight - seconds until then
+     * @param until - seconds after midnight when they leave
+     */
+    celebrate(toMidnight: number, until: number): void {
+        this.squirrel.leave();
+        // to the visits it is one of them
+        if (!this.woodsmenVisits.isOn) this.woodsmenVisits.hold();
+        this.woodsmen.celebrate(toMidnight, until, () => this.woodsmenVisits.postpone());
+    }
+
+    /** Have them leave the party at once, as the time has changed. */
+    endParty(): void {
+        this.woodsmen?.endParty();
+    }
+
+    /** They call out a number, or the greeting. */
+    callOut(isGreeting: boolean): void {
+        this.woodsmen?.callOut(isGreeting);
     }
 
     /** Tell where the pointer moves, as the woodsmen are shy. Both go from -1 to 1 across the view. */
@@ -742,7 +775,7 @@ export class Forest extends Object3D {
         // the squirrel would run into them
         this.woodsmenVisits = new Visits(
             () => WOODSMAN_PREVIEW ? PREVIEW_WAIT_SECS : MathUtils.random(WOODSMAN_WAIT_SECS[0], WOODSMAN_WAIT_SECS[1]),
-            () => this.canSeeWoodsmen() && !this.squirrel.visible,
+            () => !this.isPartyNear && this.canSeeWoodsmen() && !this.squirrel.visible,
             WOODSMAN_RETRY_SECS, (onLeft, called) => {
                 this.woodsmen.isCalled = called;
                 this.woodsmen.visit(onLeft);
