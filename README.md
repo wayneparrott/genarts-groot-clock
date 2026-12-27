@@ -3,7 +3,7 @@
 This web project experiment implements a fun analog clock constructed 
 from a growth of branches and leaves. It began as Groot Clock, named after the tree-like superhero [Groot](https://en.wikipedia.org/wiki/Groot). 
 
-**[See the live demo](https://wayneparrott.github.io/genarts-groot-clock/)**. The clock takes about 25 seconds to grow in, 
+**[See the live demo](https://wayneparrott.github.io/vinetime/)**. The clock takes about 25 seconds to grow in, 
 then keeps your local time. Scroll or pinch to zoom.
 Drag with the mouse or a finger to move the view left and right, and up or down to move away or closer.
 
@@ -19,14 +19,14 @@ The artist's initials, *WP*, grow in the bottom left corner of the picture. Clic
 Once the clock has grown, leaves fall from the vines and pile up on the ground, and new leaves grow in their place. 
 The leaves of the clock and the trees [follow the seasons](#the-seasons). 
 When the pile gets tall, a run of light gusts gradually blows about half of it away. The first gusts come after about 40 minutes, 
-or in about a minute in the [sped-up version](https://wayneparrott.github.io/genarts-groot-clock/?leaf-pace=60). In winter fewer leaves fall, so it takes longer.
+or in about a minute in the [sped-up version](https://wayneparrott.github.io/vinetime/?leaf-pace=60). In winter fewer leaves fall, so it takes longer.
 
 ### The seasons
 
 The leaves turn gold and red from the middle of September, and most have fallen by the end of November. A few brown ones hang on through the winter. 
 Buds open from March, pale green at first, and by May the clock is in full leaf. See it in 
-[April](https://wayneparrott.github.io/genarts-groot-clock/?month=4), [July](https://wayneparrott.github.io/genarts-groot-clock/?month=7), 
-[October](https://wayneparrott.github.io/genarts-groot-clock/?month=10) or [January](https://wayneparrott.github.io/genarts-groot-clock/?month=1).
+[April](https://wayneparrott.github.io/vinetime/?month=4), [July](https://wayneparrott.github.io/vinetime/?month=7), 
+[October](https://wayneparrott.github.io/vinetime/?month=10) or [January](https://wayneparrott.github.io/vinetime/?month=1).
 
 Enter your town in the forest clearing to get its seasons: they are half a year later in the southern half of the world, and in the tropics the leaves stay green. 
 Themes with leaf colors of their own keep them all year.
@@ -36,16 +36,16 @@ Themes with leaf colors of their own keep them all year.
 Flowers of different kinds and sizes open at random places on the ring, stay for a few minutes, and then lose their petals one by one. Now and then a small one or two bloom on the minute hand and one on the hour hand, so zoom in to find them. 
 The petals land among the fallen leaves, or beside them, and keep their colors. They fade a little and are gone after about 20 minutes, unless a gust blows them away first. 
 The first few come in March, there are most from the middle of May to the middle of September, and the last ones fade in November. There are none in winter, nor in the forest clearing while it snows or snow lies. 
-[See them open and fade quickly](https://wayneparrott.github.io/genarts-groot-clock/?flowers&month=7).
+[See them open and fade quickly](https://wayneparrott.github.io/vinetime/?flowers&month=7).
 
 ### Visitors
 
 Each visitor comes and goes at random, on its own time, so there may be several at once or, for a little while, none. When no animal has been there for nearly a minute, one picked at random comes along. The first ones arrive while the clock is still growing. On the other backgrounds only the aardvark and the red bird visit.
 
-- **An aardvark** made of vines wanders in every few minutes. It digs in the pile, rolls around in the leaves and ambles off. [See it right away](https://wayneparrott.github.io/genarts-groot-clock/?aardvark).
-- **A red bird** woven from vines perches on top of the clock every few minutes. It hops, preens, sings and watches the second hand go by, and leaves when it feels like it, or when a gust or the aardvark startles it. [See it right away](https://wayneparrott.github.io/genarts-groot-clock/?bird).
+- **An aardvark** made of vines wanders in every few minutes. It digs in the pile, rolls around in the leaves and ambles off. [See it right away](https://wayneparrott.github.io/vinetime/?aardvark).
+- **A red bird** woven from vines perches on top of the clock every few minutes. It hops, preens, sings and watches the second hand go by, and leaves when it feels like it, or when a gust or the aardvark startles it. [See it right away](https://wayneparrott.github.io/vinetime/?bird).
 - **The animals of the forest** come only in the forest clearing. A squirrel runs along the branch by day, an owl glides in from the side at night and turns to you as it lands on it, and a deer passes in the mist. Butterflies visit the wildflowers by day.
-- **The woodsman and his little brother** live in the old tree of the forest clearing. Both have blond hair and blue eyes. At least once a minute one of them, or more often both, peek out of the two forks in the trunk, one above the other. They look around, then up and down at each other, and laugh. Whoever is on top likes to drop leaves on the other one's head, or snow when it lies. About one time in three they are among the trees in the background instead. There they lean out from behind the trunks, play hide and seek from tree to tree, or find each other around the same trunk. They are shy: come close with the mouse or a finger and they duck. With the sound on you hear them giggle, the little one higher than his brother, and leaves rustle as they come out. Now and then one goes "hee" or whispers "psst". Among the trees in the background and at night they are quieter, and about half of their visits at night are silent. At night they let down small lanterns, and in winter they wear hats and scarves. On a phone held upright, zoom out to see their trees. [See them right away](https://wayneparrott.github.io/genarts-groot-clock/?woodsman).
+- **The woodsman and his little brother** live in the old tree of the forest clearing. Both have blond hair and blue eyes. At least once a minute one of them, or more often both, peek out of the two forks in the trunk, one above the other. They look around, then up and down at each other, and laugh. Whoever is on top likes to drop leaves on the other one's head, or snow when it lies. About one time in three they are among the trees in the background instead. There they lean out from behind the trunks, play hide and seek from tree to tree, or find each other around the same trunk. They are shy: come close with the mouse or a finger and they duck. With the sound on you hear them giggle, the little one higher than his brother, and leaves rustle as they come out. Now and then one goes "hee" or whispers "psst". Among the trees in the background and at night they are quieter, and about half of their visits at night are silent. At night they let down small lanterns, and in winter they wear hats and scarves. On a phone held upright, zoom out to see their trees. [See them right away](https://wayneparrott.github.io/vinetime/?woodsman).
 
 **Call the animals** in the panel behind the leaf button brings all the animals of the scene, and the woodsmen, in soon after each other, in random order. 
 As long as there is no pile, the aardvark looks up at the clock until a few leaves come down.
@@ -53,7 +53,7 @@ As long as there is no pile, the aardvark looks up at the clock until a few leav
 ### New Year's Eve
 
 In the last minute of the year a light comes on along the ring for each second. The woodsman and his little brother climb out into the old tree, and for the last ten seconds big golden numbers fill the dial while the two of them count down out loud. 
-At midnight fireworks go up far behind the trees, and vines grow out of both sides of the ring to write *Happy New Year*. After a minute and a half the clock is its usual self again. [See it within a minute](https://wayneparrott.github.io/genarts-groot-clock/?new-year), on any day.
+At midnight fireworks go up far behind the trees, and vines grow out of both sides of the ring to write *Happy New Year*. After a minute and a half the clock is its usual self again. [See it within a minute](https://wayneparrott.github.io/vinetime/?new-year), on any day.
 
 It goes by the time on your device. Turn on the sound to hear the brothers and the fireworks. Every background has the countdown, the fireworks and the greeting, but the brothers show only in the forest clearing. 
 On a phone held upright the view steps back for a while, so that they are in it. If your device is set to reduce motion, the view stays where it is, and there are only a few slow fireworks. 
@@ -73,7 +73,7 @@ The clock starts in a forest clearing, where it hangs from the branch of an old 
 - **Moon:** it shows tonight's real phase, as a crescent, a half or a full moon. The fuller it is, the brighter its beams and the woods, and the fainter the stars. Around new moon it is gone, and the night is at its darkest. In the southern half of the world it hangs the other way up.
 - **Seasons:** the trees turn, go bare and bud along with the clock. Wildflowers grow by the tree, except in winter and in snow. The butterflies come and go with them.
 - **Forest floor:** ferns, grass, mossy stones and a fallen log fill the ground out to the edges of the view, with taller plants close by in the corners. The grass under the clock stays short for the leaf pile and the aardvark. In fall the ferns turn, and in winter they are brown and thin among straw-colored grass.
-- **Weather:** enter your town in the panel and the rain, snow and mist follow its real weather. Snow settles on the branch, the grass and the clock, and lies there as long as it does in your town. The wind is real too: branches sway and leaves blow the way it blows in your town, seen as on a map with north at the top, and in a storm many are carried off. During a thunderstorm there, lightning flickers far behind the trees. [See a thunderstorm right away](https://wayneparrott.github.io/genarts-groot-clock/?storm). Without a town, the mist thickens now and then, or a light shower passes and leaves the branch dripping. You can also choose that, or no weather at all, in the panel.
+- **Weather:** enter your town in the panel and the rain, snow and mist follow its real weather. Snow settles on the branch, the grass and the clock, and lies there as long as it does in your town. The wind is real too: branches sway and leaves blow the way it blows in your town, seen as on a map with north at the top, and in a storm many are carried off. During a thunderstorm there, lightning flickers far behind the trees. [See a thunderstorm right away](https://wayneparrott.github.io/vinetime/?storm). Without a town, the mist thickens now and then, or a light shower passes and leaves the branch dripping. You can also choose that, or no weather at all, in the panel.
 - **Thermometer:** switch it on in the panel, and a vine climbs past the numbers carved around the trunk, as high as it is warm outside. In the cold it has small frosted leaves and a closed bud, on a hot day it is lush and in bloom. You need a wide window to see the tree.
 
 The weather comes from [Open-Meteo](https://open-meteo.com/). Your town is sent there only once you enter it.
