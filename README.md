@@ -1,7 +1,11 @@
-# VineTime - a computer art project
+# VineTime
 
-This web project experiment implements a fun analog clock constructed 
-from a growth of branches and leaves. It began as Groot Clock, named after the tree-like superhero [Groot](https://en.wikipedia.org/wiki/Groot). 
+**A little world that grows with time**
+
+In a quiet forest clearing, a clock grows from vines and leaves. It keeps your time and follows the hour and the seasons, and someone is always stopping by. 
+Stay a while and see who. 
+
+VineTime is a computer art project that runs in your browser. It began as Groot Clock, named after the tree-like superhero [Groot](https://en.wikipedia.org/wiki/Groot). 
 
 **[See the live demo](https://wayneparrott.github.io/genarts-groot-clock/)**. The clock takes about 25 seconds to grow in, 
 then keeps your local time. Scroll or pinch to zoom.
