@@ -3,7 +3,7 @@ import { AddPicture, ForestAnimal, Light } from "./forest-animals";
 import { BRANCH, CROWN, LOWER_FORK_PLACE, Point, Trunk, UPPER_FORK_PLACE, UPPER_HAND, WOODS, branchWidth, topOfLimb, twigWidth } from "./forest-art";
 import { HeadParts, paintDroppedLeaf, paintDroppedSnow, paintFingers, paintLantern, fadeInMist, paintWoodsmanHead } from "./woodsmen-art";
 import { Part } from "./forest-animals-art";
-import { MathUtils } from "./util";
+import { MathUtils, prefersCalm } from "./util";
 import { WoodsmanNoise, WoodsmanSound } from "./wood-sound";
 import { gsap } from "gsap";
 
@@ -89,6 +89,8 @@ class Woodsman extends Group {
         rise: 0, turnX: 0, turnY: 0, gazeX: 0, gazeY: 0, tilt: 0, closed: 0, laugh: 0,
         leftGrip: 0, rightGrip: 0, dropGrip: 0, lantern: 0
     };
+    /** How wide open his mouth is as he calls something out, from 0 to 1. */
+    readonly call = { open: 0 };
     readonly light: Light = { value: new Color() };
     readonly head = new Group();
 
@@ -283,6 +285,17 @@ class Woodsman extends Group {
         this.makeNoise(timeline, at, 'laugh', duration);
     }
 
+    /** Call something out, in a few syllables. */
+    callOut(syllables: number[]): void {
+        gsap.killTweensOf(this.call);
+        const timeline = gsap.timeline();
+        let at = 0;
+        for (const seconds of syllables) {
+            timeline.to(this.call, { open: 1, duration: 0.07 }, at).to(this.call, { open: 0, duration: 0.1 }, at + seconds);
+            at += seconds + 0.12;
+        }
+    }
+
     private makeNoise(timeline: gsap.core.Timeline, at: number, noise: WoodsmanNoise, seconds = 0): void {
         timeline.call(() => this.onNoise?.(noise, seconds), null, at);
     }
@@ -298,7 +311,7 @@ class Woodsman extends Group {
         this.age += seconds;
         const { age } = this;
         const breath = 0.05 * Math.sin(age * 2.2);
-        const giggle = 0.13 * laugh * Math.abs(Math.sin(age * 10));
+        const giggle = 0.13 * laugh * Math.abs(Math.sin(age * 10)) + 0.28 * this.call.open;
         if (this.hideout) {
             // his feet stay behind the tree
             const [x, y] = this.leanTo(rise);
@@ -326,7 +339,7 @@ class Woodsman extends Group {
         shift(hat, 0.12, 0.1);
         shift(scarf, 0.08, 0.05);
         lids.visible = closed > 0.5;
-        laughter.visible = laugh > 0.5;
+        laughter.visible = laugh > 0.5 || this.call.open > 0.3;
         smile.visible = !laughter.visible;
 
         for (const grip of ['leftGrip', 'rightGrip', 'dropGrip'] as const) {
@@ -436,6 +449,108 @@ export class Woodsmen extends ForestAnimal {
         });
     }
 
+    /** Whether they watch the new year begin, and are not shy. */
+    isPartying = false;
+
+    /**
+     * Come out for the new year, count down, and watch the fireworks. Or start over, if the time has changed.
+     *
+     * @param toMidnight - seconds until then
+     * @param until - seconds after midnight when they leave
+     */
+    celebrate(toMidnight: number, until: number, onLeft: () => void): void {
+        const isUp = this.isInOldTree;
+        if (this.visible && !isUp) this.leave();
+        this.isPartying = true;
+        if (!isUp) {
+            this.visit(onLeft);           // for all that a visit sets up
+            this.isFar = false;
+            const scene = this.getScene();
+            for (const brother of [this.farBig, this.farLittle]) brother.visible = false;
+            this.isNight = scene.isNight;
+            [this.upper, this.lower] = [this.little, this.big];
+            this.upper.climbInto(UPPER_FORK);
+            this.lower.climbInto(LOWER_FORK);
+            this.spots = [this.upper.place, this.lower.place];
+        }
+        this.isQuiet = false;
+        this.isDucking = false;
+        this.replan(timeline => this.planParty(timeline, toMidnight, until));
+    }
+
+    /** They call out a number, or the greeting. */
+    callOut(isGreeting: boolean): void {
+        if (!this.isPartying) return;
+        for (const [brother, late] of [[this.big, 0], [this.little, 0.07]] as const) {
+            gsap.delayedCall(late, () => brother.callOut(isGreeting ? [0.28, 0.14, 0.22] : [0.34]));
+        }
+    }
+
+    /** Stop it at once, as the time has changed. */
+    endParty(): void {
+        if (!this.isPartying) return;
+        this.isPartying = false;
+        if (this.visible) this.replan(timeline => {
+            for (const brother of this.brothers) brother.hide(timeline, 0);
+        });
+    }
+
+    private planParty(timeline: gsap.core.Timeline, toMidnight: number, until: number): void {
+        const both = [this.lower, this.upper];
+        this.fadeTo(timeline, 1, 0.01, 0);
+        for (const { strength } of this.dropped) timeline.to(strength, { value: 0, duration: 0.3 }, 0);
+        both.forEach((brother, i) => {
+            const { pose } = brother;
+            const quick = toMidnight < 9 || pose.rise > 0.3;
+            const at = quick ? 0 : 0.1 + i * 1.1;
+            if (quick) {
+                timeline.to(pose, { leftGrip: 1, rightGrip: 1, dropGrip: 0, laugh: 0, closed: 0, duration: 0.25 }, 0);
+                timeline.to(pose, { rise: 1, lantern: 1, duration: 0.7, ease: 'back.out(1.2)' }, 0.1);
+            } else timeline.to(pose, { rise: 1, duration: 0.8, ease: 'sine.inOut' }, brother.climb(timeline, at) + 0.1);
+        });
+        const midnight = Math.max(0, toMidnight);
+        const lookAtClock = (brother: Woodsman, at: number) => brother.look(timeline, at, -0.85, brother == this.upper ? -0.55 : -0.3);
+        if (toMidnight > 14) {
+            // they are looking forward to it
+            this.lookAtBrother(timeline, this.lower, midnight - 13.4);
+            this.lookAtBrother(timeline, this.upper, midnight - 13);
+            for (const brother of both) brother.laugh(timeline, midnight - 12.6, 1);
+        }
+        // they count along with the clock, and look at us now and then
+        for (let count = Math.min(11, Math.floor(midnight)); count > 0; count--) {
+            both.forEach((brother, i) => {
+                const at = midnight - count + 0.45 + i * 0.12;
+                if (count % 4 == 2 * i % 4) brother.look(timeline, at, 0, 0);
+                else if (count == 11 || count % 4 == (2 * i + 2) % 4) lookAtClock(brother, at);
+                if (count % 4 == 3 - i) brother.blink(timeline, at + 0.2);
+            });
+        }
+        for (const brother of both) {
+            brother.look(timeline, midnight, 0, 0);
+            timeline.to(brother.pose, { rise: 1.08, duration: 0.3, ease: 'back.out(2)' }, midnight);
+            if (!prefersCalm.matches) timeline.to(brother.pose, { tilt: 0.1, duration: 0.22, repeat: 5, yoyo: true, ease: 'sine.inOut' }, midnight + 1.2);
+        }
+        // then they watch the sky, and laugh about it with each other
+        const end = midnight + until - Math.max(0, -toMidnight);
+        both.forEach((brother, i) => {
+            let at = midnight + 1.7 + i * 0.4;
+            for (let turn = i; at < end - 3.5; turn++) {
+                if (turn % 4 == 3) {
+                    this.lookAtBrother(timeline, brother, at);
+                    brother.laugh(timeline, at + 0.6, random(0.9, 1.5));
+                } else {
+                    brother.look(timeline, at, [-0.9, 0.35, -0.5, 0.8][(turn + i) % 4], 1);
+                    if (turn % 4 == 1) brother.laugh(timeline, at + 0.7, random(0.7, 1.2));
+                    else brother.blink(timeline, at + 1.1);
+                }
+                at += random(2.1, 2.9);
+            }
+            brother.look(timeline, end - 1.8, 0, 0);
+            brother.hide(timeline, end + i * 0.7);
+        });
+        timeline.call(() => { this.isPartying = false; }, undefined, end + 3);
+    }
+
     /** Where those who are out right now have their heads, in the scene. */
     get places(): { place: Vector3, brother: Woodsman }[] {
         return this.visible ? this.brothers.filter(({ isOut }) => isOut).map(brother => ({ place: brother.place, brother })) : [];
@@ -452,7 +567,7 @@ export class Woodsmen extends ForestAnimal {
 
     /** Hide at once, as when someone comes too close to one of them. The other one is a moment slower. */
     duck(shyOne: Woodsman): void {
-        if (!this.visible || this.isDucking) return;
+        if (!this.visible || this.isDucking || this.isPartying) return;
         this.isDucking = true;
         this.onHush?.();
         this.replan(timeline => {

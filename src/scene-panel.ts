@@ -8,6 +8,7 @@ type Settings = {
     thermometer: boolean,
     weather: 'town' | 'random' | 'off', // where rain, snow, mist and wind come from
     unit: TemperatureUnit,
+    holidays: boolean, // whether the clock celebrates the new year
     town?: Town
 };
 
@@ -16,7 +17,8 @@ type Scene = {
     setTemperature(celsius: number | undefined, unit: TemperatureUnit): void,
     setWeather(plan: WeatherPlan): void,
     setLatitude(latitude?: number): void,
-    setFireflyWeather(suits: boolean): void
+    setFireflyWeather(suits: boolean): void,
+    setHolidays(on: boolean): void
 };
 
 // Add ?temperature=88 to the page address to see that temperature, in degrees Fahrenheit, without asking for it.
@@ -27,7 +29,7 @@ const FIXED_TEMPERATURE = Number.isFinite(temperature) ? temperature : null;
 export class ScenePanel {
 
     private settings: Settings = {
-        thermometer: false, weather: 'town',
+        thermometer: false, weather: 'town', holidays: true,
         unit: /-(US|LR|BS|BZ|KY|PW|FM|MH)$/i.test(navigator.language) ? 'fahrenheit' : 'celsius'
     };
     private towns: Town[] = [];
@@ -91,19 +93,22 @@ export class ScenePanel {
         const thermometer = this.control<HTMLInputElement>('thermometer');
         const weather = this.control<HTMLSelectElement>('weather');
         const unit = this.control<HTMLSelectElement>('unit');
+        const holidays = this.control<HTMLInputElement>('holidays');
+        holidays.checked = settings.holidays;
         thermometer.checked = settings.thermometer;
         weather.value = settings.weather;
         unit.value = settings.unit;
         townInput.value = settings.town?.name ?? '';
 
         const change = () => {
+            settings.holidays = holidays.checked;
             settings.thermometer = thermometer.checked;
             settings.weather = weather.value as Settings['weather'];
             settings.unit = unit.value as TemperatureUnit;
             this.save();
             this.show();
         };
-        for (const input of [thermometer, weather, unit]) input.addEventListener('change', change);
+        for (const input of [thermometer, weather, unit, holidays]) input.addEventListener('change', change);
         thermometer.addEventListener('change', () => {
             if (thermometer.checked && !settings.town) townInput.focus();
         });
@@ -166,6 +171,7 @@ export class ScenePanel {
         const celsius = FIXED_TEMPERATURE !== null ? (FIXED_TEMPERATURE - 32) / 1.8 :
             thermometer ? now?.celsius : undefined;
         this.scene.setTemperature(celsius, unit);
+        this.scene.setHolidays(settings.holidays);
         this.scene.setLatitude(town?.latitude);
         // no news is a no, so they stay away until the weather of the town is known
         this.scene.setFireflyWeather(!!now && suitsFireflies(now));

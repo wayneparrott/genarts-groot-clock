@@ -3,11 +3,11 @@ import {
     Line, LineDashedMaterial, PerspectiveCamera,
     TextureLoader, SpriteMaterial, Sprite, Color, REVISION, MOUSE, TOUCH, MathUtils as ThreeMath
 } from "./three-component";
-import { MathUtils, ThreeUtils } from "./util";
+import { MathUtils, ThreeUtils, prefersCalm } from "./util";
 import { LeafFall, GROUND_HALF_DEPTH } from "./leaf-fall";
 import { Aardvark } from "./aardvark";
 import { Bird } from "./bird";
-import { Forest, START_DISTANCE } from "./forest";
+import { BEHIND_WOODS, Forest, START_DISTANCE } from "./forest";
 import { AnimalLight } from "./animal-light";
 import { Moonlight } from "./moonlight";
 import { LullBreaker, Parade, Visits } from "./visits";
@@ -21,6 +21,7 @@ import { DIGITS } from "./digits";
 import { WeatherPlan } from "./forest-weather";
 import { Preview } from "./preview";
 import { TemperatureUnit } from "./thermometer";
+import { NewYear, PARTY_UNTIL, isNewYearNear } from "./new-year";
 import { gsap } from "gsap";
 
 
@@ -98,6 +99,16 @@ const PREVIEW_PERCH_SECS = [20, 35];
 
 const SEASON_DELAY_SECS = 0.25;           // painting all the leafs takes a moment, so a preview waits for the slider to rest
 
+const LIGHT_BACKDROPS = ['parchment', 'woods', 'cyan', 'wheel']; // fireworks would not show on these as light
+const GREETING_COVERS = [7, 6, 5];        // the hours behind the greeting for the new year
+const GREETING_FADE = 0.93;               // how far these fade
+const FORK_REACH = 33.5;                  // how far the view has to reach to show the brothers in the old tree
+const PARTY_VIEW_SECS = 70;               // how long a narrow view stays that far away
+
+// Add ?new-year to see the countdown to the new year once the clock has grown, whatever the date.
+const NEW_YEAR_PREVIEW = new URLSearchParams(location.search).has('new-year');
+const PREVIEW_MIDNIGHT = new Date(Date.now() + 60 * 1000);
+
 const RAD_PER_DEG = Math.PI / 180.0;
 const DEG_PER_SEC = 6.0;
 const DEG_PER_MIN = 6.0;
@@ -146,6 +157,12 @@ export class GrootClock extends ThreeComponent {
     private aardvark: Aardvark;
     private bird: Bird;
     private forest: Forest;
+    private sound?: ClockSound;
+    private newYear?: NewYear;            // only around midnight on New Year's Eve
+    private holidays = NEW_YEAR_PREVIEW;
+    private backdrop = '';
+    private covered = 0;                  // how far the greeting has the dial behind it fade
+    private numbers = new Map<number, Object3D>();
     private moonlight = new Moonlight();
     private animalLight = new AnimalLight();
     private visits = new Array<Visits>();
@@ -188,6 +205,7 @@ export class GrootClock extends ThreeComponent {
     /** Bind the panel, let the sound follow the leafs and creatures, and a few leafs fall with the chime. */
     private addSound(): void {
         const sound = new ClockSound(() => this.leafFall?.startFlurry(), () => this.forest?.birdsong ?? 'song');
+        this.sound = sound;
         if (!this.leafFall) return;
         this.leafFall.onGust = () => sound.gust();
         this.leafFall.onKick = count => sound.crunch(count);
@@ -446,6 +464,7 @@ export class GrootClock extends ThreeComponent {
             const num = this.createNumber(hour, material, NUMBER_START_SECS,
                 MathUtils.random(NUMBER_GROW_SECS[0], NUMBER_GROW_SECS[1]));
             this.scene.add(num);
+            this.numbers.set(hour, num);
         }
 
         this.addDialName();
@@ -761,6 +780,9 @@ export class GrootClock extends ThreeComponent {
         else this.forest?.hide();
         this.ground.visible = !inForest; // the forest has grass instead
         this.authorMark.setBackdrop(this.theme, inForest);
+        this.backdrop = name;
+        this.fitNewYear();
+        if (inForest) this.newYear?.callParty();
     }
 
     /**
@@ -914,7 +936,120 @@ export class GrootClock extends ThreeComponent {
         this.flowers?.update(seconds, this.timeline.time() >= FLOWERS_START_SECS && !this.forest.isSnowy);
         if (this.leafFall) this.updateCreatures(seconds);
         this.forest?.update(seconds, this.leafFall.spellDirection());
+        if (this.forest) this.updateNewYear(seconds); // the brothers need the light of the forest
         this.prevFrameTime = now;
+    }
+
+    // ---- the new year
+
+    /** Celebrate the new year on the clock, or not. Call at any time. */
+    setHolidays(on: boolean): void {
+        this.holidays = on || NEW_YEAR_PREVIEW;
+    }
+
+    private updateNewYear(seconds: number): void {
+        const toMidnight = (this.nextNewYear().getTime() - Date.now()) / 1000;
+        if (this.holidays && isNewYearNear(toMidnight)) {
+            if (!this.newYear) this.addNewYear();
+            this.newYear.update(toMidnight, seconds);
+            this.forest.isPartyNear = this.newYear.isNear;
+        } else if (this.newYear) this.removeNewYear();
+
+        // the greeting needs room, but not while that part of the clock still grows
+        const isCovered = this.newYear?.isGreeting && this.timeline.time() >= LEAF_FALL_START_SECS;
+        const share = this.covered + ((isCovered ? 1 : 0) - this.covered) * Math.min(1, seconds * 2);
+        this.coverDial(!isCovered && share < 0.004 ? 0 : share);
+    }
+
+    private addNewYear(): void {
+        const { sound, forest } = this;
+        const newYear = this.newYear = new NewYear(this.nextNewYear().getFullYear() + (NEW_YEAR_PREVIEW ? 1 : 0),
+            () => START_DISTANCE * Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect,
+            (x, y, color) => this.createLeaf(x, y, color));
+        const { fireworks } = newYear;
+        fireworks.renderOrder = BEHIND_WOODS;
+        this.fitNewYear();
+        forest.fireGlow = fireworks.glow;
+        sound?.prepareVoices();
+        newYear.onCount = count => {
+            sound?.callOut(String(count));
+            forest.callOut(false);
+        };
+        newYear.onMidnight = () => {
+            this.leafFall.startFlurry();
+            sound?.callOut('happy');
+            forest.callOut(true);
+        };
+        fireworks.onLaunch = (firework, seconds) => sound?.launch(firework, seconds);
+        fireworks.onBurst = firework => sound?.firework(firework);
+        newYear.onParty = toMidnight => {
+            if (!forest.visible) return;
+            this.showBrothers();
+            forest.celebrate(toMidnight, PARTY_UNTIL);
+        };
+        newYear.onPartyOver = () => forest.endParty();
+        this.scene.add(newYear);
+    }
+
+    private fitNewYear(): void {
+        const { backdrop } = this;
+        this.newYear?.setBackdrop(
+            backdrop == 'forest' ? 'scene' : LIGHT_BACKDROPS.indexOf(backdrop) >= 0 ? 'light' : 'dark');
+    }
+
+    private removeNewYear(): void {
+        this.forest.endParty();
+        this.forest.isPartyNear = false;
+        this.forest.fireGlow = new Color(0, 0, 0);
+        this.scene.remove(this.newYear);
+        this.newYear.dispose();
+        this.newYear = undefined;
+    }
+
+    /** Fade what is behind the greeting. @param share - from 0 to 1 */
+    private coverDial(share: number): void {
+        if (share == this.covered) return;
+        this.covered = share;
+        const isBelowCenter = (part: Object3D) =>
+            (part instanceof Line ? part.geometry.getAttribute('position').getY(0) : part.position.y) < 0;
+        const parts = [
+            ...GREETING_COVERS.map(hour => this.numbers.get(hour)).filter(number => number),
+            ...this.dialName.children.filter(isBelowCenter)
+        ];
+        for (const part of parts) part.traverse(child => {
+            if (!(child instanceof Line || child instanceof Sprite)) return;
+            const material = child.material as LineDashedMaterial | SpriteMaterial;
+            const isLeaf = child instanceof Sprite;
+            const { userData } = material;
+            userData.opacity ??= material.opacity;
+            const isClear = isLeaf || share > 0;
+            if (material.transparent != isClear) material.needsUpdate = true;
+            material.transparent = isClear;
+            material.opacity = userData.opacity * (1 - GREETING_FADE * share);
+            if (share == 0) delete userData.opacity;
+        });
+    }
+
+    /** Step back until the brothers in the old tree are in view, as on a phone held upright. */
+    private showBrothers(): void {
+        if (prefersCalm.matches || this.forest.canSeeFork()) return;
+        const { position } = this.viewpoint;
+        const slope = Math.tan(this.camera.fov * Math.PI / 360) * Math.min(1, this.camera.aspect);
+        const before = position.z;
+        const away = gsap.to(position, { z: Math.min(this.controls.maxDistance, FORK_REACH / slope), duration: 4, ease: 'sine.inOut' });
+        const back = gsap.to(position, { z: before, duration: 5, delay: PARTY_VIEW_SECS, ease: 'sine.inOut' });
+        const stop = () => {
+            away.kill();
+            back.kill();
+        };
+        for (const type of ['pointerdown', 'wheel']) this.canvas.addEventListener(type, stop, { once: true, passive: true });
+    }
+
+    /** The start of the year that is near: the next one, or this one while it is still January. */
+    private nextNewYear(): Date {
+        if (NEW_YEAR_PREVIEW) return PREVIEW_MIDNIGHT;
+        const now = new Date();
+        return new Date(now.getFullYear() + (now.getMonth() == 0 ? 0 : 1), 0, 1);
     }
 
     updateHandPositions() {

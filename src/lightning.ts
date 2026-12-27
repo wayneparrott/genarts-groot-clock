@@ -1,4 +1,4 @@
-import { MathUtils } from "./util";
+import { MathUtils, prefersCalm } from "./util";
 
 const WAIT_SECS = [14, 45];               // from one to the next, in a full thunderstorm
 const FIRST_WAIT_SECS = [4, 10];
@@ -11,7 +11,6 @@ const SECS = 2.2;
 const AFTERGLOW_SECS = 1.2;               // of the single soft glow, for those who prefer less motion
 
 const { random } = MathUtils;
-const prefersCalm = matchMedia('(prefers-reduced-motion: reduce)');
 
 /**
  * Distant lightning, now and then during a thunderstorm.

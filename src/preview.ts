@@ -39,7 +39,7 @@ const WEATHERS: { [name in PreviewWeather]: Partial<SteadyWeather> } = {
 /**
  * Read the preview from the page address:
  *
- * - ?hour=21.5 shows the forest at that hour, whatever the clock says
+ * - ?hour=21.5 shows the forest at that hour, whatever the clock says. With ?new-year it is midnight there
  * - ?month=7 shows it in that month
  * - ?moon=0.25 shows the moon at that share of its month
  * - ?wind=25 is a wind of 25 miles per hour, and ?wind=-25 one to the left
@@ -55,7 +55,7 @@ export function previewFromAddress(): Preview {
     const month = number('month');
     const moon = number('moon');
     return {
-        hour: number('hour'),
+        hour: number('hour') ?? (address.has('new-year') ? 0 : undefined),
         season: month >= 1 && month <= 12 ? Math.floor(month) - 0.5 : undefined,
         moon: moon === undefined ? undefined : (moon % 1 + 1) % 1,
         wind: number('wind'),

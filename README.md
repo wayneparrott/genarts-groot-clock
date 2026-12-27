@@ -50,6 +50,15 @@ Each visitor comes and goes at random, on its own time, so there may be several 
 **Call the animals** in the panel behind the leaf button brings all the animals of the scene, and the woodsmen, in soon after each other, in random order. 
 As long as there is no pile, the aardvark looks up at the clock until a few leaves come down.
 
+### New Year's Eve
+
+In the last minute of the year a light comes on along the ring for each second. The woodsman and his little brother climb out into the old tree, and for the last ten seconds big golden numbers fill the dial while the two of them count down out loud. 
+At midnight fireworks go up far behind the trees, and vines grow out of both sides of the ring to write *Happy New Year*. After a minute and a half the clock is its usual self again. [See it within a minute](https://wayneparrott.github.io/genarts-groot-clock/?new-year), on any day.
+
+It goes by the time on your device. Turn on the sound to hear the brothers and the fireworks. Every background has the countdown, the fireworks and the greeting, but the brothers show only in the forest clearing. 
+On a phone held upright the view steps back for a while, so that they are in it. If your device is set to reduce motion, the view stays where it is, and there are only a few slow fireworks. 
+To leave it all out, untick **Celebrate New Year’s Eve** in the panel behind the leaf button.
+
 ### Try out the effects
 
 The **Preview** tab behind the leaf button has sliders for the time of day, the season, the moon and the wind, and buttons for snow, rain, a storm and fireflies. **Call the woodsmen** there has both brothers peek out right away, in the old tree and behind the trees in the background in turn. 
@@ -73,8 +82,8 @@ The weather comes from [Open-Meteo](https://open-meteo.com/). Your town is sent 
 
 The leaf button in the corner opens a panel with three tabs. On a phone held sideways the settings are in two columns. Your choices under Scene and Sound are saved in your browser.
 
-- **Scene** has the themes. Besides the forest clearing, warm parchment, misty woods and pale cyan change the background. Midnight ember, neon jungle, cobalt and gold, sunset, northern lights and color wheel also recolor the vines, leaves, numbers and hands. The weather and the thermometer of the forest are here too.
-- **Sound** turns on a quiet background of wind, leaves and a few far-off notes, and a wooden chime at the top of the hour. You can pick other background sounds and chimes, set the volumes, have knocks count the hours, and silence the chime at night. You also hear the animals, the giggles of the woodsmen, the rain, stronger wind and far-off thunder. The birds follow the season: they sing in full from spring to autumn, give only a few single calls in winter, and are almost silent while it snows or rains hard in the forest. The sounds are made live in the browser, so the background never repeats.
+- **Scene** has the themes. Besides the forest clearing, warm parchment, misty woods and pale cyan change the background. Midnight ember, neon jungle, cobalt and gold, sunset, northern lights and color wheel also recolor the vines, leaves, numbers and hands. The weather and the thermometer of the forest are here too, and so is the switch for [New Year's Eve](#new-years-eve).
+- **Sound** turns on a quiet background of wind, leaves and a few far-off notes, and a wooden chime at the top of the hour. You can pick other background sounds and chimes, set the volumes, have knocks count the hours, and silence the chime at night. You also hear the animals, the giggles of the woodsmen, the rain, stronger wind and far-off thunder. The birds follow the season: they sing in full from spring to autumn, give only a few single calls in winter, and are almost silent while it snows or rains hard in the forest. Apart from the countdown on New Year’s Eve the sounds are made live in the browser, so the background never repeats.
 - **Preview** lets you [try out the effects](#try-out-the-effects). Nothing in it is saved.
 
 ## About the project

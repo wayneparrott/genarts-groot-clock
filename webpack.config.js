@@ -38,8 +38,8 @@ module.exports = {
         ]
     },
     resolve: { extensions: ['.ts', '.js'] },
-    // three.js alone is larger than webpack's default 244 KiB size warning
-    performance: { maxAssetSize: 1000000, maxEntrypointSize: 1000000 },
+    // three.js alone is larger than webpack's default 244 KiB size warning, and so are the voices of the brothers
+    performance: { maxAssetSize: 1200000, maxEntrypointSize: 1200000 },
     plugins: [
         new CopyPlugin({ patterns: ['src/index.html'] }),
         new VersionedScriptPlugin()

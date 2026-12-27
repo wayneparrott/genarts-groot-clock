@@ -1,5 +1,5 @@
 import { Vector3 } from "./three-component";
-import { Glyph, SCRIPT, SCRIPT_GAP, VineLettering } from "./vine-lettering";
+import { Glyph, SCRIPT, SCRIPT_GAP, VineLettering, layOut } from "./vine-lettering";
 import { gsap } from "gsap";
 
 
@@ -47,7 +47,7 @@ export class DialName extends VineLettering {
     constructor(timeline: gsap.core.Timeline, startTime: number, growTime: number) {
         super();
 
-        const name = this.layOut('WayneWorks', SCRIPT, SCRIPT_GAP);
+        const name = layOut('WayneWorks', SCRIPT, SCRIPT_GAP);
         this.left = -name.width / 2 * NAME_HEIGHT;
         this.right = -this.left;
         name.strokes.push(TAIL.map(([x, y]) => [x * name.width, y]));
@@ -57,7 +57,7 @@ export class DialName extends VineLettering {
         this.tip.copy(tail[tail.length - 1]);
         this.write(nameStrokes, NAME_VINES, NAME_WOBBLE, timeline, startTime, growTime * 0.85);
 
-        const motto = this.layOut('VINE MOVEMENT', CAPITALS, CAPITALS_GAP);
+        const motto = layOut('VINE MOVEMENT', CAPITALS, CAPITALS_GAP);
         const mottoStrokes = motto.strokes.map(stroke => this.straighten(stroke).map(([x, y]) => new Vector3(
             (x - motto.width / 2) * MOTTO_HEIGHT, MOTTO_Y + y * MOTTO_HEIGHT, 0)));
         this.write(mottoStrokes, MOTTO_VINES, MOTTO_WOBBLE, timeline,

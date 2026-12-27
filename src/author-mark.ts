@@ -1,7 +1,7 @@
 import { Color, Group, Line, LineDashedMaterial, PerspectiveCamera, Sprite, Vector3 } from "./three-component";
 import { MathUtils } from "./util";
 import { Theme } from "./themes";
-import { SCRIPT, SCRIPT_GAP, VineLettering } from "./vine-lettering";
+import { SCRIPT, SCRIPT_GAP, VineLettering, layOut } from "./vine-lettering";
 import { gsap } from "gsap";
 
 
@@ -42,7 +42,7 @@ export class AuthorMark extends VineLettering {
      */
     constructor(timeline: gsap.core.Timeline, startTime: number, growTime: number) {
         super();
-        const { width, strokes } = this.layOut(MARK, SCRIPT, SCRIPT_GAP);
+        const { width, strokes } = layOut(MARK, SCRIPT, SCRIPT_GAP);
         strokes.push(TAIL.map(([x, y]) => [x * width, y]));
         const paths = strokes.map(stroke => stroke.map(([x, y]) => new Vector3(x + y * MARK_SLANT, y, 0)));
         this.right = width;
