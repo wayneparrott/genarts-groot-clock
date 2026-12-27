@@ -14,6 +14,7 @@ import { LullBreaker, Parade, Visits } from "./visits";
 import { ClockSound } from "./clock-sound";
 import { leafMonth } from "./leaf-seasons";
 import { Theme, ThemePainter } from "./themes";
+import { ClockFlowers } from "./clock-flowers";
 import { DialName } from "./dial-name";
 import { AuthorMark } from "./author-mark";
 import { DIGITS } from "./digits";
@@ -70,6 +71,7 @@ const GROUND_Y = -20;                     // leaves a gap for leafs to fall, eve
 const GROUND_LINES = 28;
 const GROUND_LINE_LEN = 300;              // to each side, enough to cross a wide view zoomed all the way out
 const LEAF_FALL_START_SECS = 26;          // once the clock has grown
+const FLOWERS_START_SECS = 18;            // most of the leafs of the ring are out
 
 // Add ?leaf-pace=60 to the page address to see an hour of falling leafs in a minute.
 const LEAF_PACE = Math.min(200, Math.max(1, Number(new URLSearchParams(location.search).get('leaf-pace')) || 1));
@@ -140,6 +142,7 @@ export class GrootClock extends ThreeComponent {
     private month?: number;               // see leafMonth()
     private seasonTimer?: number;         // while someone may still move the slider of the season
     private leafFall: LeafFall;
+    private flowers: ClockFlowers;
     private aardvark: Aardvark;
     private bird: Bird;
     private forest: Forest;
@@ -325,6 +328,8 @@ export class GrootClock extends ThreeComponent {
             this.leafFall = new LeafFall(this.leafMaterial.map, GROUND_Y, LEAF_MAX_RADIUS, this.camera, this.animalLight.tint, LEAF_PACE);
             this.scene.add(this.leafFall.mesh);
             this.timeline.call(() => this.leafFall.start(), null, LEAF_FALL_START_SECS);
+            this.flowers = new ClockFlowers(this.minuteHand, this.hourHand, GROUND_Y, x => this.leafFall.airAt(x));
+            this.scene.add(this.flowers);
             this.createGround(material);
             this.scene.add(this.ground);
             this.forest = new Forest(this.leafMaterial.map, FACE_RADIUS + 0.4, this.camera, this.moonlight, this.animalLight,
@@ -820,6 +825,7 @@ export class GrootClock extends ThreeComponent {
         const month = leafMonth(this.forest.time(), this.latitude);
         if (month === this.month) return;
         this.month = month;
+        this.flowers.setSeason(month);
         this.painter.paint(this.theme, month);
         if (!this.theme) this.leafFall.setSeason(month);
         this.forest.setSeason(month);
@@ -905,6 +911,7 @@ export class GrootClock extends ThreeComponent {
         const now = performance.now() / 1000;
         const seconds = now - (this.prevFrameTime || now);
         if (this.leafFall) this.leafFall.update(seconds, this.forest?.breeze);
+        this.flowers?.update(seconds, this.timeline.time() >= FLOWERS_START_SECS && !this.forest.isSnowy);
         if (this.leafFall) this.updateCreatures(seconds);
         this.forest?.update(seconds, this.leafFall.spellDirection());
         this.prevFrameTime = now;

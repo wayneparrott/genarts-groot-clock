@@ -432,7 +432,7 @@ export class LeafFall {
     }
 
     /** How hard the gusts and the wind of the town blow at x, from -1 to 1. Above 0 it is to the right. */
-    private airAt(x: number): number {
+    airAt(x: number): number {
         return clamp(this.gustAt(x) * this.gustDirection + (this.breeze?.at(x) ?? 0), -1, 1);
     }
 
