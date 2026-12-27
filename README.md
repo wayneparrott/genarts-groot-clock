@@ -6,7 +6,7 @@ from a growth of branches and leaves. It began as Groot Clock, named after the t
 **[See the live demo](https://wayneparrott.github.io/genarts-groot-clock/)**. The clock takes about 25 seconds to grow in, 
 then keeps your local time. Scroll or pinch to zoom.
 
-![The clock grows in, hanging from a tree in a misty forest, while a squirrel, a deer and butterflies pass by](screenshot-animated.gif)
+![The clock grows in, hanging from a tree in a misty forest, while a red bird, an aardvark, a squirrel, a deer and butterflies visit](screenshot-animated.gif)
 
 Like any proper timepiece it carries its maker's name on the dial, *WayneWorks*, written in vines. The small line above the 6 vouches for its *Vine Movement*. 
 The artist's initials, *WP*, grow in the bottom left corner of the picture. Click them to visit the artist's LinkedIn page.
