@@ -1,7 +1,7 @@
 import {
     ThreeComponent, Object3D, Vector3,
     Line, LineDashedMaterial, PerspectiveCamera,
-    TextureLoader, SpriteMaterial, Sprite, Color, REVISION
+    TextureLoader, SpriteMaterial, Sprite, Color, REVISION, MOUSE, TOUCH, MathUtils as ThreeMath
 } from "./three-component";
 import { MathUtils, ThreeUtils } from "./util";
 import { LeafFall, GROUND_HALF_DEPTH } from "./leaf-fall";
@@ -844,6 +844,13 @@ export class GrootClock extends ThreeComponent {
         // the clock has always zoomed faster than the three.js default
         this.controls.zoomSpeed = 2;
 
+        // A drag slides the view. OrbitControls swaps sliding and rotating while Ctrl, Cmd or Shift
+        // is down, so swap the button too, and a drag does the same with and without these keys.
+        this.controls.touches.ONE = TOUCH.PAN;
+        this.canvas.addEventListener('pointerdown', ({ ctrlKey, metaKey, shiftKey }) =>
+            this.controls.mouseButtons.LEFT = ctrlKey || metaKey || shiftKey ? MOUSE.ROTATE : MOUSE.PAN,
+            { capture: true }); // before the controls see it
+
         this.viewpoint = new PerspectiveCamera().copy(this.camera, false);
         this.controls.object = this.viewpoint;
 
@@ -852,6 +859,21 @@ export class GrootClock extends ThreeComponent {
             this.forest?.pointAt(offsetX / this.canvas.clientWidth * 2 - 1, 1 - offsetY / this.canvas.clientHeight * 2);
         this.canvas.addEventListener('pointermove', pointAt);
         this.canvas.addEventListener('pointerdown', pointAt);
+    }
+
+    /**
+     * Keep a drag from losing the clock. Up and down it moves the view away and closer, along with
+     * the point the controls look at, so put that back at the clock for the zoom limits to hold.
+     * To the side it can go as far as the edge of the start view, or of the view if that is wider.
+     */
+    private limitViewpoint(): void {
+        const { controls: { target, minDistance, maxDistance }, viewpoint: { position } } = this;
+        target.z = 0;
+        position.z = ThreeMath.clamp(position.z, minDistance, maxDistance);
+
+        const slope = Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect;
+        const reach = Math.max(position.z, START_DISTANCE) * slope;
+        position.x = target.x = ThreeMath.clamp(target.x, -reach, reach);
     }
 
     /**
@@ -876,6 +898,7 @@ export class GrootClock extends ThreeComponent {
         }
 
         this.controls.update();
+        this.limitViewpoint();
         this.placeCamera();
         this.authorMark.place(this.camera, this.canvas.width, this.canvas.height);
 
