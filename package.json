@@ -1,5 +1,5 @@
 {
-  "name": "genarts-groot-clock",
+  "name": "vinetime",
   "version": "0.0.1",
   "description": "VineTime - a computer art project",
   "main": "index.js",
@@ -9,20 +9,20 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/wayneparrott/genarts-groot-clock.git"
+    "url": "git+https://github.com/wayneparrott/vinetime.git"
   },
   "keywords": [
     "computer art",
-    "groot-clock",
+    "vinetime",
     "threejs",
     "tween"
   ],
   "author": "Wayne Parrott",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/wayneparrott/genarts-groot-clock/issues"
+    "url": "https://github.com/wayneparrott/vinetime/issues"
   },
-  "homepage": "https://github.com/wayneparrott/genarts-groot-clock#readme",
+  "homepage": "https://github.com/wayneparrott/vinetime#readme",
   "devDependencies": {
     "@types/three": "^0.188.0",
     "copy-webpack-plugin": "^14.0.0",

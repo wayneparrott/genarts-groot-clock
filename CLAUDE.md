@@ -57,7 +57,7 @@ When a change alters what a visitor sees or does, update `README.md` in the same
 
 ## Things to know
 
-- The app is called VineTime, and was Groot Clock before. The name is in the `<title>` of `src/index.html`, `description` in `package.json`, and in the headings and text of `README.md` and this file. The repository, its web address, `GrootClock` in the code and the `groot-clock-` storage keys keep the old name: changing the address breaks shared links, and changing the keys loses the settings visitors have saved.
+- The app is called VineTime, and was Groot Clock before. The name is in the `<title>` of `src/index.html`, `description` in `package.json`, and in the headings and text of `README.md` and this file. The repository was `genarts-groot-clock` before. Do not make a new repository with that name, or old links to GitHub stop leading here. `GrootClock` in the code and the `groot-clock-` storage keys keep the old name: changing the keys loses the settings visitors have saved.
 - `src/three-component.ts` turns off three.js color management so colors render as written. Turning it on changes the look of the vines and leaves.
 - After upgrading three.js or GSAP, compare the clock before and after in a browser, including zooming, and run `npm audit`.
 - The backgrounds are CSS on `body` in `src/index.html`, seen through the transparent canvas. They stay put when the clock is moved or zoomed. The option marked `selected` in the panel's `backdrop` select is the theme for anyone who has not picked one. To add a theme, add its background there, an option in the panel's `backdrop` select and its colors in `THEMES`. Without colors in `THEMES` the clock keeps its own. On a dark background, also add it to the `#sound-button` styles.
@@ -111,4 +111,4 @@ When a change alters what a visitor sees or does, update `README.md` in the same
 
 Browsers keep files from GitHub Pages for 10 minutes. The build adds a hash to the script's address, so a new page never runs with an old script. Do not link to a file of our own from the page without such a hash.
 
-A push to `master` publishes `dist/` to https://wayneparrott.github.io/genarts-groot-clock/ through `.github/workflows/pages.yml`. Pull requests only run the build.
+A push to `master` publishes `dist/` to https://wayneparrott.github.io/vinetime/ through `.github/workflows/pages.yml`. Pull requests only run the build.
