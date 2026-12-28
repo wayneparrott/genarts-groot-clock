@@ -131,7 +131,7 @@ export class AboutWindow {
 }
 
 /** The title as handwriting in vines, with leaves for the dots of the i. */
-function drawTitle(): string {
+export function drawTitle(): string {
     const { width, strokes } = layOut(TITLE, SCRIPT, SCRIPT_GAP);
     const place = ([x, y]: number[]) => new Vector3((x + (y - 0.5) * TITLE_SLANT) * TITLE_HEIGHT, (1 - y) * TITLE_HEIGHT, 0);
     const curves = strokes.map(stroke => new CatmullRomCurve3(stroke.map(place)));

@@ -184,6 +184,7 @@ export class Forest extends Object3D {
     private snow = new Array<ShaderMaterial>();       // the pictures of the snow that lies
     private frosted = new Array<{ material: ShaderMaterial, share: number }>();
     private snowLight = { value: new Color() };
+    private ringSnow: ShaderMaterial;
     private ringSnowLight = { value: new Color() };
     private corners = new Array<{ mesh: Mesh, side: number, distance: number, size: number }>();
     private flowers: ShaderMaterial;
@@ -227,6 +228,7 @@ export class Forest extends Object3D {
     private ropes = new Array<Rope>();
     private ropeLines: LineSegments;
     private ropeGrowth = 0;
+    private ropeTween: gsap.core.Tween;
 
     /**
      * @param leafTexture - for the leafs on the ropes
@@ -249,7 +251,7 @@ export class Forest extends Object3D {
         else this.create();
         this.visible = true;
         gsap.fromTo(this.fade, { value: 0 }, { value: 1, duration: FADE_SECS, ease: 'power1.inOut' });
-        gsap.fromTo(this, { ropeGrowth: 0 }, { ropeGrowth: 1, duration: ROPE_GROW_SECS, delay: FADE_SECS * 0.6, ease: 'power1.in' });
+        this.ropeTween = gsap.fromTo(this, { ropeGrowth: 0 }, { ropeGrowth: 1, duration: ROPE_GROW_SECS, delay: FADE_SECS * 0.6, ease: 'power1.in' });
     }
 
     /** Show the temperature on the trunk, or take the thermometer away. Call at any time. */
@@ -373,7 +375,7 @@ export class Forest extends Object3D {
     }
 
     private updateAnimals(seconds: number): void {
-        for (const visits of [...this.visits, this.woodsmenVisits]) visits.update(seconds);
+        if (!this.woodsmen.isOpening) for (const visits of [...this.visits, this.woodsmenVisits]) visits.update(seconds);
         for (const animal of [this.squirrel, this.deer, this.owl, this.woodsmen, ...this.butterflies]) animal.update(seconds);
         // these two sit on the branch
         for (const { position } of [this.squirrel, this.owl]) position.y += this.branchDip.value * branchShape(position.x);
@@ -412,6 +414,7 @@ export class Forest extends Object3D {
         this.ringSnowLight.value.copy(this.snowLight.value).lerp(ANIMAL_MOONLIGHT, SNOW_MOONLIGHT[1] * light.moon);
         this.snowLight.value.lerp(ANIMAL_MOONLIGHT, SNOW_MOONLIGHT[0] * light.moon);
         for (const material of this.snow) material.uniforms.strength.value = snowCover;
+        this.ringSnow.uniforms.strength.value = snowCover * this.ropeGrowth; // there has to be a clock for it to lie on
         for (const { material, share } of this.frosted) material.uniforms.frost.value = share * snowCover;
         this.flowers.uniforms.strength.value = this.flowering;
         this.beamLight.value.copy(light.beams);
@@ -506,6 +509,7 @@ export class Forest extends Object3D {
         const ringSnow = this.addSnow(paintRingSnow(this.ringRadius), ringSnowArea(this.ringRadius), IN_FRONT - 1);
         ringSnow.material.uniforms.light = this.ringSnowLight;
         ringSnow.material.side = DoubleSide;
+        this.ringSnow = ringSnow.material;
         this.add(ringSnow); // it belongs to the clock, not to the scenery
         nearby.push(
             foliage[0] = this.addPicture(this.addLeafy(paintFoliage()), TREE_AREA, order++),
@@ -671,6 +675,22 @@ export class Forest extends Object3D {
         // to the visits it is one of them
         if (!this.woodsmenVisits.isOn) this.woodsmenVisits.hold();
         this.woodsmen.celebrate(toMidnight, until, () => this.woodsmenVisits.postpone());
+    }
+
+    /** Have the brothers play the joke of the first visit, see Opening. The ropes wait until growRopes(). */
+    playOpening(): void {
+        this.ropeTween.pause(0);
+        this.woodsmenVisits.hold();
+        this.woodsmen.playOpening(() => this.woodsmenVisits.postpone());
+    }
+
+    growRopes(): void {
+        this.ropeTween.play();
+    }
+
+    /** Let them be shy again, as the opening was skipped. */
+    endOpening(): void {
+        this.woodsmen.isOpening = false;
     }
 
     /** Have them leave the party at once, as the time has changed. */

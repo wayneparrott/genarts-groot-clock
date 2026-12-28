@@ -22,6 +22,7 @@ import { WeatherPlan } from "./forest-weather";
 import { Preview } from "./preview";
 import { TemperatureUnit } from "./thermometer";
 import { NewYear, PARTY_UNTIL, isNewYearNear } from "./new-year";
+import { OPENING_GROW_SPEED, Opening } from "./opening";
 import { gsap } from "gsap";
 
 
@@ -71,6 +72,7 @@ const MARK_LEAFS = 2;
 const GROUND_Y = -20;                     // leaves a gap for leafs to fall, even above a full pile
 const GROUND_LINES = 28;
 const GROUND_LINE_LEN = 300;              // to each side, enough to cross a wide view zoomed all the way out
+const OPENING_GROW_FROM = 2.8;            // just before the first vines, for the first visit
 const LEAF_FALL_START_SECS = 26;          // once the clock has grown
 const FLOWERS_START_SECS = 18;            // most of the leafs of the ring are out
 
@@ -163,6 +165,9 @@ export class GrootClock extends ThreeComponent {
     private sound?: ClockSound;
     private newYear?: NewYear;            // only around midnight on New Year's Eve
     private holidays = NEW_YEAR_PREVIEW;
+    private opening?: Opening;            // only on the first visit
+    private isOpeningDue = false;
+    private centerPt = new Object3D();
     private backdrop = '';
     private covered = 0;                  // how far the greeting has the dial behind it fade
     private numbers = new Map<number, Object3D>();
@@ -327,7 +332,7 @@ export class GrootClock extends ThreeComponent {
         this.scene.add(this.secondHand);
 
         // add center pt
-        const centerPt = new Object3D();
+        const { centerPt } = this;
         for (let i = 0; i < CENTER_PT_LINES; i++) {
             const circle = ThreeUtils.createCircleLine2D(
                 new Vector3(),
@@ -569,7 +574,7 @@ export class GrootClock extends ThreeComponent {
     }
 
     private updateCreatures(seconds: number): void {
-        for (const visits of this.visits) visits.update(seconds);
+        if (!this.opening) for (const visits of this.visits) visits.update(seconds); // nothing distracts from it
         this.parade.update(seconds);
         this.lullBreaker.update(seconds, [...this.visits, ...this.forest.animalVisits]);
         this.aardvark.update(seconds);
@@ -780,6 +785,7 @@ export class GrootClock extends ThreeComponent {
     /** Put the clock in a scene. The other choices are only a background, which is in index.html. */
     setBackdrop(name: string): void {
         const inForest = name == 'forest';
+        if (!inForest) this.opening?.skip();
         if (inForest) this.forest?.show();
         else this.forest?.hide();
         this.ground.visible = !inForest; // the forest has grass instead
@@ -863,8 +869,44 @@ export class GrootClock extends ThreeComponent {
         gsap.to('#cover', { duration: 1.5, opacity: 0, ease: 'expo.in' });
         // start animation
         this.updateHandPositions();
-        this.timeline.play();
+        if (!this.opening) this.timeline.play(); // or else it waits for the leaf to land
 
+    }
+
+    /** Open with the brothers, as on a first visit. Call before start(). @returns whether it can, as it needs the forest */
+    playOpening(): boolean {
+        const toMidnight = (this.nextNewYear().getTime() - Date.now()) / 1000;
+        if (this.backdrop != 'forest' || prefersCalm.matches || NEW_YEAR_PREVIEW || isNewYearNear(toMidnight)) return false;
+        this.isOpeningDue = true;
+        this.controls.enabled = false;
+        this.centerPt.visible = false;
+        this.timeline.pause(OPENING_GROW_FROM);
+        this.opening = new Opening(START_DISTANCE, () => {
+            this.centerPt.visible = true;
+            this.forest.growRopes();
+            this.timeline.timeScale(OPENING_GROW_SPEED).play();
+            this.timeline.call(() => this.timeline.timeScale(1), undefined, LEAF_FALL_START_SECS);
+        }, () => this.endOpening());
+        this.canvas.addEventListener('pointerdown', this.skipOpening);
+        this.canvas.addEventListener('wheel', this.skipOpening, { passive: true });
+        addEventListener('keydown', this.skipOpening);
+        return true;
+    }
+
+    private skipOpening = (event: Event): void => {
+        // the keys of the panel are not meant for the scene
+        if (event instanceof KeyboardEvent && (event.target != document.body || ['Shift', 'Control', 'Alt', 'Meta'].indexOf(event.key) >= 0)) return;
+        this.opening?.skip();
+        this.forest.endOpening();
+    }
+
+    private endOpening(): void {
+        this.canvas.removeEventListener('pointerdown', this.skipOpening);
+        this.canvas.removeEventListener('wheel', this.skipOpening);
+        removeEventListener('keydown', this.skipOpening);
+        this.opening = undefined;
+        this.camera.clearViewOffset();
+        this.controls.enabled = true;
     }
 
     protected createControls() {
@@ -914,6 +956,10 @@ export class GrootClock extends ThreeComponent {
      * of the ring would look thicker than the other, most of all when zoomed in.
      */
     private placeCamera(): void {
+        if (this.opening) {
+            this.opening.place(this.camera, this.canvas.clientWidth, this.canvas.clientHeight);
+            return;
+        }
         const { x, z } = this.viewpoint.position;
         this.camera.position.z = z;
         this.camera.filmOffset = this.camera.getFilmWidth() * x / Math.max(z, this.camera.near);
@@ -940,6 +986,10 @@ export class GrootClock extends ThreeComponent {
         this.flowers?.update(seconds, this.timeline.time() >= FLOWERS_START_SECS && !this.forest.isSnowy);
         if (this.leafFall) this.updateCreatures(seconds);
         this.forest?.update(seconds, this.leafFall.spellDirection());
+        if (this.isOpeningDue) {
+            this.isOpeningDue = false;
+            this.forest.playOpening();    // it needs to know the light first
+        }
         if (this.forest) this.updateNewYear(seconds); // the brothers need the light of the forest
         this.prevFrameTime = now;
     }

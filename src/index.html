@@ -421,6 +421,50 @@
             }
         }
 
+        /* the name of the app during the opening, see src/opening.ts. The shade behind it keeps it easy to read */
+        #opening-title {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            box-sizing: border-box;
+            width: min(48vw, 105vh);
+            padding: 9vh 7vw 6vh 4vw;
+            background: radial-gradient(ellipse 72% 100% at 28% 100%, rgb(10 28 14 / 0.82), rgb(10 28 14 / 0.55) 45%, transparent 100%);
+            pointer-events: none;
+            opacity: 1;
+            transition: opacity 0.9s;
+            animation: about-appear 1.5s 0.6s backwards;
+        }
+
+        #opening-title.leaving {
+            opacity: 0;
+        }
+
+        #opening-title svg {
+            display: block;
+            overflow: visible;
+        }
+
+        #opening-title .vine {
+            fill: none;
+            stroke-width: 2.1;
+            stroke-dasharray: 1 2;
+            animation: about-grow var(--secs) linear calc(var(--at) + 0.8s) backwards;
+        }
+
+        #opening-title .leaf {
+            animation: about-bud 0.7s cubic-bezier(0.3, 1.6, 0.6, 1) calc(var(--at) + 0.8s) backwards;
+        }
+
+        @media (max-aspect-ratio: 1) {
+
+            #opening-title {
+                width: 100%;
+                padding: 7vh max(18vw, 50vw - 18vh) 5vh;
+                background: linear-gradient(transparent, rgb(10 28 14 / 0.6) 45%, rgb(10 28 14 / 0.85));
+            }
+        }
+
         /* at the foot of the panel, below every tab */
         #sound-panel #about-open {
             min-height: 36px;
@@ -567,6 +611,22 @@
             background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 27C3 14 9 7 20 6c0 11-5 18-14 18M3 27 14 13' fill='%234f8a35' stroke='%23b5d874' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 0 3px / 20px 20px no-repeat;
         }
 
+        #about .again {
+            margin-top: 18px;
+            text-align: center;
+        }
+
+        #about .again button {
+            padding: 6px;
+            border: 0;
+            background: none;
+            color: #f3cf86;
+            font: inherit;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+            cursor: pointer;
+        }
+
         #about .credit {
             margin-top: 20px;
             text-align: center;
@@ -689,6 +749,7 @@
 <body>
     <!-- <div id="cover"></div> -->
     <canvas id="scene"></canvas>
+    <div id="opening-title" role="img" aria-label="VineTime" hidden></div>
     <a id="author-link" href="https://www.linkedin.com/in/wparrott/" target="_blank" rel="noopener" title="Wayne Parrott on LinkedIn" aria-label="Wayne Parrott on LinkedIn" hidden></a>
     <button id="sound-button" type="button" aria-expanded="false" aria-controls="sound-panel" hidden>
         <svg viewBox="0 0 32 32" width="32" height="32" fill="none" style="stroke: var(--vein, #2f7d1c)" stroke-width="2" stroke-linecap="round">
@@ -825,6 +886,7 @@
                     <li>Drag to explore the forest. Scroll or pinch to zoom.</li>
                     <li>Tap the leaf in the corner to explore sounds, local weather and other backgrounds.</li>
                 </ul>
+                <p class="again"><button id="opening-again" type="button">Watch the opening again</button></p>
                 <p class="credit">Made by <a href="https://www.linkedin.com/in/wparrott/" target="_blank" rel="noopener">Wayne Parrott</a> &nbsp;·&nbsp; <a href="https://github.com/wayneparrott/vinetime#readme" target="_blank" rel="noopener">Read the full story</a></p>
             </div>
             <svg id="about-frame" aria-hidden="true"></svg>
