@@ -18,6 +18,11 @@ The artist's initials, *WP*, grow in the bottom left corner of the picture. Clic
 
 ## What to watch for
 
+### The first visit
+
+The first time you come, the view starts close to two brothers in the old tree. The little one drops leaves on the big one's head while the name *VineTime* grows in vines. Then one leaf blows away, the view follows it to the clearing, and where it lands the clock begins to grow. The animals wait until it is over. A click, a scroll or a key takes you straight to the clock. 
+After that the clock grows right away. **Watch the opening again** in the About window brings it back, and so does [this link](https://wayneparrott.github.io/vinetime/?opening). It plays only in the forest clearing, and not if your device is set to reduce motion or just before the new year.
+
 ### Falling leaves
 
 Once the clock has grown, leaves fall from the vines and pile up on the ground, and new leaves grow in their place. 

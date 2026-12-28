@@ -3,7 +3,9 @@ import { AboutWindow } from "./about";
 import { GrootClock } from "./groot-clock";
 import { PreviewPanel } from "./preview-panel";
 import { ScenePanel } from "./scene-panel";
+import { isOpeningDue, markOpeningSeen, watchOpeningAgain } from "./opening";
 import { bindThemePicker } from "./theme-picker";
+import { prefersCalm } from "./util";
 import { CrookedLinesExample } from "./crooked-lines-example";
 import { Circles } from "./circles";
 import { Lines } from "./lines";
@@ -20,8 +22,11 @@ bindThemePicker((theme, name) => {
     clock.setBackdrop(name);
     scenePanel.setBackdrop(name);
     previewPanel.setBackdrop(name, !theme);
+    document.getElementById('opening-again').hidden = name != 'forest' || prefersCalm.matches; // it could not play
 });
 new AboutWindow();
+document.getElementById('opening-again').addEventListener('click', watchOpeningAgain);
+if (isOpeningDue() && clock.playOpening()) markOpeningSeen();
 clock.start();
 
 // (new CrookedLinesExample()).start();

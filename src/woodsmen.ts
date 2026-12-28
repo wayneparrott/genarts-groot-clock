@@ -5,6 +5,7 @@ import { HeadParts, paintDroppedLeaf, paintDroppedSnow, paintFingers, paintLante
 import { Part } from "./forest-animals-art";
 import { MathUtils, prefersCalm } from "./util";
 import { WoodsmanNoise, WoodsmanSound } from "./wood-sound";
+import { OPENING } from "./opening";
 import { gsap } from "gsap";
 
 const LANTERN_FLAME = -1.6;               // how far below his hand it is
@@ -17,6 +18,7 @@ const GAME_SHARE = 0.7;                   // and how often the upper one then dr
 const DROPPED = 5;                        // leaves
 const DROP_FROM_Y = -0.75;                // below the hand that lets them go
 const LANDED: Point[] = [[-0.5, 1.75], [0.35, 1.95], [-0.05, 1.6], [0.8, 1.55], [-0.95, 1.35]]; // on his hair
+const BLOWN_AWAY_TO = new Vector3();        // the middle of the clock, for the leaf of the opening
 const SHAKEN_OFF = 5;                     // they fall this far when he shakes his head
 
 const PEEK_SOUND_SHARE = 0.2;             // how often one of them giggles or whispers as he comes out
@@ -367,6 +369,7 @@ type Dropped = {
     light: Light, color: Color, strength: { value: number },
     fall: number,                         // from 0, in his hand, to 1, on the hair of the other one
     off: number,                          // from there to 1, shaken off
+    away: number,                         // from there to 1, blown away to the clock
     swing: number, spin: number, start: number
 };
 
@@ -445,8 +448,108 @@ export class Woodsmen extends ForestAnimal {
                 mesh.material.uniforms.strength = strength;
                 return mesh;
             };
-            return { leaf: add(leaf), snow: add(snow), light, color: new Color(), strength, fall: 0, off: 0, swing: 0, spin: 0, start: 0 };
+            return { leaf: add(leaf), snow: add(snow), light, color: new Color(), strength, fall: 0, off: 0, away: 0, swing: 0, spin: 0, start: 0 };
         });
+    }
+
+    /** Whether they play the opening, and are not shy. */
+    isOpening = false;
+
+    /**
+     * Play the joke that a first visit opens with, and then watch the clock grow. It works without sound,
+     * as there is none yet, and is the same each time, as the view follows it. See Opening.
+     */
+    playOpening(onLeft: () => void): void {
+        this.visit(onLeft);               // for all that a visit sets up
+        this.isFar = false;
+        const scene = this.getScene();
+        for (const brother of [this.farBig, this.farLittle]) brother.visible = false;
+        this.isNight = scene.isNight;
+        this.isQuiet = false;
+        this.isOpening = true;
+        [this.upper, this.lower] = [this.little, this.big];
+        this.upper.climbInto(UPPER_FORK);
+        this.lower.climbInto(LOWER_FORK);
+        for (const brother of [this.big, this.little]) brother.prepare(scene);
+        this.spots = [this.upper.place, this.lower.place];
+        for (const one of this.dropped) {
+            one.leaf.visible = true;      // even in snow, as one of them has to fly
+            one.snow.visible = false;
+            one.fall = one.off = one.away = 0;
+            one.color.copy(scene.leafColor());
+        }
+        this.replan(timeline => this.planOpening(timeline));
+    }
+
+    private planOpening(timeline: gsap.core.Timeline): void {
+        const { lower: big, upper: little } = this;
+        const { depart, land, wide } = OPENING;
+        this.fadeTo(timeline, 1, 0.01, 0);
+
+        // the big one enjoys the view, and has no idea
+        Object.assign(big.pose, { leftGrip: 1, rightGrip: 1, rise: 0.95, lantern: 1 });
+        big.look(timeline, 0, -0.6, -0.1);
+        big.blink(timeline, 1.3);
+
+        // up comes the little one, checks on him and on us
+        timeline.to(little.pose, { leftGrip: 1, rightGrip: 1, duration: 0.25, ease: 'back.out(2)' }, 0.4);
+        timeline.to(little.pose, { rise: 1, duration: 0.7, ease: 'back.out(1.3)' }, 0.7);
+        timeline.to(little.pose, { lantern: 1, duration: 0.8, ease: 'back.out(1.2)' }, 0.9);
+        this.lookAtBrother(timeline, little, 1.3);
+        little.look(timeline, 2, 0, 0);
+        little.laugh(timeline, 2.1, 0.5);
+        big.look(timeline, 2, -0.8, 0.1);
+
+        this.lookAtBrother(timeline, little, 2.7);
+        timeline.to(little.pose, { rightGrip: 0, duration: 0.15 }, 2.4);
+        timeline.to(little.pose, { dropGrip: 1, duration: 0.25, ease: 'back.out(2)' }, 2.6);
+        this.dropped.forEach((one, i) => {
+            Object.assign(one, { swing: [0.4, -0.5, 0.3, -0.35, 0.55][i], spin: [2, -2.5, 1.5, 2.8, -1.8][i], start: i * 1.3 });
+            const start = 2.95 + i * 0.12;
+            timeline.to(one.strength, { value: 1, duration: 0.12 }, start);
+            timeline.to(one, { fall: 1, duration: 1.05 + 0.07 * i, ease: 'sine.in' }, start);
+        });
+
+        // they land. He looks at us for a moment, and then he knows
+        big.blink(timeline, 4.1);
+        big.look(timeline, 4.2, 0, 0);
+        big.blink(timeline, 4.75);
+        little.laugh(timeline, 4.35, 2.3);
+        this.lookAtBrother(timeline, big, 5.15);
+        big.laugh(timeline, 5.6, 1);
+
+        // he shakes them off
+        big.look(timeline, 6.4, 0, 0);
+        timeline.to(big.pose, { tilt: 0.17, duration: 0.09, repeat: 7, yoyo: true, ease: 'sine.inOut' }, 6.7);
+        const [flying, ...rest] = this.dropped;
+        rest.forEach((one, i) => {
+            const start = 6.8 + i * 0.08;
+            timeline.to(one, { off: 1, duration: 1.2, ease: 'sine.in' }, start);
+            timeline.to(one.strength, { value: 0, duration: 0.4 }, start + 0.8);
+        });
+        timeline.to(little.pose, { dropGrip: 0, duration: 0.2 }, 6.7);
+        timeline.to(little.pose, { rightGrip: 1, duration: 0.3, ease: 'back.out(2)' }, 6.9);
+
+        // but one blows away, and both look after it
+        timeline.to(flying, { away: 1, duration: land - depart, ease: 'sine.inOut' }, depart);
+        timeline.to(flying.strength, { value: 0, duration: 0.35 }, land - 0.1);
+        big.look(timeline, depart + 0.15, -0.9, 0.2);
+        little.look(timeline, depart + 0.3, -0.9, -0.3);
+
+        // they watch the clock grow, like what they see, and leave us alone with it
+        big.look(timeline, land, -0.9, -0.35);
+        little.look(timeline, land + 0.2, -0.9, -0.55);
+        big.blink(timeline, land + 1.5);
+        little.blink(timeline, land + 2.1);
+        for (const [i, brother] of [big, little].entries()) {
+            this.lookAtBrother(timeline, brother, wide + 0.3 * i);
+            brother.laugh(timeline, wide + 0.6 + 0.15 * i, 1.4);
+            brother.look(timeline, wide + 2.4 + 0.2 * i, -0.9, -0.4);
+            brother.blink(timeline, wide + 4 + 0.5 * i);
+            brother.look(timeline, wide + 5 + 0.3 * i, 0, 0);
+            brother.hide(timeline, wide + 7 + 0.8 * i);
+        }
+        timeline.call(() => { this.isOpening = false; }, undefined, wide + 7);
     }
 
     /** Whether they watch the new year begin, and are not shy. */
@@ -567,7 +670,7 @@ export class Woodsmen extends ForestAnimal {
 
     /** Hide at once, as when someone comes too close to one of them. The other one is a moment slower. */
     duck(shyOne: Woodsman): void {
-        if (!this.visible || this.isDucking || this.isPartying) return;
+        if (!this.visible || this.isDucking || this.isPartying || this.isOpening) return;
         this.isDucking = true;
         this.onHush?.();
         this.replan(timeline => {
@@ -577,6 +680,7 @@ export class Woodsmen extends ForestAnimal {
     }
 
     leave(): void {
+        this.isOpening = false;
         this.onHush?.();
         super.leave();
     }
@@ -610,7 +714,7 @@ export class Woodsmen extends ForestAnimal {
         for (const one of this.dropped) {
             one.leaf.visible = !scene.isSnowy;
             one.snow.visible = scene.isSnowy;
-            one.fall = one.off = 0;
+            one.fall = one.off = one.away = 0;
             if (scene.isSnowy) one.color.set(0xffffff);
             else one.color.copy(scene.leafColor());
         }
@@ -786,7 +890,7 @@ export class Woodsmen extends ForestAnimal {
         for (const brother of this.brothers) brother.move(seconds);
         if (this.isFar) return;
         const handY = UPPER_FORK.limbTop(DROP_HAND_X).y + DROP_FROM_Y;
-        this.dropped.forEach(({ leaf, snow, light, color, strength, fall, off, swing, spin, start }, i) => {
+        this.dropped.forEach(({ leaf, snow, light, color, strength, fall, off, away, swing, spin, start }, i) => {
             if (!strength.value) return;
             // what lies on his hair moves along with his head
             const [landedX, landedY] = LANDED[i];
@@ -796,7 +900,14 @@ export class Woodsmen extends ForestAnimal {
                 mesh.position.set(
                     ThreeMath.lerp(DROP_HAND_X, x, fall) + swing * Math.sin(fall * 9) * (1 - fall) * (snow.visible ? 0.3 : 1.4) + side * 2.2 * Math.sqrt(off),
                     ThreeMath.lerp(handY, y, fall) - SHAKEN_OFF * off, 0);
-                mesh.rotation.z = start + spin * (fall + off);
+                mesh.rotation.z = start + spin * (fall + off) + 9 * away;
+                mesh.scale.setScalar(1 + 0.5 * away);
+                if (away > 0) {
+                    // it is carried up a little, and dips on the way
+                    const to = this.worldToLocal(BLOWN_AWAY_TO.clone());
+                    mesh.position.lerp(to, away);
+                    mesh.position.y += 3 * Math.sin(Math.PI * away) + 0.9 * Math.sin(away * 4 * Math.PI) * (1 - away);
+                }
             }
             light.value.copy(color).multiply(lower.light.value);
         });
