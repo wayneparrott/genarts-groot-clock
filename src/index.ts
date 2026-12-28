@@ -24,7 +24,8 @@ bindThemePicker((theme, name) => {
     previewPanel.setBackdrop(name, !theme);
     document.getElementById('opening-again').hidden = name != 'forest' || prefersCalm.matches; // it could not play
 });
-new AboutWindow();
+const about = new AboutWindow();
+clock.onGrown = () => about.hint();
 document.getElementById('opening-again').addEventListener('click', watchOpeningAgain);
 if (isOpeningDue() && clock.playOpening()) markOpeningSeen();
 clock.start();

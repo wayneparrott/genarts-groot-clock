@@ -136,6 +136,9 @@ type Arm = {
 
 export class GrootClock extends ThreeComponent {
 
+    /** Called once the clock has grown. */
+    onGrown?: () => void;
+
     private prevTime: Date;
     private tic = false;
 
@@ -345,6 +348,7 @@ export class GrootClock extends ThreeComponent {
         }
         centerPt.position.z = -INSET;
         this.scene.add(centerPt);
+        this.timeline.call(() => this.onGrown?.(), null, LEAF_FALL_START_SECS);
 
 
         if (INCLUDE_LEAFS) {
