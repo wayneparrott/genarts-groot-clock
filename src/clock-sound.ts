@@ -202,6 +202,7 @@ export class ClockSound {
         panel.addEventListener('submit', event => event.preventDefault());
 
         button.addEventListener('click', () => this.showPanel(Boolean(panel.hidden)));
+        document.getElementById('about-open').addEventListener('click', () => this.closePanel()); // src/about.ts opens the window
         document.getElementById('sound-play').addEventListener('click', () => this.playPreview());
         this.toggle.addEventListener('click', () => settings.on ? this.stop() : this.start());
         addEventListener('keydown', event => {

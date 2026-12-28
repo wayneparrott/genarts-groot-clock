@@ -420,6 +420,227 @@
                 break-inside: avoid;
             }
         }
+
+        /* at the foot of the panel, below every tab */
+        #sound-panel #about-open {
+            min-height: 36px;
+            margin: 14px 0 -8px;
+            padding: 6px 0 0;
+            border: 0;
+            border-top: 1px solid #b9d3ae;
+            border-radius: 0;
+            background: none;
+            color: #25651a;
+            text-align: left;
+        }
+
+        /* The About window, see src/about.ts. The dialog itself fills the page and is invisible,
+           so that a click beside the pane closes it. */
+        #about {
+            --see-through: 0.72; /* how solid the pane is: with less, the text gets hard to read on a pale background */
+            box-sizing: border-box;
+            width: 100%;
+            height: 100%;
+            max-width: none;
+            max-height: none;
+            margin: 0;
+            padding: 28px;
+            border: 0;
+            background: none;
+            overflow: hidden;
+        }
+
+        #about[open] {
+            display: grid;
+            place-items: center;
+        }
+
+        #about::backdrop {
+            background: none;
+        }
+
+        #about-pane {
+            position: relative;
+            box-sizing: border-box;
+            display: flex;
+            width: min(620px, 100%);
+            max-height: 100%;
+            min-height: 0;
+            border-radius: 12px 72px 12px 72px;
+            background: rgb(13 32 16 / var(--see-through));
+            -webkit-backdrop-filter: blur(1.5px);
+            backdrop-filter: blur(1.5px);
+            color: #f6f3e2;
+            font: 18px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+            text-shadow: 0 1px 3px rgb(6 18 8 / 0.8);
+            animation: about-appear 0.6s ease-out;
+        }
+
+        #about-text {
+            box-sizing: border-box;
+            width: 100%;
+            padding: 30px 52px 32px;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent); /* shows that there is more to scroll to */
+            mask-image: linear-gradient(#000 calc(100% - 30px), transparent);
+            scrollbar-width: thin;
+            scrollbar-color: #9ccc5c transparent;
+        }
+
+        #about h1 {
+            margin: 0 0 14px;
+        }
+
+        #about h1 svg {
+            display: block;
+            width: min(330px, 84%);
+            margin: 0 auto;
+            overflow: visible;
+        }
+
+        #about h2 {
+            margin: 20px 0 6px;
+            color: #d9e8a4;
+            font-size: 20px;
+            font-weight: normal;
+            font-style: italic;
+        }
+
+        #about p,
+        #about ul {
+            margin: 0;
+            padding: 0;
+        }
+
+        #about .tagline {
+            margin-bottom: 12px;
+            color: #f3cf86;
+            font-size: 1.15em;
+            font-style: italic;
+            text-align: center;
+        }
+
+        #about li {
+            margin: 0 0 5px;
+            padding-left: 26px;
+            list-style: none;
+            background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 27C3 14 9 7 20 6c0 11-5 18-14 18M3 27 14 13' fill='%234f8a35' stroke='%23b5d874' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") 0 3px / 20px 20px no-repeat;
+        }
+
+        #about .credit {
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        #about .credit a {
+            white-space: nowrap;
+        }
+
+        #about a {
+            color: #f3cf86;
+            text-underline-offset: 3px;
+        }
+
+        #about-close {
+            position: absolute;
+            z-index: 1;
+            top: 14px;
+            right: 14px;
+            width: 44px;
+            height: 44px;
+            padding: 12px;
+            border: 0;
+            border-radius: 50%;
+            background: none;
+            color: inherit;
+            cursor: pointer;
+        }
+
+        #about-close svg {
+            display: block;
+        }
+
+        #about :focus-visible {
+            outline: 3px solid #f3cf86;
+            outline-offset: 2px;
+        }
+
+        #about-frame {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+            pointer-events: none;
+        }
+
+        #about .vine {
+            fill: none;
+            stroke-dasharray: 1 2;
+            animation: about-grow var(--secs) linear var(--at) backwards;
+        }
+
+        #about .leaf {
+            animation: about-bud 0.7s cubic-bezier(0.3, 1.6, 0.6, 1) var(--at) backwards;
+        }
+
+        #about .grown * {
+            animation: none;
+        }
+
+        @keyframes about-appear {
+            from { opacity: 0; }
+        }
+
+        @keyframes about-grow {
+            from { stroke-dashoffset: 1.01; }
+            to { stroke-dashoffset: 0; }
+        }
+
+        @keyframes about-bud {
+            from { transform: scale(0); }
+        }
+
+        @media (max-width: 500px), (max-height: 500px) {
+
+            #about {
+                padding: 18px;
+            }
+
+            #about-pane {
+                border-radius: 10px 48px 10px 48px;
+                font-size: 16px;
+            }
+
+            #about-text {
+                padding: 24px 28px;
+            }
+
+            #about h1 svg {
+                width: min(260px, 82%);
+            }
+
+            #about-close {
+                top: 8px;
+                right: 8px;
+            }
+        }
+
+        /* keep the title clear of the close button */
+        @media (max-width: 500px) {
+
+            #about h1 svg {
+                margin-left: 0;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            #about * {
+                animation: none !important;
+            }
+        }
     </style>
 
 </head>
@@ -540,7 +761,33 @@
             <button id="preview-end" type="button" disabled>Back to now</button>
             <p class="note" data-shows-in="leaves">The hands keep the real time. Nothing here is saved.</p>
         </div>
+        <button id="about-open" type="button" aria-haspopup="dialog">About VineTime</button>
     </form>
+    <dialog id="about" aria-labelledby="about-title">
+        <div id="about-pane">
+            <button id="about-close" type="button" aria-label="Close">
+                <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 3q8 6 14 14M17 3Q11 11 3 17" /></svg>
+            </button>
+            <div id="about-text">
+                <h1 id="about-title" aria-label="VineTime"></h1>
+                <p class="tagline">A little world that grows with time.</p>
+                <p>Deep in a woodland clearing, vines weave themselves into a clock, curious creatures come and go, and the forest changes with the rhythm of your day. It follows your local weather, welcomes the seasons and occasionally has a surprise or two waiting for you.</p>
+                <h2>Worth watching for</h2>
+                <ul>
+                    <li>The old tree has a few shy inhabitants. Listen carefully and you might hear them laugh.</li>
+                    <li>A red bird has a favorite perch, and an aardvark has a peculiar fondness for fallen leaves.</li>
+                    <li>Visit after dark, return in another season, or stop by on a special day. The forest has its own way of celebrating.</li>
+                </ul>
+                <h2>Finding your way</h2>
+                <ul>
+                    <li>Drag to explore the forest. Scroll or pinch to zoom.</li>
+                    <li>Tap the leaf in the corner to explore sounds, local weather and other backgrounds.</li>
+                </ul>
+                <p class="credit">Made by <a href="https://www.linkedin.com/in/wparrott/" target="_blank" rel="noopener">Wayne Parrott</a> &nbsp;·&nbsp; <a href="https://github.com/wayneparrott/vinetime#readme" target="_blank" rel="noopener">Read the full story</a></p>
+            </div>
+            <svg id="about-frame" aria-hidden="true"></svg>
+        </div>
+    </dialog>
     <script src="index.js"></script>
 </body>
 
