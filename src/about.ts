@@ -2,6 +2,10 @@ import { CatmullRomCurve3, Color, Vector3 } from "./three-component";
 import { SCRIPT, SCRIPT_GAP, layOut } from "./vine-lettering";
 import { MathUtils } from "./util";
 
+const STORAGE_KEY = 'groot-clock-about-hint'; // set once the hint has been shown
+const HINT_DELAY_SECS = 2;
+const HINT_SECS = 10;
+
 const TITLE = 'VineTime';
 const TITLE_HEIGHT = 60;                  // of its capitals, in units of its picture
 const TITLE_SLANT = 0.16;
@@ -22,6 +26,8 @@ export class AboutWindow {
     private dialog = document.getElementById('about') as HTMLDialogElement;
     private pane = document.getElementById('about-pane');
     private frame = document.getElementById('about-frame');
+    private button = document.getElementById('sound-button');
+    private label = document.getElementById('about-hint');
     private isNew = false;                // whether the frame has yet to grow
 
     constructor() {
@@ -30,6 +36,12 @@ export class AboutWindow {
         this.dialog.addEventListener('click', event => {
             if (event.target == this.dialog) this.dialog.close();
         });
+        this.label.addEventListener('click', () => {
+            this.endHint();
+            this.button.focus({ preventScroll: true }); // where the focus returns when the window closes
+            this.open();
+        });
+        this.button.addEventListener('click', () => this.endHint());
         new ResizeObserver(() => {
             if (!this.dialog.open) return;
             this.drawFrame();
@@ -42,6 +54,41 @@ export class AboutWindow {
         document.getElementById('about-title').innerHTML = drawTitle();
         this.dialog.showModal();
         document.getElementById('about-text').scrollTop = 0;
+    }
+
+    /** On the first visit, sway the leaf button for a while, with a label that leads to this window. */
+    hint(): void {
+        try {
+            if (localStorage.getItem(STORAGE_KEY)) return;
+        } catch {
+            // without access to it, each visit is like the first
+        }
+        setTimeout(() => {
+            // whoever has the panel or the window open has found the way
+            const isFound = this.dialog.open || !document.getElementById('sound-panel').hidden;
+            try {
+                localStorage.setItem(STORAGE_KEY, 'shown');
+            } catch {
+                // see above
+            }
+            if (isFound) return;
+            this.label.hidden = false;
+            this.button.classList.add('hinting');
+            this.endHintLater();
+        }, HINT_DELAY_SECS * 1000);
+    }
+
+    /** Leave the label alone while someone is about to press it. */
+    private endHintLater(): void {
+        setTimeout(() => {
+            if (this.label.matches(':hover, :focus')) this.endHintLater();
+            else this.endHint();
+        }, HINT_SECS * 1000);
+    }
+
+    private endHint(): void {
+        this.label.hidden = true;
+        this.button.classList.remove('hinting');
     }
 
     /** Wind vines around the pane. They start at the bottom and meet at the top. */

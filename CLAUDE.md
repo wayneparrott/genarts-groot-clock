@@ -107,6 +107,7 @@ When a change alters what a visitor sees or does, update `README.md` in the same
 - During the countdown `Woodsmen.celebrate()` has both brothers in the old tree, and they do not duck from the pointer. `Forest.isPartyNear` keeps their usual visits away.
 - A new light background needs its name in `LIGHT_BACKDROPS` in `src/groot-clock.ts`, or the fireworks do not show on it.
 - The About window hints at surprises and does not explain them, so keep its text short and leave out how things work. `--see-through` in `src/index.html` sets how solid its background is. Check that the text is easy to read on the parchment theme, and on a phone upright and sideways.
+- The hint for the About window, a label beside the leaf button, comes once the clock has grown, by `GrootClock.onGrown`, and only once in each browser. To see it again, remove `groot-clock-about-hint` from the local storage. The window itself never opens on its own.
 - The hour hand creeps half a degree each minute.
 - `NUMBERS` in `src/groot-clock.ts` lists the hours that get a number. `DIGITS` in `src/digits.ts` holds the strokes each digit is drawn with, also on the thermometer. A digit grows from the stroke point nearest to the ring, where its tendril ends, and the rest of its strokes branch from there.
 - `SCRIPT` in `src/vine-lettering.ts` and `CAPITALS` in `src/dial-name.ts` hold only the letters in use. Add the missing ones before changing the words, and check that the lettering stays clear of the numbers.

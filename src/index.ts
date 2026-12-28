@@ -21,7 +21,8 @@ bindThemePicker((theme, name) => {
     scenePanel.setBackdrop(name);
     previewPanel.setBackdrop(name, !theme);
 });
-new AboutWindow();
+const about = new AboutWindow();
+clock.onGrown = () => about.hint();
 clock.start();
 
 // (new CrookedLinesExample()).start();

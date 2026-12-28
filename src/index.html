@@ -434,6 +434,45 @@
             text-align: left;
         }
 
+        /* shows beside the leaf button on the first visit, see src/about.ts */
+        #about-hint {
+            position: fixed;
+            right: 72px;
+            bottom: 20px;
+            min-height: 40px;
+            margin: 0;
+            padding: 6px 16px;
+            border: 0;
+            border-radius: 4px 16px 4px 16px;
+            background: rgb(13 32 16 / 0.8);
+            box-shadow: 0 2px 10px rgb(6 18 8 / 0.35);
+            color: #f6f3e2;
+            font: italic 17px/1.4 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+            cursor: pointer;
+            animation: about-appear 1s ease-out;
+        }
+
+        #about-hint:focus-visible {
+            outline: 3px solid #f3cf86;
+            outline-offset: 2px;
+        }
+
+        #sound-button.hinting {
+            opacity: 1;
+        }
+
+        /* the stem stays in place */
+        #sound-button.hinting svg {
+            transform-origin: 10% 88%;
+            animation: leaf-sway 2.5s ease-in-out infinite;
+        }
+
+        @keyframes leaf-sway {
+            0%, 100% { transform: rotate(0); }
+            25% { transform: rotate(-11deg); }
+            70% { transform: rotate(8deg); }
+        }
+
         /* The About window, see src/about.ts. The dialog itself fills the page and is invisible,
            so that a click beside the pane closes it. */
         #about {
@@ -637,7 +676,9 @@
 
         @media (prefers-reduced-motion: reduce) {
 
-            #about * {
+            #about *,
+            #about-hint,
+            #sound-button.hinting svg {
                 animation: none !important;
             }
         }
@@ -763,6 +804,7 @@
         </div>
         <button id="about-open" type="button" aria-haspopup="dialog">About VineTime</button>
     </form>
+    <button id="about-hint" type="button" aria-haspopup="dialog" hidden>About VineTime</button>
     <dialog id="about" aria-labelledby="about-title">
         <div id="about-pane">
             <button id="about-close" type="button" aria-label="Close">
