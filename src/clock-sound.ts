@@ -1,4 +1,5 @@
 import type { Firework } from "./fireworks";
+import type { AardvarkVoice } from "./aardvark";
 import { BackgroundName, Birdsong, Chime, ChimeName, WoodSound, WoodsmanSound } from "./wood-sound";
 
 
@@ -7,6 +8,7 @@ const CHECK_SECS = 0.5;
 const PLAN_SECS = 2.5;                    // a hidden page is checked only once a second or so
 const CHIME_PLAN_SECS = 90;               // or once a minute, if it has been silent for some time
 const MAX_CHIME_ERROR_SECS = 1.5;
+const MAX_WAIT_MS = 600;                  // for the sound to start, or an answer to a touch comes too late
 const NIGHT_HOURS = [22, 7];              // from the first hour without a chime to the first with one
 
 type Settings = {
@@ -49,6 +51,7 @@ export class ClockSound {
     private rain = 0;
     private wind = 0;
     private needsVoices = false;
+    private waiting?: { voice: AardvarkVoice, seconds: number, until: number };
 
     private button = document.getElementById('sound-button') as HTMLButtonElement;
     private panel = document.getElementById('sound-panel') as HTMLFormElement;
@@ -157,6 +160,15 @@ export class ClockSound {
     /** Click the tongue of the aardvark some times. */
     click(count: number, seconds: number): void {
         if (this.isPlaying()) this.wood.click(count, seconds);
+    }
+
+    /**
+     * The aardvark answers a touch. If that is the first click on the page, the sound only starts with it, so
+     * the answer waits a moment for that.
+     */
+    playAardvark(voice: AardvarkVoice, seconds: number): void {
+        if (this.isPlaying()) this.wood.playAardvark(voice, seconds);
+        else if (this.settings.on) this.waiting = { voice, seconds, until: performance.now() + MAX_WAIT_MS };
     }
 
     closePanel(): void {
@@ -275,6 +287,12 @@ export class ClockSound {
         // the middle of the slider is the level the sounds were made for, and its end 4 times that
         this.wood.backgroundVolume.gain.setTargetAtTime((backgroundVolume / 50) ** 2, now, 0.05);
         this.wood.chimeVolume.gain.setTargetAtTime((chimeVolume / 50) ** 2, now, 0.05);
+
+        if (this.waiting && this.isPlaying()) {
+            const { voice, seconds, until } = this.waiting;
+            this.waiting = undefined;
+            if (performance.now() < until) this.wood.playAardvark(voice, seconds);
+        }
 
         const wanted = on ? background : 'off';
         if (wanted == (this.playing ?? 'off') || on && !this.isPlaying()) return;

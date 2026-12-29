@@ -1,4 +1,5 @@
 import type { Firework } from "./fireworks";
+import type { AardvarkVoice } from "./aardvark";
 import { PARTY_VOICES } from "./party-voices";
 import { MathUtils } from "./util";
 
@@ -107,6 +108,7 @@ export class WoodSound {
     private woodsmen = new Array<{ level: GainNode, end: number }>(); // what they play into, until it ends
     private voices = new Map<string, AudioBuffer>();
     private partySpaces?: { near: Space, sky: Space };
+    private aardvarkSpace?: Space;
     private pink: AudioBuffer;
     private leafs: AudioBuffer;
     private echo: AudioBuffer;
@@ -475,6 +477,92 @@ export class WoodSound {
                 tone.connect(this.createFade(input, t + 0.004, 0.002, 0.045, 0.09 * share * loud));
             }
         }
+    }
+
+    // ---- the aardvark
+
+    /** The aardvark answers a touch, whether or not a background plays, as someone asked for it. */
+    playAardvark(voice: AardvarkVoice, seconds: number): void {
+        const { input } = this.aardvarkSpace ??= this.createSpace(this.backgroundVolume, 1, 0.12);
+        const t = this.context.currentTime + 0.02;
+        if (voice == 'snort') {
+            // a gasp, and a burst through loose lips
+            this.playNoise(this.filter('bandpass', 1500, 0.9, input), this.pink, t, 0.04, 0.07, 0.3);
+            this.blow(input, t + 0.08, 0.34, 0.75, 31);
+            this.hum(input, t + 0.08, [[0, 235], [0.06, 290], [0.28, 125]], 0.28, 0.13, 31);
+        } else if (voice == 'sniff') {
+            for (let at = 0; at < seconds; at += randomIn([0.13, 0.19])) {
+                const nose = this.filter('bandpass', randomIn([1700, 2300]), 1.6, input);
+                nose.frequency.linearRampToValueAtTime(2700, t + at + 0.09);
+                this.playNoise(nose, this.pink, t + at, 0.05, 0.05, randomIn([0.4, 0.6]));
+            }
+        } else if (voice == 'grunt') {
+            // mm-hm? The end goes up, as in a question
+            this.hum(input, t, [[0, 150], [0.1, 138], [0.16, 132]], 0.17, 0.12, 0);
+            this.hum(input, t + 0.23, [[0, 145], [0.1, 160], [0.3, 245]], 0.32, 0.15, 0);
+        } else if (voice == 'grumble') {
+            this.hum(input, t, [[0, 112], [seconds * 0.35, 138], [seconds, 98]], seconds, 0.17, 21);
+            this.playNoise(this.filter('bandpass', 700, 0.8, input), this.pink, t + seconds - 0.1, 0.15, 0.4, 0.08); // and a sigh
+        } else if (voice == 'giggle') {
+            const count = Math.max(2, Math.round(seconds / 0.17));
+            for (let i = 0; i < count; i++) {
+                const pitch = randomIn([215, 270]) * (1 - 0.2 * i / count);
+                const at = t + i * 0.17 + randomIn([0, 0.02]);
+                this.hum(input, at, [[0, pitch], [0.03, pitch * 1.25], [0.11, pitch * 0.85]], 0.11, 0.12, 0);
+                this.playNoise(this.filter('bandpass', 1300, 1, input), this.pink, at + 0.09, 0.02, 0.05, 0.1);
+            }
+        } else {
+            this.blow(input, t, 0.55, 0.8, 24);
+            this.hum(input, t + 0.05, [[0, 170], [0.45, 95]], 0.45, 0.13, 24);
+            this.blow(input, t + 0.68, 0.22, 0.45, 28);
+        }
+    }
+
+    /** Air through a long nose, that flutters some times a second. */
+    private blow(to: AudioNode, t: number, seconds: number, loud: number, flutter: number): void {
+        const nose = this.tremble(this.filter('bandpass', 620, 0.7, to), t, t + seconds, flutter, 0.45);
+        this.playNoise(nose, this.pink, t, 0.02, seconds, loud);
+        this.playNoise(this.filter('bandpass', 1900, 0.9, nose), this.pink, t, 0.01, seconds * 0.6, loud * 0.35);
+    }
+
+    /**
+     * A voice from the throat, mostly through the nose.
+     *
+     * @param pitches - [seconds from the start, pitch], and it glides from one to the next
+     * @param rattle - how often it flutters each second. 0 is smooth
+     */
+    private hum(to: AudioNode, t: number, pitches: [number, number][], seconds: number, loud: number, rattle: number): void {
+        const end = t + seconds + 0.08;
+        const level = this.gain(0, to);
+        level.gain.setValueAtTime(0, t);
+        level.gain.linearRampToValueAtTime(loud, t + Math.min(0.05, seconds * 0.3));
+        level.gain.setValueAtTime(loud, t + seconds * 0.6);
+        level.gain.linearRampToValueAtTime(0, end);
+        const throat = rattle ? this.tremble(level, t, end, rattle, 0.4) : level;
+        const mouth = this.context.createGain();
+        for (const [frequency, sharpness, share] of [[330, 1.6, 1], [820, 3, 0.7], [2100, 5, 0.18]]) {
+            mouth.connect(this.filter('bandpass', frequency, sharpness, this.gain(share * 1.1, throat)));
+        }
+        const voice = this.createTone(t, end);
+        voice.type = 'sawtooth';
+        for (const [at, pitch] of pitches) {
+            if (at) voice.frequency.linearRampToValueAtTime(pitch, t + at);
+            else voice.frequency.setValueAtTime(pitch, t);
+        }
+        voice.connect(mouth);
+    }
+
+    /** A gain that goes up and down. @param depth - 0.5 goes down to silence */
+    private tremble(to: AudioNode, t: number, end: number, rate: number, depth: number): GainNode {
+        const level = this.gain(1 - depth, to);
+        const wave = this.createTone(t, end);
+        wave.frequency.setValueAtTime(rate, t);
+        wave.frequency.linearRampToValueAtTime(rate * 0.75, end);
+        const swing = this.context.createGain();
+        swing.gain.value = depth;
+        wave.connect(swing);
+        swing.connect(level.gain);
+        return level;
     }
 
     // ---- the woodsmen

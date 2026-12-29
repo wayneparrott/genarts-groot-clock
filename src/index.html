@@ -326,6 +326,10 @@
             color: white;
         }
 
+        #sound-panel #preview-bond {
+            margin-top: 12px;
+        }
+
         #sound-panel #preview-woodsmen-hidden {
             margin: 6px 0 10px;
         }
@@ -377,6 +381,14 @@
 
             #sound-panel #preview-settings input {
                 order: 1;
+                margin: 0;
+            }
+
+            #preview-settings #preview-bond {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            #sound-panel #preview-bond select {
                 margin: 0;
             }
 
@@ -860,8 +872,18 @@
             </div>
             <button id="preview-woodsmen" type="button" data-shows-in="forest">Call the woodsmen</button>
             <p id="preview-woodsmen-hidden" class="note" role="status" hidden>Their trees are out of view. Zoom out, or widen the window or turn your phone, and call again.</p>
+            <label id="preview-bond">You and the aardvark
+                <select name="previewBond">
+                    <option value="">As things are</option>
+                    <option value="0">Strangers</option>
+                    <option value="1">Acquaintances</option>
+                    <option value="2">Friends</option>
+                    <option value="3">Old friends</option>
+                </select>
+            </label>
+            <button id="preview-aardvark" type="button">Call the aardvark</button>
             <button id="preview-end" type="button" disabled>Back to now</button>
-            <p class="note" data-shows-in="leaves">The hands keep the real time. Nothing here is saved.</p>
+            <p class="note">The hands keep the real time. Nothing here is saved.</p>
         </div>
         <button id="about-open" type="button" aria-haspopup="dialog">About VineTime</button>
     </form>
@@ -878,7 +900,7 @@
                 <h2>Worth watching for</h2>
                 <ul>
                     <li>The old tree has a few shy inhabitants. Listen carefully and you might hear them laugh.</li>
-                    <li>A red bird has a favorite perch, and an aardvark has a peculiar fondness for fallen leaves.</li>
+                    <li>A red bird has a favorite perch, and an aardvark has a peculiar fondness for fallen leaves. It is shy at first, but a gentle touch goes a long way.</li>
                     <li>Visit after dark, return in another season, or stop by on a special day. The forest has its own way of celebrating.</li>
                 </ul>
                 <h2>Finding your way</h2>

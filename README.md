@@ -51,7 +51,7 @@ The first few come in March, there are most from the middle of May to the middle
 
 Each visitor comes and goes at random, on its own time, so there may be several at once or, for a little while, none. When no animal has been there for nearly a minute, one picked at random comes along. The first ones arrive while the clock is still growing. On the other backgrounds only the aardvark and the red bird visit.
 
-- **An aardvark** made of vines wanders in every few minutes. It digs in the pile, rolls around in the leaves and ambles off. [See it right away](https://wayneparrott.github.io/vinetime/?aardvark).
+- **An aardvark** made of vines wanders in every few minutes. It digs in the pile, rolls around in the leaves and ambles off. Click or tap it, gently: it is shy at first, but gets to know you within a few minutes, and an old friend may bring you something. Keep poking it and it huffs and walks away, though it soon comes back. It remembers you in this browser only. [See it right away](https://wayneparrott.github.io/vinetime/?aardvark).
 - **A red bird** woven from vines perches on top of the clock every few minutes. It hops, preens, sings and watches the second hand go by, and leaves when it feels like it, or when a gust or the aardvark startles it. [See it right away](https://wayneparrott.github.io/vinetime/?bird).
 - **The animals of the forest** come only in the forest clearing. A squirrel runs along the branch by day, an owl glides in from the side at night and turns to you as it lands on it, and a deer passes in the mist. Butterflies visit the wildflowers by day.
 - **The woodsman and his little brother** live in the old tree of the forest clearing. Both have blond hair and blue eyes. At least once a minute one of them, or more often both, peek out of the two forks in the trunk, one above the other. They look around, then up and down at each other, and laugh. Whoever is on top likes to drop leaves on the other one's head, or snow when it lies. About one time in three they are among the trees in the background instead. There they lean out from behind the trunks, play hide and seek from tree to tree, or find each other around the same trunk. They are shy: come close with the mouse or a finger and they duck. With the sound on you hear them giggle, the little one higher than his brother, and leaves rustle as they come out. Now and then one goes "hee" or whispers "psst". Among the trees in the background and at night they are quieter, and about half of their visits at night are silent. At night they let down small lanterns, and in winter they wear hats and scarves. On a phone held upright, zoom out to see their trees. [See them right away](https://wayneparrott.github.io/vinetime/?woodsman).
@@ -71,8 +71,9 @@ To leave it all out, untick **Celebrate New Year’s Eve** in the panel behind t
 ### Try out the effects
 
 The **Preview** tab behind the leaf button has sliders for the time of day, the season, the moon and the wind, and buttons for snow, rain, a storm and fireflies. **Call the woodsmen** there has both brothers peek out right away, in the old tree and behind the trees in the background in turn. 
+**You and the aardvark** shows how it treats a stranger, an acquaintance, a friend or an old friend, and **Call the aardvark** has it come right away. How well it really knows you stays the same. 
 What you change shows in the forest clearing within seconds. The hands keep the real time. **Back to now** brings back the real conditions, and so does loading the page again. 
-On the soft backgrounds you can preview the season too.
+On the other backgrounds you can preview the aardvark, and on the soft ones the season too.
 
 ### The forest clearing
 

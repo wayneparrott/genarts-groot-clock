@@ -19,7 +19,7 @@ import { DialName } from "./dial-name";
 import { AuthorMark } from "./author-mark";
 import { DIGITS } from "./digits";
 import { WeatherPlan } from "./forest-weather";
-import { Preview } from "./preview";
+import { Preview, previewFromAddress } from "./preview";
 import { TemperatureUnit } from "./thermometer";
 import { NewYear, PARTY_UNTIL, isNewYearNear } from "./new-year";
 import { OPENING_GROW_SPEED, Opening } from "./opening";
@@ -81,7 +81,14 @@ const LEAF_PACE = Math.min(200, Math.max(1, Number(new URLSearchParams(location.
 
 const VISIT_WAIT_SECS = [60, 120];        // from one visit of the aardvark to the next
 const VISIT_FIRST_WAIT_SECS = [1, 15];    // from when the clock starts to grow
+const VISIT_BACK_SECS = [10, 18];         // when someone is making friends with it
 const VISIT_RETRY_SECS = 5;               // when it is windy
+
+// in pixels of the page
+const MOUSE_MARGIN = 6;                   // how far beside the aardvark a click still touches it
+const FINGER_MARGIN = 22;
+const MOUSE_SLOP = 6;                     // a click that moves farther than this is a drag
+const FINGER_SLOP = 14;
 
 const BIRD_WAIT_SECS = [30, 150];         // from one visit of the bird to the next
 const BIRD_PERCH_SECS = [20, 180];        // how long it stays
@@ -179,6 +186,7 @@ export class GrootClock extends ThreeComponent {
     private parade = new Parade(() => this.endParade());
     private lullBreaker = new LullBreaker();
     private prevFrameTime = 0;
+    private mouse?: { x: number, y: number, margin: number }; // while there is one over the clock
 
     private loader = new TextureLoader();
     private leafMaterial = new SpriteMaterial(
@@ -220,6 +228,7 @@ export class GrootClock extends ThreeComponent {
         this.bird.onSing = () => sound.sing();
         this.bird.onFlutter = () => sound.flutter();
         this.aardvark.onClick = (count, seconds) => sound.click(count, seconds);
+        this.aardvark.onVoice = (voice, seconds) => sound.playAardvark(voice, seconds);
         this.forest.onChatter = () => sound.chatter();
         this.forest.onHoot = () => sound.hoot();
         this.forest.onWoodsman = woodsman => sound.playWoodsman(woodsman);
@@ -363,6 +372,7 @@ export class GrootClock extends ThreeComponent {
                 leaf => this.leafFall.addWavingLeaf(leaf));
             this.scene.add(this.forest);
             this.aardvark = new Aardvark(this.leafMaterial.map, GROUND_Y, this.leafFall, this.camera);
+            this.aardvark.trust.preview = previewFromAddress().bond;
             this.animalLight.shineOn(this.aardvark, true);
             this.scene.add(this.aardvark);
             this.bird = new Bird(BIRD_PERCH_RADIUS, this.leafFall, this.camera,
@@ -534,7 +544,7 @@ export class GrootClock extends ThreeComponent {
     private scheduleVisits(): void {
         this.visits = [
             this.aardvarkVisits = new Visits(
-                () => AARDVARK_PREVIEW ? PREVIEW_WAIT_SECS : randomIn(VISIT_WAIT_SECS),
+                () => AARDVARK_PREVIEW ? PREVIEW_WAIT_SECS : randomIn(this.aardvark.isBefriended ? VISIT_BACK_SECS : VISIT_WAIT_SECS),
                 () => !this.leafFall.isWindy(),
                 VISIT_RETRY_SECS, (onLeft, called) => this.aardvark.visit(onLeft, called),
                 () => AARDVARK_PREVIEW ? PREVIEW_WAIT_SECS : randomIn(VISIT_FIRST_WAIT_SECS)),
@@ -578,6 +588,7 @@ export class GrootClock extends ThreeComponent {
         this.parade.update(seconds);
         this.lullBreaker.update(seconds, [...this.visits, ...this.forest.animalVisits]);
         this.aardvark.update(seconds);
+        this.updateCursor();
         if (this.leafFall.isWindy() || this.aardvark.isDigging()) this.bird.startle();
         this.bird.update(seconds);
     }
@@ -812,6 +823,8 @@ export class GrootClock extends ThreeComponent {
     /** Show the forest and the leafs under other conditions than the real ones. The hands keep the time. */
     setPreview(preview: Preview): void {
         this.forest?.setPreview(preview);
+        const { trust } = this.aardvark;
+        if (preview.bond !== trust.preview) trust.preview = preview.bond;
         clearTimeout(this.seasonTimer);
         this.seasonTimer = window.setTimeout(() => {
             this.seasonTimer = undefined;
@@ -821,7 +834,14 @@ export class GrootClock extends ThreeComponent {
 
     /** What the forest shows right now, for the Preview tab. */
     getConditions() {
-        return { ...this.forest.conditions, latitude: this.latitude };
+        const { preview, ...conditions } = this.forest.conditions;
+        // it may have grown since
+        return { ...conditions, preview: { ...preview, bond: this.aardvark.trust.preview }, latitude: this.latitude };
+    }
+
+    /** Have the aardvark come right away, unless it is there. */
+    callAardvark(): void {
+        this.aardvarkVisits.call();
     }
 
     /** Have the woodsman and his little brother peek out right away. @returns where on the page. It is empty if their trees are out of view */
@@ -933,6 +953,49 @@ export class GrootClock extends ThreeComponent {
             this.forest?.pointAt(offsetX / this.canvas.clientWidth * 2 - 1, 1 - offsetY / this.canvas.clientHeight * 2);
         this.canvas.addEventListener('pointermove', pointAt);
         this.canvas.addEventListener('pointerdown', pointAt);
+        this.bindTouch();
+    }
+
+    /** Let a click or tap touch the aardvark, but not a drag or a pinch. */
+    private bindTouch(): void {
+        const { canvas } = this;
+        let fingers = 0;
+        let start: { x: number, y: number } | undefined;
+        const viewOf = ({ offsetX, offsetY }: PointerEvent): [number, number] =>
+            [offsetX / canvas.clientWidth * 2 - 1, 1 - offsetY / canvas.clientHeight * 2];
+        const marginOf = ({ pointerType }: PointerEvent) =>
+            (pointerType == 'mouse' ? MOUSE_MARGIN : FINGER_MARGIN) / canvas.clientHeight * 2;
+        canvas.addEventListener('pointerdown', event => {
+            fingers++;
+            start = fingers == 1 && event.button == 0 ? { x: event.clientX, y: event.clientY } : undefined;
+        });
+        canvas.addEventListener('pointerup', event => {
+            fingers = Math.max(0, fingers - 1);
+            const slop = event.pointerType == 'mouse' ? MOUSE_SLOP : FINGER_SLOP;
+            const isTap = start && Math.hypot(event.clientX - start.x, event.clientY - start.y) < slop;
+            start = undefined;
+            const [x, y] = viewOf(event);
+            if (!isTap || !this.aardvark?.isAt(x, y, marginOf(event))) return;
+            this.aardvark.pointAt(x, y);
+            this.aardvark.touch();
+        });
+        canvas.addEventListener('pointercancel', () => {
+            fingers = Math.max(0, fingers - 1);
+            start = undefined;
+        });
+        canvas.addEventListener('pointermove', event => {
+            const [x, y] = viewOf(event);
+            this.aardvark?.pointAt(x, y);
+            this.mouse = event.pointerType == 'mouse' ? { x, y, margin: marginOf(event) } : undefined;
+        });
+        canvas.addEventListener('pointerleave', () => { this.mouse = undefined; });
+    }
+
+    /** The mouse turns into a hand over the aardvark, also as it walks by underneath. */
+    private updateCursor(): void {
+        const { mouse } = this;
+        const cursor = mouse && this.aardvark.isAt(mouse.x, mouse.y, mouse.margin) ? 'pointer' : '';
+        if (cursor != this.canvas.style.cursor) this.canvas.style.cursor = cursor;
     }
 
     /**
