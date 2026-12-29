@@ -20,7 +20,7 @@ type Settings = {
 };
 
 const DEFAULTS: Settings = {
-    on: false, background: 'kalimba', chime: 'marimba', count: true, quietNights: true,
+    on: true, background: 'kalimba', chime: 'marimba', count: true, quietNights: true,
     backgroundVolume: 50, chimeVolume: 50
 };
 
@@ -32,9 +32,9 @@ type PlannedChime = { hour: Date, chime: Chime, announced: boolean };
  * The sound of the clock: the leaf button with its panel, and a chime at the top of the hour.
  *
  * @remarks
- * Browsers keep a page silent until someone clicks or types. So the sound starts out off, and
- * when it was left on last time it comes back with the first click anywhere on the page.
- * The panel also has the settings of the scene, see scene-panel.ts, so opening it does not turn the sound on.
+ * The sound is on unless someone turned it off. Browsers keep a page silent until someone clicks or types,
+ * so it starts with the first click anywhere on the page.
+ * The panel also has the settings of the scene, see scene-panel.ts, so opening it leaves a sound that is off alone.
  *
  * It has a timer of its own, as a hidden page does not draw but should still chime.
  */
@@ -262,7 +262,7 @@ export class ClockSound {
         this.apply();
         // let it fade out first
         setTimeout(() => {
-            if (!this.settings.on) this.context.suspend();
+            if (!this.settings.on) this.context?.suspend();
         }, 1500);
     }
 
