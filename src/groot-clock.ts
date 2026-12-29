@@ -19,7 +19,7 @@ import { DialName } from "./dial-name";
 import { AuthorMark } from "./author-mark";
 import { DIGITS } from "./digits";
 import { WeatherPlan } from "./forest-weather";
-import { Preview } from "./preview";
+import { Preview, previewFromAddress } from "./preview";
 import { TemperatureUnit } from "./thermometer";
 import { NewYear, PARTY_UNTIL, isNewYearNear } from "./new-year";
 import { OPENING_GROW_SPEED, Opening } from "./opening";
@@ -372,6 +372,7 @@ export class GrootClock extends ThreeComponent {
                 leaf => this.leafFall.addWavingLeaf(leaf));
             this.scene.add(this.forest);
             this.aardvark = new Aardvark(this.leafMaterial.map, GROUND_Y, this.leafFall, this.camera);
+            this.aardvark.trust.preview = previewFromAddress().bond;
             this.animalLight.shineOn(this.aardvark, true);
             this.scene.add(this.aardvark);
             this.bird = new Bird(BIRD_PERCH_RADIUS, this.leafFall, this.camera,
@@ -822,6 +823,8 @@ export class GrootClock extends ThreeComponent {
     /** Show the forest and the leafs under other conditions than the real ones. The hands keep the time. */
     setPreview(preview: Preview): void {
         this.forest?.setPreview(preview);
+        const { trust } = this.aardvark;
+        if (preview.bond !== trust.preview) trust.preview = preview.bond;
         clearTimeout(this.seasonTimer);
         this.seasonTimer = window.setTimeout(() => {
             this.seasonTimer = undefined;
@@ -831,7 +834,14 @@ export class GrootClock extends ThreeComponent {
 
     /** What the forest shows right now, for the Preview tab. */
     getConditions() {
-        return { ...this.forest.conditions, latitude: this.latitude };
+        const { preview, ...conditions } = this.forest.conditions;
+        // it may have grown since
+        return { ...conditions, preview: { ...preview, bond: this.aardvark.trust.preview }, latitude: this.latitude };
+    }
+
+    /** Have the aardvark come right away, unless it is there. */
+    callAardvark(): void {
+        this.aardvarkVisits.call();
     }
 
     /** Have the woodsman and his little brother peek out right away. @returns where on the page. It is empty if their trees are out of view */

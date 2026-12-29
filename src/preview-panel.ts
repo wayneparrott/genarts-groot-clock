@@ -17,7 +17,8 @@ const MOONS = [
 type Scene = {
     setPreview(preview: Preview): void,
     getConditions(): { time: Date, moon: number, wind: number, preview: Preview, latitude?: number },
-    callWoodsmen(): { x: number, y: number }[]
+    callWoodsmen(): { x: number, y: number }[],
+    callAardvark(): void
 };
 
 type Slider = {
@@ -37,6 +38,7 @@ export class PreviewPanel {
     private elsewhere = document.getElementById('preview-elsewhere');
     private endButton = document.getElementById('preview-end') as HTMLButtonElement;
     private woodsmenHidden = document.getElementById('preview-woodsmen-hidden');
+    private bond = document.querySelector<HTMLSelectElement>('#preview-settings [name=previewBond]');
     private buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('#preview-buttons button'));
 
     private sliders: Slider[] = [
@@ -67,6 +69,11 @@ export class PreviewPanel {
             this.scene.setPreview({});
             this.show();
         });
+        this.bond.addEventListener('input', () => this.change({ bond: this.bond.value ? Number(this.bond.value) : undefined }));
+        document.getElementById('preview-aardvark').addEventListener('click', () => {
+            this.closePanel(); // someone wants to touch it
+            this.scene.callAardvark();
+        });
         document.getElementById('preview-woodsmen').addEventListener('click', () => this.callWoodsmen());
         for (const id of ['sound-button', 'preview-tab']) document.getElementById(id).addEventListener('click', () => this.show());
         setInterval(() => {
@@ -88,8 +95,7 @@ export class PreviewPanel {
         this.elsewhere.hidden = inForest;
         this.elsewhere.textContent = hasSeasons ?
             'To preview the time of day, moon, wind and weather too, pick the forest clearing in the Scene tab.' :
-            'To preview the effects, pick the forest clearing in the Scene tab.';
-        this.endButton.hidden = !inForest && !hasSeasons;
+            'To preview the other effects, pick the forest clearing in the Scene tab.';
         this.show();
     }
 
@@ -106,7 +112,10 @@ export class PreviewPanel {
         const { left, right, top, bottom } = this.tab.closest('form').getBoundingClientRect();
         const isCovered = spots.some(({ x, y }) => x > left - WOODSMEN_ROOM && x < right + WOODSMEN_ROOM &&
             y > top - WOODSMEN_ROOM && y < bottom + WOODSMEN_ROOM);
-        if (!isCovered) return;
+        if (isCovered) this.closePanel();
+    }
+
+    private closePanel(): void {
         const panelButton = document.getElementById('sound-button');
         panelButton.click();
         panelButton.focus({ preventScroll: true });
@@ -150,6 +159,7 @@ export class PreviewPanel {
             input.closest('label').querySelector('output').textContent = text;
             input.setAttribute('aria-valuetext', text);
         }
+        this.bond.value = String(preview.bond ?? '');
         for (const button of this.buttons) button.setAttribute('aria-pressed', String(this.isPressed(button.value, preview)));
         this.endButton.disabled = !isPreviewing(preview);
     }

@@ -8,7 +8,7 @@ const AGAIN = 'again';                    // someone asked to see it once more
 
 // of the page address, that show something of their own
 const OTHER_OPTIONS = ['aardvark', 'bird', 'wildlife', 'woodsman', 'flowers', 'fireflies', 'leaf-pace', 'new-year',
-    'hour', 'month', 'moon', 'weather', 'wind', 'snow', 'storm', 'temperature'];
+    'hour', 'month', 'moon', 'weather', 'wind', 'snow', 'storm', 'temperature', 'trust'];
 
 const DEPART_SECS = 7.3;                  // the joke is over: a leaf blows away to the clearing, and the view follows it
 const LAND_SECS = 10.3;                   // it lands, and the clock sprouts there

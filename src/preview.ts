@@ -1,3 +1,4 @@
+import { Bond } from "./aardvark-trust";
 import type { SteadyWeather, WeatherPlan } from "./forest-weather";
 import { METERS_PER_SEC, acrossInMph, windAcross } from "./local-weather";
 
@@ -21,7 +22,10 @@ export type Preview = {
     weather?: PreviewWeather,
 
     /** Fireflies on any dry night, quickly, whatever the season and the town. */
-    fireflies?: boolean
+    fireflies?: boolean,
+
+    /** How well the aardvark knows whoever touches it. */
+    bond?: Bond
 };
 
 export type PreviewWeather = 'clear' | 'rain' | 'snow' | 'storm';
@@ -45,6 +49,7 @@ const WEATHERS: { [name in PreviewWeather]: Partial<SteadyWeather> } = {
  * - ?wind=25 is a wind of 25 miles per hour, and ?wind=-25 one to the left
  * - ?snow shows it snow on deep snow, and ?storm a thunderstorm
  * - ?fireflies shows them on any dry night
+ * - ?trust=2 has the aardvark take you for a friend: 0 is a stranger, 1 an acquaintance and 3 an old friend
  */
 export function previewFromAddress(): Preview {
     const address = new URLSearchParams(location.search);
@@ -54,18 +59,20 @@ export function previewFromAddress(): Preview {
     };
     const month = number('month');
     const moon = number('moon');
+    const trust = number('trust');
     return {
         hour: number('hour') ?? (address.has('new-year') ? 0 : undefined),
         season: month >= 1 && month <= 12 ? Math.floor(month) - 0.5 : undefined,
         moon: moon === undefined ? undefined : (moon % 1 + 1) % 1,
         wind: number('wind'),
         weather: address.has('snow') ? 'snow' : address.has('storm') ? 'storm' : undefined,
-        fireflies: address.has('fireflies')
+        fireflies: address.has('fireflies'),
+        bond: trust === undefined ? undefined : Math.min(Bond.OldFriend, Math.max(Bond.Stranger, Math.floor(trust)))
     };
 }
 
-export function isPreviewing({ hour, season, moon, wind, weather, fireflies }: Preview): boolean {
-    return [hour, season, moon, wind, weather].some(value => value !== undefined) || !!fireflies;
+export function isPreviewing({ hour, season, moon, wind, weather, fireflies, bond }: Preview): boolean {
+    return [hour, season, moon, wind, weather, bond].some(value => value !== undefined) || !!fireflies;
 }
 
 /** @returns the time that sets the light and the season */

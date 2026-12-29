@@ -16,6 +16,7 @@ export enum Bond { Stranger, Acquaintance, Friend, OldFriend }
 export class AardvarkTrust {
 
     private touches = 0;
+    private previewed?: number;           // touches in a preview, which are never saved
 
     constructor() {
         try {
@@ -27,25 +28,37 @@ export class AardvarkTrust {
     }
 
     get bond(): Bond {
-        return TOUCHES.filter(touches => this.touches >= touches).length;
+        return TOUCHES.filter(touches => this.current >= touches).length;
     }
 
-    /** Start at the beginning of a bond. */
-    set bond(bond: Bond) {
-        this.save(startOf(bond));
+    /** The bond in a preview, which grows as the real one does but leaves that alone. Without a preview there is none. */
+    get preview(): Bond | undefined {
+        return this.previewed === undefined ? undefined : this.bond;
+    }
+
+    set preview(bond: Bond | undefined) {
+        this.previewed = bond === undefined ? undefined : startOf(bond);
     }
 
     /** A gentle touch. */
     grow(): void {
-        this.save(Math.min(this.touches + 1, TOUCHES[TOUCHES.length - 1]));
+        this.save(Math.min(this.current + 1, TOUCHES[TOUCHES.length - 1]));
     }
 
     /** Someone kept poking it. It never costs the bond. */
     shrink(): void {
-        this.save(Math.max(this.touches - HUFF_COST, startOf(this.bond)));
+        this.save(Math.max(this.current - HUFF_COST, startOf(this.bond)));
+    }
+
+    private get current(): number {
+        return this.previewed ?? this.touches;
     }
 
     private save(touches: number): void {
+        if (this.previewed !== undefined) {
+            this.previewed = touches;
+            return;
+        }
         this.touches = touches;
         try {
             localStorage.setItem(STORAGE_KEY, String(touches));

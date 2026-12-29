@@ -71,8 +71,9 @@ To leave it all out, untick **Celebrate New Year’s Eve** in the panel behind t
 ### Try out the effects
 
 The **Preview** tab behind the leaf button has sliders for the time of day, the season, the moon and the wind, and buttons for snow, rain, a storm and fireflies. **Call the woodsmen** there has both brothers peek out right away, in the old tree and behind the trees in the background in turn. 
+**You and the aardvark** shows how it treats a stranger, an acquaintance, a friend or an old friend, and **Call the aardvark** has it come right away. How well it really knows you stays the same. 
 What you change shows in the forest clearing within seconds. The hands keep the real time. **Back to now** brings back the real conditions, and so does loading the page again. 
-On the soft backgrounds you can preview the season too.
+On the other backgrounds you can preview the aardvark, and on the soft ones the season too.
 
 ### The forest clearing
 
